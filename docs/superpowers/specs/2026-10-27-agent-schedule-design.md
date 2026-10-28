@@ -1,7 +1,7 @@
 # Calendrome as a shared human + AI-agent schedule — design
 
 **Date:** 2026-10-27
-**Status:** Draft for discussion. Nothing here is ratified; the Open decisions section is the point of the document.
+**Status:** First draft, superseded by [`docs/ai-track.md`](../../ai-track.md), which keeps this model unchanged, adds the agent-run record and the hand-back loop, and carries the open decisions forward (same numbering, D1-D8). Nothing here is ratified.
 **Tracking issues:** [#36](https://github.com/mklute101/calendrome/issues/36) (data model), [#43](https://github.com/mklute101/calendrome/issues/43) (runtime)
 **Builds on:** the [commitment taxonomy](./2026-07-17-commitment-taxonomy-design.md) (#106) and the [time-entry unification](./2026-05-13-time-entry-unification-design.md)
 **Prototype:** `tasks.actor`, `list_due_agent_tasks` (this branch; see "What is built")
