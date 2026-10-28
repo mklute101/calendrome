@@ -216,20 +216,27 @@ function WeekTiles({
   const confirmed = envelopes.reduce((a, e) => a + e.activity.confirmed_minutes, 0);
   const scheduled = envelopes.reduce((a, e) => a + e.activity.scheduled_minutes, 0);
   const assigned = envelopes.reduce((a, e) => a + (e.assigned ?? 0), 0);
-  const tba = data.supply.to_be_assigned_minutes;
+  // The work view reads work supply against work envelopes; "all" is
+  // the whole week's supply against every envelope (= get_supply).
+  const supply =
+    categoryView === 'all'
+      ? data.supply.total_supply_minutes
+      : (data.supply.by_category ?? []).find((c) => c.category_id === categoryView)?.supply_minutes ?? 0;
+  const tba = supply - assigned;
   const over = tba < 0;
   const overspent = envelopes.filter((e) => e.funding === 'overspent').length;
   const underfunded = envelopes.filter((e) => e.funding === 'underfunded').length;
+  const scope = categoryView === 'all' ? '' : ` (${categoryView})`;
   return (
     <div className="ins-tiles">
-      <Tile label={categoryView === 'all' ? 'Supply' : 'Supply (all categories)'} value={fmtHours(data.supply.total_supply_minutes)} note="windows − meetings − blocks + opens" />
+      <Tile label="Supply" value={fmtHours(supply)} note={`windows − meetings − blocks + opens${scope}`} />
       <Tile label="Assigned" value={fmtHours(assigned)} note={categoryView === 'all' ? 'sum of envelopes' : 'envelopes in this view'} />
       <Tile label="Confirmed" value={fmtHours(confirmed)} note="happened" state="done" />
       <Tile label="Scheduled" value={fmtHours(scheduled)} note="still planned" state="on_track" />
       <Tile
         label={over ? 'Overcommitted' : 'To assign'}
         value={fmtHours(Math.abs(tba))}
-        note={over ? 'promised more than the week holds' : 'unassigned supply (all categories)'}
+        note={over ? 'promised more than the week holds' : `unassigned supply${scope}`}
         state={over ? 'overspent' : 'neutral'}
       />
       <Tile

@@ -246,6 +246,8 @@ export interface SupplyPayload {
   total_supply_minutes: number;
   assigned_minutes: number;
   to_be_assigned_minutes: number;
+  /** Per-category split (same rows as `get_supply`); the insights view slices by it. */
+  by_category?: { category_id: string; supply_minutes: number }[];
 }
 
 /** projectId → display metadata, built from /api/projects. */
