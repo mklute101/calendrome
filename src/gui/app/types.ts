@@ -181,6 +181,10 @@ export interface WeekPayload {
   goals: Goal[];
   habit_scores: HabitScore[];
   envelope_summary: EnvelopeSummary;
+  /** The week's envelope rows (same as /api/envelopes) — rail + block state. */
+  envelopes: BudgetEnvelope[];
+  /** The week's supply (same as /api/supply) — the rail's To-Be-Assigned. */
+  supply: SupplyPayload;
   last_sync: LastSync | null;
 }
 

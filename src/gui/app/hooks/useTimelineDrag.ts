@@ -134,7 +134,10 @@ export function useTimelineDrag(opts: {
         if (!grid || !body) return;
         const gridRect = grid.getBoundingClientRect();
         const bodyTop = body.getBoundingClientRect().top;
-        const gutter = 50;
+        // The hour gutter's real width, not a constant mirrored from
+        // the stylesheet — restyling the gutter must not skew drops.
+        const gutter =
+          grid.querySelector('.timeline-hours')?.getBoundingClientRect().width ?? 50;
         const colWidth = (gridRect.width - gutter) / 7;
 
         const x = ev.clientX - gridRect.left - gutter;

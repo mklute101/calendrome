@@ -3,6 +3,9 @@ import { WeekView } from './components/WeekView';
 import { TasksPage } from './components/TasksPage';
 import { BudgetView } from './components/BudgetView';
 import { ToastProvider } from './components/Toasts';
+import { TopBar } from './components/TopBar';
+import { routeWeek, weekHref } from './lib/route';
+import { getMonday } from './lib/dates';
 
 type Route = 'week' | 'tasks' | 'budget';
 type ViewMode = 'compact' | 'timeline';
@@ -54,29 +57,13 @@ export default function App() {
     <ToastProvider>
       {route === 'tasks' ? (
         <>
-          <header>
-            <h1>Calendrome</h1>
-            <div className="nav-group">
-              <a className="nav-btn" href="#/">
-                ← Week
-              </a>
-              <span className="nav-sep" />
-              <button
-                className={`nav-btn${categoryView === 'work' ? ' active' : ''}`}
-                onClick={() => setCategoryView('work')}
-                title="Show only work projects (screen-share safe)"
-              >
-                Work
-              </button>
-              <button
-                className={`nav-btn${categoryView === 'all' ? ' active' : ''}`}
-                onClick={() => setCategoryView('all')}
-                title="Show every category"
-              >
-                All
-              </button>
-            </div>
-          </header>
+          <TopBar
+            route="tasks"
+            weekHrefFor={(path) => weekHref(path, routeWeek() ?? getMonday(new Date()))}
+            categoryView={categoryView}
+            setCategoryView={setCategoryView}
+            center={<span className="week-label">Pending tasks</span>}
+          />
           <TasksPage categoryView={categoryView} />
         </>
       ) : route === 'budget' ? (

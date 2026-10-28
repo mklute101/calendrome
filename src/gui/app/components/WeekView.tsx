@@ -12,23 +12,29 @@ import {
 } from '../hooks/useTimelineDrag';
 import { useToasts } from './Toasts';
 import { buildDays, filterWeekData, findOverlap, placementLabel } from '../lib/weekdays';
-import { addDays, fmtDate, fmtHours, fmtTime, getMonday } from '../lib/dates';
+import { addDays, fmtDate, fmtTime, getMonday } from '../lib/dates';
 import { routeWeek, setRouteWeek, weekHref } from '../lib/route';
 import { localDateTimeIso, resizeEndIso } from '../lib/geometry';
-import { BudgetCards } from './BudgetCards';
+import { buildStateLookup, filterEnvelopes } from '../lib/envelope-state';
 import { CompactGrid } from './CompactGrid';
+import { EnvelopeRail } from './EnvelopeRail';
 import { SyncBadge } from './SyncBadge';
+import { TopBar } from './TopBar';
 import { WeekTimeline } from './WeekTimeline';
 import { TaskPanel } from './TaskPanel';
 import { PlacePicker } from './PlacePicker';
 
 type ViewMode = 'compact' | 'timeline';
 
+const RAIL_KEY = 'calendrome-rail';
+
 /**
- * The interactive week view (#24): data, 5s polling, drag
+ * The interactive week view (#24): data, version-gated polling, drag
  * move/resize/place with optimistic overlay + undo toasts, and the
  * confirm/skip block actions. Every mutation goes through the write
- * API and ends in a refetch — server truth always wins.
+ * API and ends in a refetch — server truth always wins. The envelope
+ * rail on the left is the budget state of the week (direction C);
+ * the grid is where you act on it.
  */
 export function WeekView({
   viewMode,
@@ -55,6 +61,23 @@ export function WeekView({
     setRouteWeek(null); // no param = current week
   }, []);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === 'collapsed';
+    } catch {
+      return false;
+    }
+  });
+  const toggleRail = useCallback(() => {
+    setRailCollapsed((c) => {
+      try {
+        localStorage.setItem(RAIL_KEY, c ? 'open' : 'collapsed');
+      } catch {
+        // storage blocked: the toggle still works for this session
+      }
+      return !c;
+    });
+  }, []);
   const [dragActive, setDragActive] = useState(false);
   const [mutating, setMutating] = useState(false);
   const { show } = useToasts();
@@ -86,6 +109,13 @@ export function WeekView({
     for (const g of data?.goals ?? []) m[g.id] = g;
     return m;
   }, [data]);
+  // Envelope state for block stripes and the rail — the same rows the
+  // budget view renders, so the two never disagree.
+  const states = useMemo(() => buildStateLookup(data?.envelopes), [data]);
+  const railEnvelopes = useMemo(
+    () => filterEnvelopes(data?.envelopes ?? [], categoryView, meta),
+    [data, categoryView, meta],
+  );
 
   const runMutation = useCallback(
     async (fn: () => Promise<void>) => {
@@ -332,8 +362,8 @@ export function WeekView({
     [runMutation, show, refetchAll],
   );
 
-  // Habit ✓/✕ (#118) mirror confirm/skip; both undo via /reopen — the
-  // GUI-only path back to PLANNED (skip deleted the entry, so undo
+  // Habit done/skip (#118) mirror confirm/skip; both undo via /reopen —
+  // the GUI-only path back to PLANNED (skip deleted the entry, so undo
   // re-inserts it at the scheduled slot server-side).
   const completeHabit = useCallback(
     (hi: HabitInstance) =>
@@ -423,101 +453,88 @@ export function WeekView({
 
   return (
     <>
-      <header>
-        <h1>Calendrome</h1>
-        <div className="nav-group">
-          <button className="nav-btn" onClick={() => gotoWeek(addDays(weekStart, -7))} aria-label="Previous week">
-            ←
-          </button>
-          <span className="week-label">
-            {data ? `${fmtDate(data.start)} – ${fmtDate(data.end)}` : '…'}
-          </span>
-          <button className="nav-btn" onClick={() => gotoWeek(addDays(weekStart, 7))} aria-label="Next week">
-            →
-          </button>
-          <button className="nav-btn" onClick={gotoToday}>
-            Today
-          </button>
-          {data?.envelope_summary && (
-            <span
-              className="envelope-strip"
-              title="This week's envelopes: hours assigned vs hours confirmed"
-            >
-              assigned {fmtHours(data.envelope_summary.assigned_minutes)} ·{' '}
-              confirmed {fmtHours(data.envelope_summary.confirmed_minutes)}
+      <TopBar
+        route="week"
+        weekHrefFor={(path) => weekHref(path, weekStart)}
+        categoryView={categoryView}
+        setCategoryView={setCategoryView}
+        center={
+          <>
+            <button className="nav-btn icon" onClick={() => gotoWeek(addDays(weekStart, -7))} aria-label="Previous week">
+              ‹
+            </button>
+            <span className="week-label">
+              {data ? `${fmtDate(data.start)} – ${fmtDate(data.end)}` : '…'}
             </span>
-          )}
-          {data && <SyncBadge lastSync={data.last_sync} />}
-          <span className="nav-sep" />
-          <button
-            className={`nav-btn${viewMode === 'compact' ? ' active' : ''}`}
-            onClick={() => setViewMode('compact')}
-          >
-            Compact
-          </button>
-          <button
-            className={`nav-btn${viewMode === 'timeline' ? ' active' : ''}`}
-            onClick={() => setViewMode('timeline')}
-          >
-            Timeline
-          </button>
-          <span className="nav-sep" />
-          {/* Work view is the screen-share-safe default. "All" reveals everything. */}
-          <button
-            className={`nav-btn${categoryView === 'work' ? ' active' : ''}`}
-            onClick={() => setCategoryView('work')}
-            title="Show only work projects (screen-share safe)"
-          >
-            Work
-          </button>
-          <button
-            className={`nav-btn${categoryView === 'all' ? ' active' : ''}`}
-            onClick={() => setCategoryView('all')}
-            title="Show every category"
-          >
-            All
-          </button>
-          <span className="nav-sep" />
-          <a
-            className="nav-btn"
-            href={weekHref('#/budget', weekStart)}
-            title="Envelope budget view"
-          >
-            Budget
-          </a>
-          <button
-            className={`nav-btn${panelOpen ? ' active' : ''}`}
-            onClick={() => setPanelOpen(!panelOpen)}
-            title="Show pending tasks"
-          >
-            Tasks
-          </button>
-        </div>
-      </header>
+            <button className="nav-btn icon" onClick={() => gotoWeek(addDays(weekStart, 7))} aria-label="Next week">
+              ›
+            </button>
+            <button className="nav-btn" onClick={gotoToday}>
+              Today
+            </button>
+            {data && <SyncBadge lastSync={data.last_sync} />}
+          </>
+        }
+        right={
+          <>
+            <div className="seg" role="group" aria-label="Layout">
+              <button
+                className={`nav-btn${viewMode === 'timeline' ? ' active' : ''}`}
+                onClick={() => setViewMode('timeline')}
+              >
+                Timeline
+              </button>
+              <button
+                className={`nav-btn${viewMode === 'compact' ? ' active' : ''}`}
+                onClick={() => setViewMode('compact')}
+              >
+                Compact
+              </button>
+            </div>
+            <button
+              className={`nav-btn${panelOpen ? ' active' : ''}`}
+              onClick={() => setPanelOpen(!panelOpen)}
+              title="Show pending tasks"
+            >
+              Tasks
+            </button>
+          </>
+        }
+      />
 
       {error && <div className="empty">Error: {error}</div>}
       {filtered && days && (
-        <>
-          <BudgetCards budgets={filtered.budgets} meta={meta} />
-          {viewMode === 'compact' ? (
-            <CompactGrid days={days} meta={meta} goalsById={goalsById} />
-          ) : (
-            <WeekTimeline
-              days={days}
-              meta={meta}
-              goalsById={goalsById}
-              ghost={ghost}
-              gridRef={gridRef}
-              dragging={dragging}
-              onStartDrag={startDrag}
-              onConfirm={confirmPlacement}
-              onSkip={skipPlacement}
-              onCompleteHabit={completeHabit}
-              onSkipHabit={skipHabit}
-              onEmptyClick={onEmptyClick}
-            />
-          )}
-        </>
+        <div className={`week-layout${railCollapsed ? ' rail-is-collapsed' : ''}`}>
+          <EnvelopeRail
+            envelopes={railEnvelopes}
+            supply={data?.supply ?? null}
+            meta={meta}
+            collapsed={railCollapsed}
+            onToggle={toggleRail}
+            budgetHref={weekHref('#/budget', weekStart)}
+          />
+          <main className="week-main">
+            {viewMode === 'compact' ? (
+              <CompactGrid days={days} meta={meta} goalsById={goalsById} states={states} />
+            ) : (
+              <WeekTimeline
+                days={days}
+                meta={meta}
+                goalsById={goalsById}
+                states={states}
+                ghost={ghost}
+                gridRef={gridRef}
+                dragging={dragging}
+                onStartDrag={startDrag}
+                onConfirm={confirmPlacement}
+                onSkip={skipPlacement}
+                onCompleteHabit={completeHabit}
+                onSkipHabit={skipHabit}
+                onEmptyClick={onEmptyClick}
+              />
+            )}
+          </main>
+        </div>
       )}
       {picker && days && (
         <PlacePicker
@@ -578,4 +595,3 @@ export function WeekView({
     </>
   );
 }
-
