@@ -154,9 +154,22 @@ export function reopenTask(
   if (!['NEW', 'SCHEDULED', 'IN_PROGRESS'].includes(to)) {
     throw new Error(`cannot reopen to ${to}`);
   }
+  // completeTask clears still-upcoming placements (#105), so the undo
+  // of a complete often asks for SCHEDULED with no block left. That
+  // state is stuck (not draggable, not in the picker); SCHEDULED only
+  // when a placement row actually remains, else NEW.
+  let status: TaskStatus = to;
+  if (to === 'SCHEDULED') {
+    const remaining = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM time_entry WHERE task_id = ? AND source = 'placement'`,
+      )
+      .get(taskId) as { n: number };
+    if (remaining.n === 0) status = 'NEW';
+  }
   db.prepare(
     `UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?`,
-  ).run(to, now(), taskId);
+  ).run(status, now(), taskId);
   return { task: getTask(db, taskId)! };
 }
 

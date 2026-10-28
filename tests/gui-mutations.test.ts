@@ -266,6 +266,27 @@ describe('GUI mutations (#24, #86)', () => {
     expect(() => reopenTask(db, task.id, 'NEW')).toThrow(/not COMPLETE/);
   });
 
+  it('reopenTask to SCHEDULED lands on NEW when complete already cleared every placement', async () => {
+    // completeTask deletes still-upcoming placements (#105). The undo
+    // toast asks for the prior status, SCHEDULED, but with no block
+    // left that state is stuck (not draggable, not in the picker).
+    const { db, calendar, task } = setup();
+    await guiPlace(db, calendar, { task_id: task.id, start: '2999-07-13T09:00:00Z' });
+    await guiComplete(db, calendar, task.id);
+    expect(
+      db.prepare(`SELECT COUNT(*) AS n FROM time_entry WHERE task_id = ?`).get(task.id),
+    ).toEqual({ n: 0 });
+    expect(reopenTask(db, task.id, 'SCHEDULED').task.status).toBe('NEW');
+  });
+
+  it('reopenTask to SCHEDULED stays SCHEDULED while a placement remains', async () => {
+    // A past placement is left alone by completeTask (plausibly spent).
+    const { db, calendar, task } = setup();
+    await guiPlace(db, calendar, { task_id: task.id, start: '2020-07-13T09:00:00Z' });
+    await guiComplete(db, calendar, task.id);
+    expect(reopenTask(db, task.id, 'SCHEDULED').task.status).toBe('SCHEDULED');
+  });
+
   it('guiSnooze sets and clears snooze_until without touching status', () => {
     const { db, task } = setup();
     const { task: snoozed } = guiSnooze(db, task.id, '2026-07-20');
