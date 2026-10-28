@@ -200,6 +200,37 @@ describe('GUI mutations (#24, #86)', () => {
     ).toEqual({ n: 0 });
   });
 
+  it('guiSkip of the last placement returns the task to NEW so it can be placed again', async () => {
+    // A SCHEDULED task with no placement is stuck: the panel row is not
+    // draggable and the picker does not offer it (both want NEW /
+    // IN_PROGRESS), so a skipped block could not be re-placed without
+    // a detour through Unplace. Mirrors what unplaceTask already does.
+    const { db, calendar, task } = setup();
+    const { time_entry_id } = await guiPlace(db, calendar, {
+      task_id: task.id,
+      start: '2026-07-13T09:00:00Z',
+    });
+    expect(getTask(db, task.id)!.status).toBe('SCHEDULED');
+    guiSkip(db, time_entry_id);
+    expect(getTask(db, task.id)!.status).toBe('NEW');
+  });
+
+  it('guiSkip of one block of a split task keeps the task SCHEDULED', async () => {
+    const { db, calendar, task } = setup();
+    const first = await guiPlace(db, calendar, { task_id: task.id, start: '2026-07-13T09:00:00Z' });
+    await guiPlace(db, calendar, { task_id: task.id, start: '2026-07-14T09:00:00Z' });
+    guiSkip(db, first.time_entry_id);
+    expect(getTask(db, task.id)!.status).toBe('SCHEDULED');
+  });
+
+  it('guiSkip leaves an IN_PROGRESS task alone', async () => {
+    const { db, calendar, task } = setup();
+    const { time_entry_id } = await guiPlace(db, calendar, { task_id: task.id, start: '2026-07-13T09:00:00Z' });
+    db.prepare(`UPDATE tasks SET status = 'IN_PROGRESS' WHERE id = ?`).run(task.id);
+    guiSkip(db, time_entry_id);
+    expect(getTask(db, task.id)!.status).toBe('IN_PROGRESS');
+  });
+
   it('guiUnplace removes the event + row, resets to NEW, and returns the prior span', async () => {
     const { db, calendar, task } = setup();
     await guiPlace(db, calendar, { task_id: task.id, start: '2026-07-13T09:00:00Z' });

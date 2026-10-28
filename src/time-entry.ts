@@ -2,6 +2,7 @@ import type { DB } from './db/connection.js';
 import { now, nowDate } from './clock.js';
 import { toCanonicalUtc, toDayRange } from './day-range.js';
 import { recordEntityWrite } from './observability/spans.js';
+import { getTask, setTaskStatus } from './tasks.js';
 
 export type TimeEntryStatus = 'UNCONFIRMED' | 'CONFIRMED';
 export type TimeEntrySource = 'placement' | 'gcal-sync' | 'habit' | 'manual';
@@ -107,8 +108,8 @@ export function confirmTimeEntry(db: DB, id: number, opts: ConfirmOptions): void
  * gets here, so the update is a no-op on that path.
  */
 export function skipTimeEntry(db: DB, id: number): void {
-  const existing = db.prepare(`SELECT status, source FROM time_entry WHERE id = ?`)
-    .get(id) as { status: string; source: string } | undefined;
+  const existing = db.prepare(`SELECT status, source, task_id FROM time_entry WHERE id = ?`)
+    .get(id) as { status: string; source: string; task_id: number | null } | undefined;
   if (!existing) throw new Error(`time_entry ${id} not found`);
   if (existing.status === 'CONFIRMED') throw new Error('cannot skip a confirmed entry');
   if (existing.source === 'gcal-sync') {
@@ -120,6 +121,23 @@ export function skipTimeEntry(db: DB, id: number): void {
         WHERE time_entry_id = ?`,
     ).run(id);
     db.prepare(`DELETE FROM time_entry WHERE id = ?`).run(id);
+    // SCHEDULED means "has a block". Skipping a task's last placement
+    // returns it to NEW, as unplaceTask does — otherwise the task sits
+    // SCHEDULED with nothing on the grid, and neither the panel drag
+    // nor the picker offers it again (both want NEW / IN_PROGRESS). A
+    // split task keeps SCHEDULED while another block remains.
+    if (existing.task_id !== null) {
+      const task = getTask(db, existing.task_id);
+      const remaining = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM time_entry
+            WHERE task_id = ? AND source = 'placement'`,
+        )
+        .get(existing.task_id) as { n: number };
+      if (task?.status === 'SCHEDULED' && remaining.n === 0) {
+        setTaskStatus(db, existing.task_id, 'NEW');
+      }
+    }
   })();
   recordEntityWrite({ entity_type: 'time_entry', entity_id: id });
 }
