@@ -46,9 +46,29 @@ const browser = globalThis as unknown as {
   history: { replaceState(data: unknown, unused: string, url: string): void };
 };
 
-/** The current route's week, for a view's initial weekStart. */
+/**
+ * A week param snapped to its Monday. Every view and every weekly
+ * API (`/api/envelopes`, `/api/supply`, `/api/insights`) wants a
+ * Monday; a hand-edited or stale `?week=2026-10-28` otherwise rendered
+ * a Wednesday-first grid under Mon..Sun headers and a raw 400 on the
+ * budget and insights pages.
+ */
+export function normalizeWeek(week: string | null): string | null {
+  if (week === null) return null;
+  const [y, m, d] = week.split('-').map(Number);
+  const dt = new Date(y, m - 1, d, 12);
+  // A Date rolls an impossible day over instead of failing; require the
+  // round trip to agree with what was written.
+  if (dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  const dow = dt.getDay();
+  dt.setDate(dt.getDate() - dow + (dow === 0 ? -6 : 1));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
+/** The current route's week (a Monday), for a view's initial weekStart. */
 export function routeWeek(): string | null {
-  return parseWeekFromHash(browser.location.hash);
+  return normalizeWeek(parseWeekFromHash(browser.location.hash));
 }
 
 /** Write the week into the current hash; `null` clears it (Today). */

@@ -11,22 +11,33 @@ import { getMonday } from './lib/dates';
 type Route = 'week' | 'tasks' | 'budget' | 'insights';
 type ViewMode = 'compact' | 'timeline';
 
-function useHashRoute(): Route {
-  const read = (): Route =>
-    window.location.hash.startsWith('#/tasks')
+/**
+ * The route plus the hash's `week` param. The week is read only on
+ * `hashchange` (an edited URL, a bookmark, a nav link); the views'
+ * own navigation writes the week through replaceState, which fires
+ * no event, so their state is not clobbered mid-session. Keying the
+ * mounted view on this week remounts it when the URL's week changes
+ * on the same route — otherwise `#/budget?week=…` edited in place
+ * kept showing the old week.
+ */
+function useHashRoute(): { route: Route; hashWeek: string | null } {
+  const read = () => ({
+    route: (window.location.hash.startsWith('#/tasks')
       ? 'tasks'
       : window.location.hash.startsWith('#/budget')
         ? 'budget'
         : window.location.hash.startsWith('#/insights')
           ? 'insights'
-          : 'week';
-  const [route, setRoute] = useState<Route>(read);
+          : 'week') as Route,
+    hashWeek: routeWeek(),
+  });
+  const [state, setState] = useState(read);
   useEffect(() => {
-    const onHash = () => setRoute(read());
+    const onHash = () => setState(read());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  return route;
+  return state;
 }
 
 /** localStorage-backed preference — keys preserved from the legacy dashboard. */
@@ -44,7 +55,8 @@ function usePref<T extends string>(key: string, fallback: T): [T, (v: T) => void
 }
 
 export default function App() {
-  const route = useHashRoute();
+  const { route, hashWeek } = useHashRoute();
+  const viewKey = hashWeek ?? 'current';
   // Timeline is the interactive default (#138) — compact is a
   // read-only overview with no way to place or drag anything, so
   // landing there hid the entire placement feature. A stored
@@ -70,11 +82,12 @@ export default function App() {
           <TasksPage categoryView={categoryView} />
         </>
       ) : route === 'budget' ? (
-        <BudgetView categoryView={categoryView} setCategoryView={setCategoryView} />
+        <BudgetView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : route === 'insights' ? (
-        <InsightsView categoryView={categoryView} setCategoryView={setCategoryView} />
+        <InsightsView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : (
         <WeekView
+          key={viewKey}
           viewMode={viewMode}
           setViewMode={setViewMode}
           categoryView={categoryView}
