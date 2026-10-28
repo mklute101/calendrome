@@ -65,6 +65,11 @@ export function migrate(db: DB): void {
     db.exec("ALTER TABLE habit_instances ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'");
   }
 
+  // Agent-runnable tasks (#36 prototype): who executes the task.
+  if (!hasColumn(db, 'tasks', 'actor')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'");
+  }
+
   // M5 cutover (#173): project caps move from
   // projects.weekly_budget_minutes into standing assignment rows.
   foldWeeklyBudgetColumn(db);
@@ -192,6 +197,7 @@ function normalizeBookkeepingTimestamps(db: DB): void {
     meeting_project_mappings: ['created_at'],
     inbox: ['created_at'],
     sync_log: ['synced_at'],
+    agent_runs: ['started_at', 'finished_at', 'created_at', 'updated_at'],
     time_entry: ['created_at', 'updated_at'],
   };
   for (const [table, cols] of Object.entries(tables)) {

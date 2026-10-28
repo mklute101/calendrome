@@ -1,5 +1,6 @@
 import type { DB } from './db/connection.js';
 import { now } from './clock.js';
+import { assertActor, type Actor } from './agent-tasks.js';
 
 export type Priority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type TaskStatus =
@@ -20,6 +21,8 @@ export interface Task {
   due: string | null;
   snooze_until: string | null;
   depends_on: number | null;
+  /** Who executes it (#36 prototype): 'human' (default) or 'agent'. */
+  actor: Actor;
   created_at: string;
   updated_at: string;
 }
@@ -33,6 +36,7 @@ export interface CreateTaskInput {
   due?: string | null;
   snooze_until?: string | null;
   depends_on?: number | null;
+  actor?: Actor;
 }
 
 export interface UpdateTaskInput {
@@ -43,6 +47,7 @@ export interface UpdateTaskInput {
   due?: string | null;
   snooze_until?: string | null;
   depends_on?: number | null;
+  actor?: Actor;
 }
 
 const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
@@ -55,11 +60,13 @@ const ALLOWED_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
 
 export function createTask(db: DB, input: CreateTaskInput): Task {
   const stamp = now();
+  const actor = input.actor ?? 'human';
+  assertActor(actor);
   const result = db
     .prepare(
       `INSERT INTO tasks
-        (project_id, title, notes, priority, duration_minutes, due, snooze_until, depends_on, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (project_id, title, notes, priority, duration_minutes, due, snooze_until, depends_on, actor, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.project_id,
@@ -70,6 +77,7 @@ export function createTask(db: DB, input: CreateTaskInput): Task {
       input.due ?? null,
       input.snooze_until ?? null,
       input.depends_on ?? null,
+      actor,
       stamp,
       stamp,
     );
@@ -84,6 +92,7 @@ export function getTask(db: DB, id: number): Task | null {
 }
 
 export function updateTask(db: DB, id: number, patch: UpdateTaskInput): Task {
+  if (patch.actor !== undefined) assertActor(patch.actor);
   const fields: string[] = [];
   const values: unknown[] = [];
   for (const [k, v] of Object.entries(patch)) {
@@ -122,6 +131,7 @@ export interface ListTasksOpts {
   project_id?: string;
   status?: TaskStatus;
   due_before?: string;
+  actor?: Actor;
 }
 
 export function listTasks(db: DB, opts: ListTasksOpts = {}): Task[] {
@@ -138,6 +148,11 @@ export function listTasks(db: DB, opts: ListTasksOpts = {}): Task[] {
   if (opts.due_before) {
     where.push('due IS NOT NULL AND due < ?');
     values.push(opts.due_before);
+  }
+  if (opts.actor) {
+    assertActor(opts.actor);
+    where.push('actor = ?');
+    values.push(opts.actor);
   }
   const sql =
     'SELECT * FROM tasks' +

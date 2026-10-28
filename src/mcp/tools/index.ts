@@ -33,6 +33,14 @@ import {
   type CreateTaskInput,
 } from '../../tasks.js';
 import { completeTask, logTime } from '../../time-log.js';
+import { listDueAgentTasks } from '../../agent-tasks.js';
+import {
+  recordAgentRun,
+  finishAgentRun,
+  handBackAgentRun,
+  listAgentRuns,
+  type AgentRunStatus,
+} from '../../agent-runs.js';
 import {
   confirmTimeEntry,
   skipTimeEntry,
@@ -270,6 +278,11 @@ export function buildTools(
           duration_minutes: { type: 'integer' },
           due: { type: ['string', 'null'] },
           snooze_until: { type: ['string', 'null'] },
+          actor: {
+            type: 'string',
+            enum: ['human', 'agent'],
+            description: "Who executes it (#36 prototype): 'human' (default) or 'agent'.",
+          },
         },
       },
       async handler(args) {
@@ -281,6 +294,7 @@ export function buildTools(
           duration_minutes: args.duration_minutes,
           due: args.due ?? null,
           snooze_until: args.snooze_until ?? null,
+          actor: args.actor,
         };
         return { task: createTask(db, input) };
       },
@@ -312,6 +326,7 @@ export function buildTools(
           duration_minutes: { type: 'integer' },
           due: { type: ['string', 'null'] },
           snooze_until: { type: ['string', 'null'] },
+          actor: { type: 'string', enum: ['human', 'agent'] },
         },
       },
       async handler(args) {
@@ -328,10 +343,252 @@ export function buildTools(
           project_id: { type: 'string' },
           status: { type: 'string' },
           due_before: { type: 'string' },
+          actor: { type: 'string', enum: ['human', 'agent'] },
         },
       },
       async handler(args) {
         return { tasks: listTasks(db, args ?? {}) };
+      },
+    },
+    /**
+     * Agent tasks that are due: `actor = 'agent'`, still live, with an
+     * UNCONFIRMED placement starting in the window (#36, #43
+     * prototype). The read a runtime polls — a `/loop` tick, a
+     * SessionStart backfill, or a scheduler — to learn what to run.
+     * Calendrome never executes anything itself; confirming or
+     * skipping the placement is what takes a task off the next poll.
+     *
+     * @example
+     * list_due_agent_tasks({})                         // due up to now
+     * list_due_agent_tasks({ since: '2026-07-13T00:00:00Z' })
+     *
+     * @see create_task, place_task, confirm_placement, skip_placement
+     */
+    {
+      name: 'list_due_agent_tasks',
+      description:
+        "Agent tasks (actor = 'agent', status NEW/SCHEDULED/IN_PROGRESS) whose " +
+        'UNCONFIRMED placement starts at or before `until` (default now) and, ' +
+        'when given, at or after `since`. Oldest first, each with its ' +
+        'placement time_entry_id/start_at/end_at. Read-only; the caller ' +
+        'runs the work and confirms the placement.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          since: { type: 'string', description: 'ISO timestamp, inclusive lower bound on placement start.' },
+          until: { type: 'string', description: 'ISO timestamp, inclusive upper bound on placement start. Default: now.' },
+        },
+      },
+      async handler(args) {
+        return { tasks: listDueAgentTasks(db, { since: args?.since, until: args?.until }) };
+      },
+    },
+    // -------- agent runs (prototype, docs/ai-track.md) --------
+    /**
+     * Record an agent run against an agent-runnable task (#36, #43
+     * prototype). Either a live run (`status: 'running'`; close it with
+     * `finish_agent_run`) or a finished one recorded after the fact
+     * (`finished_at` given, status defaults to `succeeded`). Agent
+     * wall-clock stays on the run row — it never becomes a time_entry,
+     * so it cannot consume the human's hours. A terminal run appends
+     * its block (summary, outputs, notes) to the task's notes and to
+     * the UNCONFIRMED placement that triggered it, so results read
+     * from the task and the placed block themselves.
+     *
+     * @example
+     * record_agent_run({
+     *   task_id: 42, agent: 'overnight/bugs',
+     *   started_at: '2026-07-14T02:00:00Z', finished_at: '2026-07-14T03:10:00Z',
+     *   summary: 'Fixed 3 of 4 reported bugs; the 4th needs a product call.',
+     *   outputs: [{ kind: 'branch', ref: 'overnight/bugs' }, { kind: 'file', ref: 'REVIEW.md' }]
+     * })
+     *
+     * @see finish_agent_run, hand_back_agent_run, list_agent_runs, list_due_agent_tasks
+     */
+    {
+      name: 'record_agent_run',
+      description:
+        "Record an agent run on an agent-runnable task (actor = 'agent'): " +
+        'status running|succeeded|failed|cancelled (default succeeded when ' +
+        'finished_at is given, else running), wall-clock, summary, outputs ' +
+        '[{kind, ref, label?}] and notes. A terminal run appends its block to ' +
+        'the task notes and the triggering placement. Agent time is recorded ' +
+        'on the run only, never as a time_entry.',
+      inputSchema: {
+        type: 'object',
+        required: ['task_id'],
+        properties: {
+          task_id: { type: 'integer' },
+          agent: { type: ['string', 'null'], description: "Which runtime ran it, e.g. 'claude-code', 'overnight/bugs'." },
+          status: { type: 'string', enum: ['running', 'succeeded', 'failed', 'cancelled'] },
+          started_at: { type: 'string', description: 'ISO timestamp; default now.' },
+          finished_at: { type: ['string', 'null'], description: 'ISO timestamp; default now for a terminal status.' },
+          time_entry_id: {
+            type: ['integer', 'null'],
+            description: "The placement that triggered the run; default: the task's latest placement.",
+          },
+          summary: { type: ['string', 'null'] },
+          outputs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['kind', 'ref'],
+              properties: {
+                kind: { type: 'string', description: 'branch | file | url | pr | ...' },
+                ref: { type: 'string' },
+                label: { type: 'string' },
+              },
+            },
+          },
+          notes: { type: ['string', 'null'] },
+          review_needed: { type: 'boolean', description: 'Default true.' },
+        },
+      },
+      async handler(args) {
+        return {
+          run: recordAgentRun(db, {
+            task_id: requireNumber(args, 'task_id'),
+            agent: args.agent ?? null,
+            status: args.status as AgentRunStatus | undefined,
+            started_at: args.started_at,
+            finished_at: args.finished_at ?? undefined,
+            time_entry_id: args.time_entry_id,
+            summary: args.summary ?? null,
+            outputs: args.outputs,
+            notes: args.notes ?? null,
+            review_needed: args.review_needed,
+          }),
+        };
+      },
+    },
+    /**
+     * Close a running agent run with its result. Outputs replace the
+     * recorded list; notes are appended. Appends the run block to the
+     * task notes and the triggering placement.
+     *
+     * @example
+     * finish_agent_run({ id: 7, status: 'succeeded', summary: 'Tests green, PR drafted.',
+     *                    outputs: [{ kind: 'pr', ref: 'https://example.invalid/pr/1' }] })
+     *
+     * @see record_agent_run, hand_back_agent_run
+     */
+    {
+      name: 'finish_agent_run',
+      description:
+        'Finish a running agent run: status succeeded|failed|cancelled, ' +
+        'finished_at (default now), summary, outputs (replace), notes (append).',
+      inputSchema: {
+        type: 'object',
+        required: ['id', 'status'],
+        properties: {
+          id: { type: 'integer' },
+          status: { type: 'string', enum: ['succeeded', 'failed', 'cancelled'] },
+          finished_at: { type: 'string' },
+          summary: { type: ['string', 'null'] },
+          outputs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['kind', 'ref'],
+              properties: { kind: { type: 'string' }, ref: { type: 'string' }, label: { type: 'string' } },
+            },
+          },
+          notes: { type: ['string', 'null'] },
+          review_needed: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return {
+          run: finishAgentRun(db, requireNumber(args, 'id'), {
+            status: requireString(args, 'status') as Exclude<AgentRunStatus, 'running'>,
+            finished_at: args.finished_at,
+            summary: args.summary,
+            outputs: args.outputs,
+            notes: args.notes,
+            review_needed: args.review_needed,
+          }),
+        };
+      },
+    },
+    /**
+     * Hand a finished run back to the human: creates a review task
+     * (actor human, same project, depends_on the agent task, notes =
+     * the run block), places it at `review_at` when given — through
+     * `place_task`, so it lands in the week and in the human's budget
+     * like any other block — and by default completes the agent task.
+     * One hand-back per run; completing the review task closes the
+     * loop (`review_open` goes false in list_agent_runs).
+     *
+     * @example
+     * hand_back_agent_run({ run_id: 7, review_at: '2026-07-14T09:00:00Z', review_minutes: 45 })
+     *
+     * @see record_agent_run, finish_agent_run, list_agent_runs, complete_task
+     */
+    {
+      name: 'hand_back_agent_run',
+      description:
+        'Hand a finished agent run back to the human: create the review task ' +
+        '(same project, actor human, depends_on the agent task, notes carry the ' +
+        'results), optionally place it at review_at (review_minutes, default ' +
+        '30), and complete the agent task (complete_agent_task, default true).',
+      inputSchema: {
+        type: 'object',
+        required: ['run_id'],
+        properties: {
+          run_id: { type: 'integer' },
+          review_title: { type: 'string' },
+          review_minutes: { type: 'integer' },
+          review_at: { type: 'string', description: 'ISO start for the review placement.' },
+          review_priority: { type: 'string' },
+          complete_agent_task: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return handBackAgentRun(db, calendar, {
+          run_id: requireNumber(args, 'run_id'),
+          review_title: args.review_title,
+          review_minutes: args.review_minutes,
+          review_at: args.review_at,
+          review_priority: args.review_priority,
+          complete_agent_task: args.complete_agent_task,
+        });
+      },
+    },
+    /**
+     * Agent runs with their task, project and review state, newest
+     * first. `review_open: true` is the morning-brief read: finished
+     * runs the human still owes a look (handed back or not, review
+     * task not yet COMPLETE). Same read as `GET /api/agent-runs`.
+     *
+     * @example
+     * list_agent_runs({ review_open: true })
+     *
+     * @see record_agent_run, hand_back_agent_run, list_due_agent_tasks
+     */
+    {
+      name: 'list_agent_runs',
+      description:
+        'List agent runs newest first with task title, project, review task ' +
+        'status and review placement. Filters: task_id, status, review_open ' +
+        '(true = finished runs the human still has to look at), limit (50).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          task_id: { type: 'integer' },
+          status: { type: 'string', enum: ['running', 'succeeded', 'failed', 'cancelled'] },
+          review_open: { type: 'boolean' },
+          limit: { type: 'integer' },
+        },
+      },
+      async handler(args) {
+        return {
+          runs: listAgentRuns(db, {
+            task_id: args?.task_id,
+            status: args?.status,
+            review_open: args?.review_open,
+            limit: args?.limit,
+          }),
+        };
       },
     },
     {

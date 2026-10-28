@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   due               TEXT,
   snooze_until      TEXT,
   depends_on        INTEGER REFERENCES tasks(id),
+  -- Who executes it: 'human' (default) or 'agent' (#36 prototype);
+  -- added by migrate() on existing databases.
+  actor             TEXT NOT NULL DEFAULT 'human',
   created_at        TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at        TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -222,3 +225,34 @@ CREATE TABLE IF NOT EXISTS sync_log (
   deleted     INTEGER NOT NULL,
   warnings    TEXT NOT NULL DEFAULT '[]'   -- JSON array of strings
 );
+
+-- Agent runs (#36, #43 prototype; docs/ai-track.md): one row per
+-- execution of an agent-runnable task (tasks.actor = 'agent') by a
+-- runtime outside calendrome. Records when it ran, what it produced,
+-- and whether the human still has to look at it. Agent wall-clock
+-- lives here, never in time_entry, so it cannot consume the human's
+-- budget; the review the human owes lands as an ordinary human task
+-- plus placement (the hand-back, agent_runs.review_task_id).
+-- time_entry_id is the placement that triggered the run; SET NULL so
+-- skipping or completing away that placement never fails.
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id         INTEGER NOT NULL REFERENCES tasks(id),
+  agent           TEXT,                       -- free label ('claude-code', 'overnight/bugs', ...)
+  status          TEXT NOT NULL DEFAULT 'running'
+                  CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled')),
+  started_at      TEXT NOT NULL,
+  finished_at     TEXT,
+  time_entry_id   INTEGER REFERENCES time_entry(id) ON DELETE SET NULL,
+  summary         TEXT,                       -- one paragraph for the human
+  outputs         TEXT NOT NULL DEFAULT '[]', -- JSON array of {kind, ref, label?}
+  notes           TEXT,                       -- longer free text: log, caveats
+  review_needed   INTEGER NOT NULL DEFAULT 1,
+  review_task_id  INTEGER REFERENCES tasks(id),
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK (finished_at IS NULL OR finished_at >= started_at),
+  CHECK (review_needed IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_task ON agent_runs(task_id);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status, review_needed);
