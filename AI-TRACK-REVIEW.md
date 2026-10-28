@@ -172,10 +172,10 @@ status: 'running' }` first, and `finish_agent_run` then
 
 ## Merge check
 
-Trial merge of this branch onto `overnight/insights` and
-`overnight/visual-direction` with `git merge-tree` (no worktree
-touched): see the final handback message for the result at the time
-of writing. Files this branch touches that other tracks are likely
+`git merge-tree --write-tree` (no worktree touched) of this branch
+onto `overnight/insights`, `overnight/visual-direction` and
+`overnight/bugs` at 23:23 CDT: all three merge cleanly, no
+conflicting paths. Files this branch touches that other tracks are likely
 to touch too: `src/gui/server.ts` (one new route block before the
 `/api/docs` comment), `src/mcp/tools/index.ts` (one new section
 before `search_tasks`), `tests/mcp-tools.test.ts` (four names in the
