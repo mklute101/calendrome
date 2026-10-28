@@ -37,6 +37,7 @@ import { buildWeekPayload } from './week-data.js';
 import { buildTasksPayload } from './tasks-data.js';
 import { buildEnvelopesPayload, buildMovesPayload } from './budget-data.js';
 import { computeWeekSupply } from '../supply.js';
+import { buildWeekInsights } from '../insights.js';
 import {
   GoogleCalendarClient,
   LocalCalendarClient,
@@ -536,6 +537,31 @@ export function createApp(
     const db = getDb();
     try {
       res.json(computeWeekSupply(db, week));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
+   * Week insights for `#/insights` (read-only): this week's envelopes
+   * and supply, goal progress, habit meters + streaks, a trend over
+   * recent weeks and the rest-of-week look-ahead. Same builder as the
+   * `get_week_insights` MCP tool. `?week=` Monday, `?weeks=` history
+   * length (default 6).
+   */
+  app.get('/api/insights', (req, res) => {
+    const week = weekParam(req, res);
+    if (!week) return;
+    const weeks = req.query.weeks === undefined ? undefined : Number(req.query.weeks);
+    if (weeks !== undefined && !Number.isInteger(weeks)) {
+      res.status(400).json({ error: 'weeks must be an integer' });
+      return;
+    }
+    const db = getDb();
+    try {
+      res.json(buildWeekInsights(db, week, { weeks }));
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     } finally {

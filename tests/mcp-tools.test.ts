@@ -56,6 +56,7 @@ describe('MCP tools layer', () => {
       'list_envelope_moves',
       'get_envelopes',
       'get_supply',
+      'get_week_insights',
       'get_project_budget',
       'get_all_budgets',
       'get_week_layout',

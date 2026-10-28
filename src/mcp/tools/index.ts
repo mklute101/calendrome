@@ -84,6 +84,7 @@ import {
   type CategoryWindow,
 } from '../../categories.js';
 import { computeWeekSupply, notePlacedEntry } from '../../supply.js';
+import { buildWeekInsights } from '../../insights.js';
 import {
   createAvailabilityOverride,
   listAvailabilityOverrides,
@@ -2469,6 +2470,46 @@ export function buildTools(
       async handler(args) {
         const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
         return { supply: computeWeekSupply(db, weekStart) };
+      },
+    },
+
+    /**
+     * One read for "how is my week going": this week's envelope rows
+     * and supply, every active goal's progress toward its target, each
+     * habit's meter and streak, a per-project trend over recent weeks
+     * (assigned vs confirmed vs scheduled) and a look-ahead — the
+     * UNCONFIRMED blocks still ahead this week against the supply the
+     * week still holds (`headroom_minutes`, negative = overbooked).
+     * Composed from `get_envelopes`, `get_supply`, goal progress and
+     * habit scores; the GUI's Insights view renders the same payload.
+     *
+     * @example
+     * get_week_insights({ week_start: '2026-07-13', weeks: 6 })
+     *
+     * @see get_envelopes, get_supply, list_goals, list_habits
+     */
+    {
+      name: 'get_week_insights',
+      description:
+        "Read-only week review: envelopes + supply for the week, goal progress " +
+        'toward targets, habit meters and streaks, a per-project trend over ' +
+        'recent weeks, and a rest-of-week look-ahead (remaining UNCONFIRMED ' +
+        'blocks vs remaining supply, headroom_minutes negative = overbooked). ' +
+        'week_start defaults to the current local Monday; weeks = history ' +
+        'length (default 6, max 26).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: {
+            type: 'string',
+            description: 'Monday ISO date in category local time. Default: the current local Monday.',
+          },
+          weeks: { type: 'integer', description: 'Weeks of history including week_start (default 6, max 26).' },
+        },
+      },
+      async handler(args) {
+        const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
+        return buildWeekInsights(db, weekStart, { weeks: args?.weeks });
       },
     },
 

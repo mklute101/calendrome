@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { WeekView } from './components/WeekView';
 import { TasksPage } from './components/TasksPage';
 import { BudgetView } from './components/BudgetView';
+import { InsightsView } from './components/InsightsView';
 import { ToastProvider } from './components/Toasts';
 import { TopBar } from './components/TopBar';
 import { routeWeek, weekHref } from './lib/route';
 import { getMonday } from './lib/dates';
 
-type Route = 'week' | 'tasks' | 'budget';
+type Route = 'week' | 'tasks' | 'budget' | 'insights';
 type ViewMode = 'compact' | 'timeline';
 
 function useHashRoute(): Route {
@@ -16,7 +17,9 @@ function useHashRoute(): Route {
       ? 'tasks'
       : window.location.hash.startsWith('#/budget')
         ? 'budget'
-        : 'week';
+        : window.location.hash.startsWith('#/insights')
+          ? 'insights'
+          : 'week';
   const [route, setRoute] = useState<Route>(read);
   useEffect(() => {
     const onHash = () => setRoute(read());
@@ -68,6 +71,8 @@ export default function App() {
         </>
       ) : route === 'budget' ? (
         <BudgetView categoryView={categoryView} setCategoryView={setCategoryView} />
+      ) : route === 'insights' ? (
+        <InsightsView categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : (
         <WeekView
           viewMode={viewMode}

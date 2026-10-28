@@ -9,6 +9,7 @@ import type {
   EnvelopeType,
   EnvelopesPayload,
   HabitInstance,
+  InsightsPayload,
   SupplyPayload,
   MovesPayload,
   Placement,
@@ -144,6 +145,11 @@ export const fetchMoves = (week: string) =>
 
 export const fetchSupply = (week: string) =>
   request<SupplyPayload>(`/api/supply?week=${week}`);
+
+// ---- insights view (read-only) ----
+
+export const fetchInsights = (week: string, weeks = 6) =>
+  request<InsightsPayload>(`/api/insights?week=${week}&weeks=${weeks}`);
 
 // The GUI API says `week` everywhere — GETs and POSTs alike (#120).
 // (The MCP surface keeps its `week_start` convention.)

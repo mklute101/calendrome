@@ -1,0 +1,147 @@
+/* Insights view (#/insights) — read-only. Uses only the tokens from
+   styles.css; kept in its own file so the view can be merged apart
+   from the theme. */
+
+.insights { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+.ins-section { display: flex; flex-direction: column; gap: 10px; }
+.ins-h {
+  font-size: 0.68rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.ins-sub { font-size: 0.78rem; color: var(--text-2); margin-top: -6px; }
+.ins-strong { font-weight: 650; }
+
+/* tiles */
+.ins-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.ins-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ins-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .ins-tiles, .ins-tiles-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ins-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--s, var(--border));
+  border-radius: var(--radius-lg);
+  padding: 10px 12px;
+  min-width: 0;
+}
+.ins-tile.st-neutral { --s: var(--border); }
+.ins-tile-label { font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); font-weight: 650; }
+.ins-tile-value { font-size: 1.35rem; font-weight: 650; color: var(--text); margin: 2px 0; }
+.ins-tile.st-overspent .ins-tile-value { color: var(--st-overspent); }
+.ins-tile.st-underfunded .ins-tile-value { color: var(--st-underfunded); }
+.ins-tile-note { font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* rows */
+.ins-rows {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.ins-row { padding: 10px 14px; border-bottom: 1px solid var(--border-soft); }
+.ins-row:last-child { border-bottom: none; }
+.ins-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ins-row-title { font-weight: 550; font-size: 0.84rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins-kind { font-size: 0.64rem; color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+.ins-state { font-size: 0.72rem; color: var(--s, var(--text-muted)); white-space: nowrap; }
+.ins-state.st-on_track, .ins-state.st-neutral { color: var(--text-muted); }
+.ins-bar {
+  position: relative;
+  display: flex;
+  height: 6px;
+  margin: 7px 0 5px;
+  background: var(--surface-3);
+  border-radius: 3px;
+  overflow: visible;
+}
+.ins-seg { height: 100%; }
+.ins-seg.spent { background: var(--s, var(--st-on_track)); border-radius: 3px 0 0 3px; }
+.ins-seg.sched {
+  background: repeating-linear-gradient(45deg, var(--s, var(--st-on_track)) 0 3px, color-mix(in srgb, var(--s, var(--st-on_track)) 28%, transparent) 3px 6px);
+  margin-left: 1px;
+}
+.ins-row.st-on_track .ins-seg, .ins-row.st-neutral .ins-seg { --s: var(--st-on_track); }
+.ins-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); transform: translateX(-1px); }
+.ins-row-figs { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.7rem; color: var(--text-muted); }
+.ins-row-figs .st-overspent { color: var(--st-overspent); }
+
+/* habit week cells */
+.ins-weeks { display: flex; gap: 4px; margin-top: 7px; }
+.ins-week-cell {
+  width: 30px;
+  height: 20px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+.ins-week-cell.partial { border-color: var(--st-on_track); }
+.ins-week-cell.met { background: color-mix(in srgb, var(--st-done) 22%, var(--surface)); border-color: var(--st-done); color: var(--text); }
+.ins-week-cell.current { box-shadow: 0 0 0 1.5px var(--accent); }
+
+/* trend */
+.ins-legend { display: flex; gap: 16px; font-size: 0.7rem; color: var(--text-2); margin-top: -4px; }
+.ins-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ins-legend i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+.lg-solid { background: var(--st-on_track); }
+.lg-hatch { background: repeating-linear-gradient(45deg, var(--st-on_track) 0 2px, color-mix(in srgb, var(--st-on_track) 28%, transparent) 2px 4px); }
+.lg-tick { height: 2px !important; background: var(--text); }
+.ins-trend { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ins-trend-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px 8px;
+  min-width: 0;
+}
+.ins-trend-svg { display: block; margin-top: 6px; overflow: visible; }
+.ins-axis { stroke: var(--border); stroke-width: 1; }
+.ins-hatch-fill { fill: var(--st-on_track); }
+.ins-trend-bar .ins-rect-solid { fill: var(--s, var(--st-on_track)); }
+.ins-trend-bar .ins-rect-hatch { fill: url(#ins-hatch); opacity: 0.75; }
+.ins-trend-bar.st-overspent .ins-rect-solid { fill: var(--st-overspent); }
+.ins-trend-bar.st-snoozed .ins-rect-solid { fill: var(--st-snoozed); }
+.ins-trend-bar:hover rect { filter: brightness(1.08); }
+.ins-tick { stroke: var(--text); stroke-width: 1.5; }
+.ins-trend-labels { display: flex; justify-content: space-around; font-size: 0.6rem; color: var(--text-muted); margin-top: 4px; }
+.ins-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.ins-table th { text-align: left; font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.ins-table td { padding: 7px 12px; border-bottom: 1px solid var(--border-soft); color: var(--text-2); }
+.ins-table tr:last-child td { border-bottom: none; }
+.ins-table td.num, .ins-table th:not(:first-child) { text-align: right; }
+.ins-table .st-overspent { color: var(--st-overspent); }
+
+/* look-ahead */
+.ins-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ins-day { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.ins-day-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 12px;
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.ins-day-head .num { letter-spacing: 0; text-transform: none; color: var(--text-muted); }
+.ins-entry { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 0.78rem; border-bottom: 1px solid var(--border-soft); }
+.ins-entry:last-child { border-bottom: none; }
+.ins-entry-time { color: var(--text-muted); font-size: 0.7rem; width: 58px; flex: none; }
+.ins-entry-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins-entry-goal .ins-entry-title::after, .ins-entry-habit .ins-entry-title::after {
+  content: attr(data-kind);
+}
+.ins-entry-min { color: var(--text-muted); font-size: 0.7rem; }

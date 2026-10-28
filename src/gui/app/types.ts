@@ -253,3 +253,74 @@ export type ProjectMeta = Record<
   string,
   { name: string; color: string; category_id: string }
 >;
+
+/* ---- Insights view — mirrors src/insights.ts (read-only) ---- */
+
+export interface HabitWeekPoint {
+  week_start: string;
+  done: number;
+  target: number;
+  met: boolean;
+}
+
+export interface HabitInsight {
+  habit_id: number;
+  title: string;
+  project_id: string;
+  duration_minutes: number;
+  done: number;
+  target: number;
+  streak_weeks: number;
+  recent: HabitWeekPoint[];
+}
+
+export interface TrendPoint {
+  week_start: string;
+  assigned: number | null;
+  confirmed: number;
+  scheduled: number;
+  funding: EnvelopeFunding;
+}
+
+export interface WeekTotals {
+  week_start: string;
+  supply: number;
+  assigned: number;
+  confirmed: number;
+  scheduled: number;
+}
+
+export interface LookaheadEntry {
+  time_entry_id: number;
+  start_at: string;
+  end_at: string;
+  minutes: number;
+  title: string;
+  project_id: string | null;
+  kind: 'task' | 'goal' | 'habit' | 'block';
+  day: string;
+}
+
+export interface Lookahead {
+  now: string;
+  in_week: boolean;
+  remaining: LookaheadEntry[];
+  remaining_scheduled_minutes: number;
+  remaining_meeting_minutes: number;
+  remaining_supply_minutes: number;
+  headroom_minutes: number;
+}
+
+export interface InsightsPayload {
+  week_start: string;
+  supply: SupplyPayload;
+  envelopes: BudgetEnvelope[];
+  goals: Goal[];
+  habits: HabitInsight[];
+  trend: {
+    weeks: string[];
+    projects: { project_id: string; title: string; points: TrendPoint[] }[];
+    totals: WeekTotals[];
+  };
+  lookahead: Lookahead;
+}

@@ -216,8 +216,26 @@ export function supplyWeekRange(db: DB, categoryId: string, weekStart: string): 
  * `weekStart` (rejects non-Mondays). See the module header for the
  * formula and every edge decision.
  */
-export function computeWeekSupply(db: DB, weekStart: string): WeekSupply {
+export interface SupplyOptions {
+  /**
+   * Horizon: count only supply at or after this UTC instant (the
+   * look-ahead's "open capacity for the rest of the week"). Windows,
+   * opens, events, blocks and scheduled entries are all clipped to
+   * [from, week end); assigned stays the whole week's assignment.
+   */
+  from?: string;
+}
+
+export function computeWeekSupply(
+  db: DB,
+  weekStart: string,
+  opts: SupplyOptions = {},
+): WeekSupply {
   assertMonday(weekStart);
+  const fromMs = opts.from === undefined ? null : Date.parse(opts.from);
+  if (fromMs !== null && Number.isNaN(fromMs)) {
+    throw new Error(`from is not a valid ISO 8601 timestamp: ${opts.from}`);
+  }
   // Each category's week is local Monday-to-Monday in its own timezone
   // (#146). Rows are fetched once over the union of those spans and
   // clipped per category below.
@@ -291,13 +309,18 @@ export function computeWeekSupply(db: DB, weekStart: string): WeekSupply {
 
   const by_category: CategorySupply[] = categories.map((category, index) => {
     const range = categoryWeeks.get(category.id) as WeekRange;
+    const weekStartMs = Date.parse(range.startIso);
     const week: Interval[] = [
-      { start: Date.parse(range.startIso), end: Date.parse(range.endIso) },
+      {
+        start: fromMs === null ? weekStartMs : Math.max(weekStartMs, fromMs),
+        end: Date.parse(range.endIso),
+      },
     ];
-    const windows = windowIntervals(
-      weekStart,
-      category.default_window,
-      category.timezone,
+    // Windows sit inside the week's civil dates already; the horizon
+    // clip only matters when `from` is set.
+    const windows = intersectIntervals(
+      windowIntervals(weekStart, category.default_window, category.timezone),
+      week,
     );
 
     const blocks = mergeIntervals(

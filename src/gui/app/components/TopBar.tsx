@@ -42,6 +42,7 @@ export function TopBar({
         <nav className="tabs" aria-label="Views">
           {tab('week', '#/', 'Week', 'The week grid')}
           {tab('budget', '#/budget', 'Budget', 'Envelope budget view')}
+          {tab('insights', '#/insights', 'Insights', 'How the week is going against projects, goals and habits')}
         </nav>
       </div>
       {center && <div className="nav-group nav-center">{center}</div>}
