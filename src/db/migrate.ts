@@ -197,6 +197,7 @@ function normalizeBookkeepingTimestamps(db: DB): void {
     meeting_project_mappings: ['created_at'],
     inbox: ['created_at'],
     sync_log: ['synced_at'],
+    agent_runs: ['started_at', 'finished_at', 'created_at', 'updated_at'],
     time_entry: ['created_at', 'updated_at'],
   };
   for (const [table, cols] of Object.entries(tables)) {

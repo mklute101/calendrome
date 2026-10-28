@@ -34,6 +34,7 @@ import { runHealthChecks } from '../health/checks.js';
 import { listProjects } from '../projects.js';
 import { listCategories } from '../categories.js';
 import { listDueAgentTasks } from '../agent-tasks.js';
+import { buildAgentRunsPayload, type AgentRunStatus } from '../agent-runs.js';
 import { buildWeekPayload } from './week-data.js';
 import { buildTasksPayload } from './tasks-data.js';
 import { buildEnvelopesPayload, buildMovesPayload } from './budget-data.js';
@@ -618,6 +619,31 @@ export function createApp(
     const db = getDb();
     try {
       res.json({ tasks: listDueAgentTasks(db, { since, until }) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
+   * Agent runs (#36, #43 prototype; docs/ai-track.md) — the same read
+   * as the `list_agent_runs` MCP tool plus `counts` for a panel badge.
+   * `?review_open=1` narrows to finished runs the human still has to
+   * look at; `?task_id=`, `?status=`, `?limit=` as on the tool.
+   */
+  app.get('/api/agent-runs', (req, res) => {
+    const q = req.query;
+    const opts = {
+      task_id: q.task_id === undefined ? undefined : Number(q.task_id),
+      status: q.status === undefined ? undefined : (String(q.status) as AgentRunStatus),
+      review_open:
+        q.review_open === undefined ? undefined : ['1', 'true'].includes(String(q.review_open)),
+      limit: q.limit === undefined ? undefined : Number(q.limit),
+    };
+    const db = getDb();
+    try {
+      res.json(buildAgentRunsPayload(db, opts));
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     } finally {
