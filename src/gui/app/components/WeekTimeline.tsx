@@ -20,6 +20,7 @@ import {
   timeToOffset,
 } from '../lib/geometry';
 import type { DragGhost, DragSource } from '../hooks/useTimelineDrag';
+import { useNow } from '../hooks/useNow';
 
 const cssBlock = (c: string, top: number, height: number) =>
   ({ '--c': c, top: `${top}px`, height: `${height}px` }) as React.CSSProperties;
@@ -70,9 +71,12 @@ export function WeekTimeline({
     at: { x: number; y: number },
   ) => void;
 }) {
-  const todayStr = localISODate(new Date());
+  // Clock state, not a render-time `new Date()` (#199): the now-line
+  // and the today column move on their own minute tick and on window
+  // wake, independent of the version-gated data poll.
+  const now = useNow();
+  const todayStr = localISODate(now);
   const deadlines = days.flatMap((d) => d.deadlines);
-  const now = new Date();
   const nowHours = now.getHours() + now.getMinutes() / 60;
   const inRange = (top: number) => top >= 0 && top < TIMELINE_HEIGHT;
 

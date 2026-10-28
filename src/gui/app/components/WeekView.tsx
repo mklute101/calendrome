@@ -14,7 +14,7 @@ import { useToasts } from './Toasts';
 import { buildDays, filterWeekData, findOverlap, placementLabel } from '../lib/weekdays';
 import { addDays, fmtDate, fmtHours, fmtTime, getMonday } from '../lib/dates';
 import { routeWeek, setRouteWeek, weekHref } from '../lib/route';
-import { localDateTimeIso } from '../lib/geometry';
+import { localDateTimeIso, resizeEndIso } from '../lib/geometry';
 import { BudgetCards } from './BudgetCards';
 import { CompactGrid } from './CompactGrid';
 import { SyncBadge } from './SyncBadge';
@@ -232,10 +232,10 @@ export function WeekView({
       } else if (source.kind === 'resize') {
         const p = source.placement;
         const prior = { start: p.start_at, end: p.end_at };
-        const day = p.start_at.slice(0, 10);
-        // Resize keeps the block's own day + start; only the end moves.
-        const startMin = target.startMinutes;
-        const endIso = localDateTimeIso(day, startMin + target.durationMinutes);
+        // Resize keeps the block's own start instant; only the end
+        // moves, computed from that instant (#181) — not from the UTC
+        // date of `start_at` read as a local day.
+        const endIso = resizeEndIso(p.start_at, target.durationMinutes);
         applyLocal((d) => ({
           ...d,
           placements: d.placements.map((x) =>

@@ -3,6 +3,7 @@ import type { DayBucket } from '../lib/weekdays';
 import { goalChip, isOverdueEvent, isOverduePlacement, placementLabel } from '../lib/weekdays';
 import { colorOf, UNASSIGNED_COLOR } from '../lib/colors';
 import { DAYS, fmtDate, fmtHours, fmtTime, localISODate } from '../lib/dates';
+import { useNow } from '../hooks/useNow';
 
 const cssColor = (c: string) => ({ '--c': c } as React.CSSProperties);
 
@@ -16,7 +17,8 @@ export function CompactGrid({
   meta: ProjectMeta;
   goalsById: Record<number, Goal>;
 }) {
-  const todayStr = localISODate(new Date());
+  // Rolls over at local midnight without a reload (#199).
+  const todayStr = localISODate(useNow());
   return (
     <div className="week-grid">
       {days.map((d, i) => {

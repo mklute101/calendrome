@@ -36,6 +36,7 @@ import { completeTask, logTime } from '../../time-log.js';
 import {
   confirmTimeEntry,
   skipTimeEntry,
+  habitInstanceIdOf,
   listPendingReview,
   insertTimeEntry,
   deleteTimeEntry,
@@ -1058,16 +1059,23 @@ export function buildTools(
      * refuses to delete entries from the `gcal-sync` source (those
      * are mirrored from Google Calendar — delete the event there).
      *
+     * A habit-sourced entry (one `list_pending_review` reports with
+     * `source: "habit"`) is skipped as its habit instance (#178): the
+     * instance flips to SKIPPED, the miss stays counted in the weekly
+     * meter, and the response names the instance id. One verb
+     * reconciles everything the review sweep surfaces.
+     *
      * @example
      * skip_placement({ time_entry_id: 91 })
      *
-     * @see confirm_placement, list_pending_review, unplace_task
+     * @see confirm_placement, list_pending_review, unplace_task, skip_habit_instance
      */
     {
       name: 'skip_placement',
       description:
         'Delete an UNCONFIRMED time_entry (it did not happen). Rejects ' +
-        'CONFIRMED entries and gcal-sync sourced entries.',
+        'CONFIRMED entries and gcal-sync sourced entries. A habit entry ' +
+        'is skipped as its instance (status SKIPPED).',
       inputSchema: {
         type: 'object',
         required: ['time_entry_id'],
@@ -1077,8 +1085,13 @@ export function buildTools(
       },
       async handler(args) {
         const timeEntryId = requireNumber(args, 'time_entry_id');
+        const habitInstanceId = habitInstanceIdOf(db, timeEntryId);
         skipTimeEntry(db, timeEntryId);
-        return { skipped: true, time_entry_id: timeEntryId };
+        return {
+          skipped: true,
+          time_entry_id: timeEntryId,
+          ...(habitInstanceId !== null ? { habit_instance_id: habitInstanceId } : {}),
+        };
       },
     },
     /**
