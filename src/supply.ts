@@ -211,11 +211,6 @@ export function supplyWeekRange(db: DB, categoryId: string, weekStart: string): 
   return weekRange(weekStart, getCategory(db, categoryId)?.timezone ?? 'UTC');
 }
 
-/**
- * Compute the week's hour supply for the Monday-anchored week
- * `weekStart` (rejects non-Mondays). See the module header for the
- * formula and every edge decision.
- */
 export interface SupplyOptions {
   /**
    * Horizon: count only supply at or after this UTC instant (the
@@ -224,34 +219,78 @@ export interface SupplyOptions {
    * [from, week end); assigned stays the whole week's assignment.
    */
   from?: string;
+  /**
+   * One civil date of the week (YYYY-MM-DD): count only supply on that
+   * local day, in each category's own timezone — the look-ahead's
+   * "open capacity per day". Combines with `from` (a partial today).
+   */
+  day?: string;
 }
 
+/** The supply side of `computeWeekSupply`, without the assignment total. */
+export interface SupplyWindow {
+  week_start: string;
+  by_category: CategorySupply[];
+  total_supply_minutes: number;
+}
+
+/**
+ * Compute the week's hour supply for the Monday-anchored week
+ * `weekStart` (rejects non-Mondays). See the module header for the
+ * formula and every edge decision.
+ */
 export function computeWeekSupply(
   db: DB,
   weekStart: string,
   opts: SupplyOptions = {},
 ): WeekSupply {
+  const window = computeSupplyWindow(db, weekStart, opts);
+  // Effective assignments: explicit row or standing default per
+  // envelope; snoozed and uncapped (NULL) count as 0.
+  const assigned_minutes = getEnvelopes(db, weekStart).reduce(
+    (sum, row) => sum + (row.assigned ?? 0),
+    0,
+  );
+  return {
+    ...window,
+    assigned_minutes,
+    // No categories = no supply at all: the whole assignment is the
+    // overcommitment (kept as `-assigned`, the pre-split arithmetic).
+    to_be_assigned_minutes:
+      window.by_category.length === 0
+        ? -assigned_minutes
+        : window.total_supply_minutes - assigned_minutes,
+  };
+}
+
+/**
+ * The hour supply of the week, or of a slice of it (`opts.from`,
+ * `opts.day`), without the envelope assignment total — the piece a
+ * per-day look-ahead calls seven times without re-reading every
+ * envelope each time. `computeWeekSupply` is this plus assignments.
+ */
+export function computeSupplyWindow(
+  db: DB,
+  weekStart: string,
+  opts: SupplyOptions = {},
+): SupplyWindow {
   assertMonday(weekStart);
   const fromMs = opts.from === undefined ? null : Date.parse(opts.from);
   if (fromMs !== null && Number.isNaN(fromMs)) {
     throw new Error(`from is not a valid ISO 8601 timestamp: ${opts.from}`);
+  }
+  if (opts.day !== undefined) {
+    const offset = (Date.parse(`${opts.day}T00:00:00Z`) - Date.parse(`${weekStart}T00:00:00Z`)) / 86_400_000;
+    if (!Number.isInteger(offset) || offset < 0 || offset > 6) {
+      throw new Error(`day must be a date inside the week of ${weekStart}, got: ${opts.day}`);
+    }
   }
   // Each category's week is local Monday-to-Monday in its own timezone
   // (#146). Rows are fetched once over the union of those spans and
   // clipped per category below.
   const categories = listCategories(db);
   if (categories.length === 0) {
-    const assigned = getEnvelopes(db, weekStart).reduce(
-      (sum, row) => sum + (row.assigned ?? 0),
-      0,
-    );
-    return {
-      week_start: weekStart,
-      by_category: [],
-      total_supply_minutes: 0,
-      assigned_minutes: assigned,
-      to_be_assigned_minutes: -assigned,
-    };
+    return { week_start: weekStart, by_category: [], total_supply_minutes: 0 };
   }
   const categoryWeeks = new Map<string, WeekRange>(
     categories.map((c) => [c.id, supplyWeekRange(db, c.id, weekStart)]),
@@ -309,15 +348,18 @@ export function computeWeekSupply(
 
   const by_category: CategorySupply[] = categories.map((category, index) => {
     const range = categoryWeeks.get(category.id) as WeekRange;
-    const weekStartMs = Date.parse(range.startIso);
-    const week: Interval[] = [
-      {
-        start: fromMs === null ? weekStartMs : Math.max(weekStartMs, fromMs),
-        end: Date.parse(range.endIso),
-      },
-    ];
-    // Windows sit inside the week's civil dates already; the horizon
-    // clip only matters when `from` is set.
+    // The slice this category contributes: its local week, narrowed to
+    // one local day (`day`) and/or from a horizon instant (`from`).
+    let sliceStart = Date.parse(range.startIso);
+    let sliceEnd = Date.parse(range.endIso);
+    if (opts.day !== undefined) {
+      sliceStart = Math.max(sliceStart, zonedTimeToUtcMs(opts.day, '00:00', category.timezone));
+      sliceEnd = Math.min(sliceEnd, zonedTimeToUtcMs(addDays(opts.day, 1), '00:00', category.timezone));
+    }
+    if (fromMs !== null) sliceStart = Math.max(sliceStart, fromMs);
+    const week: Interval[] = sliceEnd > sliceStart ? [{ start: sliceStart, end: sliceEnd }] : [];
+    // Windows sit inside the week's civil dates already; the clip only
+    // matters when `from` or `day` is set.
     const windows = intersectIntervals(
       windowIntervals(weekStart, category.default_window, category.timezone),
       week,
@@ -407,20 +449,7 @@ export function computeWeekSupply(
     (sum, c) => sum + c.supply_minutes,
     0,
   );
-  // Effective assignments: explicit row or standing default per
-  // envelope; snoozed and uncapped (NULL) count as 0.
-  const assigned_minutes = getEnvelopes(db, weekStart).reduce(
-    (sum, row) => sum + (row.assigned ?? 0),
-    0,
-  );
-
-  return {
-    week_start: weekStart,
-    by_category,
-    total_supply_minutes,
-    assigned_minutes,
-    to_be_assigned_minutes: total_supply_minutes - assigned_minutes,
-  };
+  return { week_start: weekStart, by_category, total_supply_minutes };
 }
 
 // ---------------------------------------------------------------------------

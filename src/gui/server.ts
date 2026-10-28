@@ -546,10 +546,12 @@ export function createApp(
 
   /**
    * Week insights for `#/insights` (read-only): this week's envelopes
-   * and supply, goal progress, habit meters + streaks, a trend over
-   * recent weeks and the rest-of-week look-ahead. Same builder as the
-   * `get_week_insights` MCP tool. `?week=` Monday, `?weeks=` history
-   * length (default 6).
+   * and supply, goal progress + pace, habit meters + streaks, a trend
+   * over recent weeks and the rest-of-week look-ahead (per-day open
+   * capacity vs planned blocks, review backlog, due-but-unplaced tasks,
+   * uncovered asks, at-risk summary). Same builder as the
+   * `get_week_insights` MCP tool — see `src/insights.ts` for the
+   * shape. `?week=` Monday, `?weeks=` history length (default 6).
    */
   app.get('/api/insights', (req, res) => {
     const week = weekParam(req, res);

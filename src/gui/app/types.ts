@@ -294,11 +294,42 @@ export interface LookaheadEntry {
   time_entry_id: number;
   start_at: string;
   end_at: string;
+  /** Minutes still ahead (a running block counts only its remainder). */
   minutes: number;
   title: string;
   project_id: string | null;
   kind: 'task' | 'goal' | 'habit' | 'block';
   day: string;
+  in_progress: boolean;
+}
+
+export interface LookaheadDay {
+  date: string;
+  open_minutes: number;
+  open_by_category: Record<string, number>;
+  scheduled_minutes: number;
+  meeting_minutes: number;
+  headroom_minutes: number;
+  overbooked_minutes: number;
+  entries: LookaheadEntry[];
+}
+
+export interface DueUnplaced {
+  task_id: number;
+  title: string;
+  project_id: string;
+  due: string;
+  duration_minutes: number;
+  priority: Priority;
+  overdue: boolean;
+}
+
+export interface AskAtRisk {
+  type: 'goal' | 'habit';
+  id: string;
+  title: string;
+  project_id: string;
+  needed_minutes: number;
 }
 
 export interface Lookahead {
@@ -308,14 +339,44 @@ export interface Lookahead {
   remaining_scheduled_minutes: number;
   remaining_meeting_minutes: number;
   remaining_supply_minutes: number;
+  remaining_supply_by_category: Record<string, number>;
   headroom_minutes: number;
+  days: LookaheadDay[];
+  awaiting_review: { count: number; minutes: number };
+  due_unplaced: DueUnplaced[];
+  asks: AskAtRisk[];
+  at_risk: {
+    overbooked_days: string[];
+    unmet_ask_minutes: number;
+    placeable_headroom_minutes: number;
+    ask_shortfall_minutes: number;
+  };
+}
+
+export type GoalPace = 'complete' | 'funded' | 'on_pace' | 'behind';
+
+export interface GoalWeekPoint {
+  week_start: string;
+  weekly_ask: number;
+  week_confirmed: number;
+  week_scheduled: number;
+  status: GoalProgress['status'];
+  met: boolean;
+}
+
+/** A goal row of the insights payload: the week-view Goal plus pace and history. */
+export interface GoalInsight extends Goal {
+  pace: GoalPace;
+  elapsed: number;
+  expected_minutes: number;
+  recent: GoalWeekPoint[];
 }
 
 export interface InsightsPayload {
   week_start: string;
   supply: SupplyPayload;
   envelopes: BudgetEnvelope[];
-  goals: Goal[];
+  goals: GoalInsight[];
   habits: HabitInsight[];
   trend: {
     weeks: string[];

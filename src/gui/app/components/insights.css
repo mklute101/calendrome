@@ -21,8 +21,9 @@
   gap: 10px;
 }
 .ins-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ins-tiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 900px) { .ins-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .ins-tiles, .ins-tiles-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .ins-tiles, .ins-tiles-3, .ins-tiles-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ins-tile {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -141,7 +142,68 @@
 .ins-entry:last-child { border-bottom: none; }
 .ins-entry-time { color: var(--text-muted); font-size: 0.7rem; width: 58px; flex: none; }
 .ins-entry-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ins-entry-goal .ins-entry-title::after, .ins-entry-habit .ins-entry-title::after {
-  content: attr(data-kind);
-}
 .ins-entry-min { color: var(--text-muted); font-size: 0.7rem; }
+
+/* goal pace line + per-week sparkline */
+.ins-pace { margin-top: 2px; }
+.ins-spark { display: flex; gap: 6px; margin-top: 8px; align-items: flex-end; }
+.ins-spark-col { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 46px; }
+.ins-spark-track {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: visible;
+}
+.ins-spark-sched, .ins-spark-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px 2px 0 0; }
+.ins-spark-sched {
+  background: repeating-linear-gradient(45deg, var(--st-on_track) 0 2px, color-mix(in srgb, var(--st-on_track) 28%, transparent) 2px 4px);
+  opacity: 0.8;
+}
+.ins-spark-fill { background: var(--st-on_track); }
+.ins-spark-col.met .ins-spark-fill { background: var(--st-done); }
+.ins-spark-ask { position: absolute; left: -2px; right: -2px; height: 2px; background: var(--text); transform: translateY(1px); }
+.ins-spark-col.current .ins-spark-track { box-shadow: 0 0 0 1.5px var(--accent); }
+.ins-spark-label { font-size: 0.58rem; color: var(--text-muted); white-space: nowrap; }
+
+/* at-risk list */
+.ins-risk {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.ins-risk-head {
+  padding: 7px 12px;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.ins-risk-item {
+  padding: 8px 12px 8px 14px;
+  font-size: 0.78rem;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border-soft);
+  border-left: 3px solid var(--s, var(--border));
+}
+.ins-risk-item:last-child { border-bottom: none; }
+.ins-risk-item strong { color: var(--text); font-weight: 600; }
+.ins-risk-item.st-neutral { --s: var(--st-neutral); }
+
+/* day capacity */
+.ins-day.overbooked { border-color: var(--st-overspent); }
+.ins-day.today .ins-day-head { color: var(--text); }
+.ins-cap { position: relative; height: 6px; margin: 8px 12px 4px; background: var(--surface-3); border-radius: 3px; }
+.ins-cap-fill { display: block; height: 100%; background: var(--st-on_track); border-radius: 3px; }
+.ins-cap-fill.over { background: var(--st-overspent); }
+.ins-cap-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); transform: translateX(-1px); }
+.ins-day-room { padding: 0 12px 6px; font-size: 0.68rem; color: var(--text-muted); }
+.ins-day-room.st-overspent { color: var(--st-overspent); }
+.ins-entry-none { color: var(--text-muted); font-style: italic; }
+.ins-entry .ins-kind { flex: none; }

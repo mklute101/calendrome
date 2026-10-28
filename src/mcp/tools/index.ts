@@ -2492,9 +2492,13 @@ export function buildTools(
       name: 'get_week_insights',
       description:
         "Read-only week review: envelopes + supply for the week, goal progress " +
-        'toward targets, habit meters and streaks, a per-project trend over ' +
-        'recent weeks, and a rest-of-week look-ahead (remaining UNCONFIRMED ' +
-        'blocks vs remaining supply, headroom_minutes negative = overbooked). ' +
+        'toward targets with pace (complete|funded|on_pace|behind) and recent ' +
+        'weeks, habit meters, streaks and recent weeks, a per-project trend ' +
+        'over recent weeks, and a rest-of-week look-ahead: per remaining day ' +
+        'the open capacity from now vs the blocks still planned on it ' +
+        '(overbooked_minutes), the review backlog (awaiting_review), tasks ' +
+        'due with nothing placed (due_unplaced), uncovered goal/habit asks ' +
+        '(asks) and at_risk (overbooked_days, ask_shortfall_minutes). ' +
         'week_start defaults to the current local Monday; weeks = history ' +
         'length (default 6, max 26).',
       inputSchema: {
