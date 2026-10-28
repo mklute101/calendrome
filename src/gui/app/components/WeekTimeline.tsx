@@ -106,6 +106,7 @@ export function WeekTimeline({
   onCompleteHabit,
   onSkipHabit,
   onEmptyClick,
+  slotHighlight,
 }: {
   days: DayBucket[];
   meta: ProjectMeta;
@@ -126,6 +127,8 @@ export function WeekTimeline({
     startMinutes: number,
     at: { x: number; y: number },
   ) => void;
+  /** The picker's target slot (#177), previewed at the highlighted row's duration. */
+  slotHighlight?: { dayIndex: number; startMinutes: number; durationMinutes: number } | null;
 }) {
   // Clock state, not a render-time `new Date()` (#199): the now-line
   // and the today column move on their own minute tick and on window
@@ -360,6 +363,16 @@ export function WeekTimeline({
                     </div>
                   );
                 })}
+                {slotHighlight && slotHighlight.dayIndex === i && (
+                  <div
+                    className="slot-highlight"
+                    aria-hidden="true"
+                    style={{
+                      top: (slotHighlight.startMinutes - HOUR_START * 60) * (HOUR_PX / 60),
+                      height: durationToPx(slotHighlight.durationMinutes),
+                    }}
+                  />
+                )}
                 {showGhost && (
                   <div
                     className="timeline-block drag-ghost"

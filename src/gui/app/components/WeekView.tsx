@@ -450,6 +450,20 @@ export function WeekView({
     },
     [dragging],
   );
+  // The slot preview (#177): the clicked slot, at the highlighted
+  // row's default duration, drawn on the grid while the picker is open.
+  const [pickerDuration, setPickerDuration] = useState<number | null>(null);
+  const closePicker = useCallback(() => {
+    setPicker(null);
+    setPickerDuration(null);
+  }, []);
+  const slotHighlight = useMemo(
+    () =>
+      picker && pickerDuration !== null
+        ? { dayIndex: picker.dayIndex, startMinutes: picker.startMinutes, durationMinutes: pickerDuration }
+        : null,
+    [picker, pickerDuration],
+  );
 
   return (
     <>
@@ -531,6 +545,7 @@ export function WeekView({
                 onCompleteHabit={completeHabit}
                 onSkipHabit={skipHabit}
                 onEmptyClick={onEmptyClick}
+                slotHighlight={slotHighlight}
               />
             )}
           </main>
@@ -557,7 +572,7 @@ export function WeekView({
               startMinutes: picker.startMinutes,
               durationMinutes: t.duration_minutes,
             });
-            setPicker(null);
+            closePicker();
           }}
           onPickGoal={(g) => {
             placeGoalAt(g, {
@@ -565,7 +580,7 @@ export function WeekView({
               startMinutes: picker.startMinutes,
               durationMinutes: g.min_chunk_minutes ?? 60,
             });
-            setPicker(null);
+            closePicker();
           }}
           onPickHabit={(h) => {
             placeHabitAt(h, {
@@ -573,9 +588,10 @@ export function WeekView({
               startMinutes: picker.startMinutes,
               durationMinutes: h.duration_minutes,
             });
-            setPicker(null);
+            closePicker();
           }}
-          onClose={() => setPicker(null)}
+          onHighlight={setPickerDuration}
+          onClose={closePicker}
         />
       )}
       {panelOpen && (

@@ -755,6 +755,30 @@ body.dragging * { cursor: grabbing !important; }
 .place-picker-row:hover { background: var(--surface-3); }
 .place-picker-row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 .place-picker-row .task-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+/* #177: type-to-filter + keyboard highlight; the highlighted row and
+   the hovered row are the same state. */
+.place-picker-search {
+  margin: 8px 10px 4px;
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+.place-picker-search:focus { border-color: var(--accent); outline: none; }
+.place-picker-row.highlight { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+/* The target slot while the picker is open (#177): where and how long. */
+.slot-highlight {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
 
 /* ===== SIDE-PANEL COMMITMENT SECTIONS (#106) ===== */
 .goal-item {
