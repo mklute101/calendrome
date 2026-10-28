@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   due               TEXT,
   snooze_until      TEXT,
   depends_on        INTEGER REFERENCES tasks(id),
+  -- Who executes it: 'human' (default) or 'agent' (#36 prototype);
+  -- added by migrate() on existing databases.
+  actor             TEXT NOT NULL DEFAULT 'human',
   created_at        TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at        TEXT NOT NULL DEFAULT (datetime('now'))
 );

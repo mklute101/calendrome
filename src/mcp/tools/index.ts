@@ -33,6 +33,7 @@ import {
   type CreateTaskInput,
 } from '../../tasks.js';
 import { completeTask, logTime } from '../../time-log.js';
+import { listDueAgentTasks } from '../../agent-tasks.js';
 import {
   confirmTimeEntry,
   skipTimeEntry,
@@ -268,6 +269,11 @@ export function buildTools(
           duration_minutes: { type: 'integer' },
           due: { type: ['string', 'null'] },
           snooze_until: { type: ['string', 'null'] },
+          actor: {
+            type: 'string',
+            enum: ['human', 'agent'],
+            description: "Who executes it (#36 prototype): 'human' (default) or 'agent'.",
+          },
         },
       },
       async handler(args) {
@@ -279,6 +285,7 @@ export function buildTools(
           duration_minutes: args.duration_minutes,
           due: args.due ?? null,
           snooze_until: args.snooze_until ?? null,
+          actor: args.actor,
         };
         return { task: createTask(db, input) };
       },
@@ -310,6 +317,7 @@ export function buildTools(
           duration_minutes: { type: 'integer' },
           due: { type: ['string', 'null'] },
           snooze_until: { type: ['string', 'null'] },
+          actor: { type: 'string', enum: ['human', 'agent'] },
         },
       },
       async handler(args) {
@@ -326,10 +334,44 @@ export function buildTools(
           project_id: { type: 'string' },
           status: { type: 'string' },
           due_before: { type: 'string' },
+          actor: { type: 'string', enum: ['human', 'agent'] },
         },
       },
       async handler(args) {
         return { tasks: listTasks(db, args ?? {}) };
+      },
+    },
+    /**
+     * Agent tasks that are due: `actor = 'agent'`, still live, with an
+     * UNCONFIRMED placement starting in the window (#36, #43
+     * prototype). The read a runtime polls — a `/loop` tick, a
+     * SessionStart backfill, or a scheduler — to learn what to run.
+     * Calendrome never executes anything itself; confirming or
+     * skipping the placement is what takes a task off the next poll.
+     *
+     * @example
+     * list_due_agent_tasks({})                         // due up to now
+     * list_due_agent_tasks({ since: '2026-07-13T00:00:00Z' })
+     *
+     * @see create_task, place_task, confirm_placement, skip_placement
+     */
+    {
+      name: 'list_due_agent_tasks',
+      description:
+        "Agent tasks (actor = 'agent', status NEW/SCHEDULED/IN_PROGRESS) whose " +
+        'UNCONFIRMED placement starts at or before `until` (default now) and, ' +
+        'when given, at or after `since`. Oldest first, each with its ' +
+        'placement time_entry_id/start_at/end_at. Read-only; the caller ' +
+        'runs the work and confirms the placement.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          since: { type: 'string', description: 'ISO timestamp, inclusive lower bound on placement start.' },
+          until: { type: 'string', description: 'ISO timestamp, inclusive upper bound on placement start. Default: now.' },
+        },
+      },
+      async handler(args) {
+        return { tasks: listDueAgentTasks(db, { since: args?.since, until: args?.until }) };
       },
     },
     {

@@ -33,6 +33,7 @@ import { migrate } from '../db/migrate.js';
 import { runHealthChecks } from '../health/checks.js';
 import { listProjects } from '../projects.js';
 import { listCategories } from '../categories.js';
+import { listDueAgentTasks } from '../agent-tasks.js';
 import { buildWeekPayload } from './week-data.js';
 import { buildTasksPayload } from './tasks-data.js';
 import { buildEnvelopesPayload, buildMovesPayload } from './budget-data.js';
@@ -604,6 +605,24 @@ export function createApp(
     mutate(res, () =>
       guiPull(db, { week_start: week, from: refs.from, to: refs.to, minutes, note }),
     ).finally(() => db.close());
+  });
+
+  /**
+   * Due agent tasks (#36, #43 prototype) — the same read as the
+   * `list_due_agent_tasks` MCP tool. `?until=` / `?since=` ISO bounds
+   * on the placement start; `until` defaults to now.
+   */
+  app.get('/api/agent-tasks', (req, res) => {
+    const since = req.query.since === undefined ? undefined : String(req.query.since);
+    const until = req.query.until === undefined ? undefined : String(req.query.until);
+    const db = getDb();
+    try {
+      res.json({ tasks: listDueAgentTasks(db, { since, until }) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
   });
 
   /**

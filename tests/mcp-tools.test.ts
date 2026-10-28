@@ -32,6 +32,7 @@ describe('MCP tools layer', () => {
       'create_task',
       'update_task',
       'list_tasks',
+      'list_due_agent_tasks',
       'search_tasks',
       'complete_task',
       'inbox_add',

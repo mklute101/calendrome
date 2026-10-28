@@ -65,6 +65,11 @@ export function migrate(db: DB): void {
     db.exec("ALTER TABLE habit_instances ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'");
   }
 
+  // Agent-runnable tasks (#36 prototype): who executes the task.
+  if (!hasColumn(db, 'tasks', 'actor')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'");
+  }
+
   // M5 cutover (#173): project caps move from
   // projects.weekly_budget_minutes into standing assignment rows.
   foldWeeklyBudgetColumn(db);
