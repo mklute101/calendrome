@@ -1,108 +1,11 @@
 /* =====================================================================
-   Calendrome GUI theme — visual direction C, "Envelope".
+   Calendrome GUI styles — visual direction C, "Envelope".
 
-   The week is a budget. Color encodes the STATE of the envelope a
-   block credits (on track / underfunded / overspent / snoozed / done),
-   never project identity; the project is a small dot and its prefix.
-   Blocks are quiet cards with a state stripe, the envelope rail is the
-   primary surface, the grid is where you act on it.
-
-   Tokens first, light by default, dark under the OS preference unless
-   `data-theme="light"` pins it, and under `data-theme="dark"` always.
+   The tokens (colors, type, geometry, light and dark) live in
+   theme.css, custom properties only; this file only consumes them.
    Class names are unchanged from the previous theme on purpose: the
    Playwright specs and the components key off them.
    ===================================================================== */
-
-:root {
-  color-scheme: light;
-
-  /* surfaces */
-  --bg: #e9ecf0;            /* page ground */
-  --surface: #ffffff;       /* cards, rail, popovers */
-  --surface-2: #f4f6f8;     /* timeline body, meeting fill */
-  --surface-3: #edf0f4;     /* hover wash, inputs */
-  --border: #d2d7de;        /* strong rule */
-  --border-soft: #dce0e6;   /* hour lines */
-
-  /* ink */
-  --text: #1d2126;
-  --text-2: #4a515a;
-  --text-muted: #6e7681;
-
-  /* interaction accent (focus rings, active tabs) — deliberately not a state color */
-  --accent: #4c5fd5;
-  --accent-soft: #eef0fe;
-
-  /* envelope state — the only hues that mean something */
-  --st-neutral: #8b929c;
-  --st-on_track: #5c6b7a;
-  --st-underfunded: #c08a2e;
-  --st-overspent: #b4462f;
-  --st-snoozed: #a9afb8;
-  --st-done: #4f8a6b;
-  --now: #b4462f;
-
-  --shadow-card: 0 1px 1.5px rgba(29, 33, 38, 0.09);
-  --shadow-pop: 0 8px 24px rgba(29, 33, 38, 0.18);
-
-  --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
-  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
-
-  --hour-height: 60px;
-  --radius: 4px;
-  --radius-lg: 8px;
-  --rail-w: 232px;
-  --gutter-w: 44px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --bg: #121417;
-    --surface: #1c1f24;
-    --surface-2: #171a1e;
-    --surface-3: #23272d;
-    --border: #343941;
-    --border-soft: #262a30;
-    --text: #e6e8ec;
-    --text-2: #b3b8c2;
-    --text-muted: #7f8794;
-    --accent: #8e9af0;
-    --accent-soft: #23283f;
-    --st-neutral: #6f7783;
-    --st-on_track: #8a98a8;
-    --st-underfunded: #d9a441;
-    --st-overspent: #e0674f;
-    --st-snoozed: #5d636c;
-    --st-done: #5fa97e;
-    --now: #e0674f;
-    --shadow-card: 0 1px 1.5px rgba(0, 0, 0, 0.45);
-    --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.6);
-  }
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #121417;
-  --surface: #1c1f24;
-  --surface-2: #171a1e;
-  --surface-3: #23272d;
-  --border: #343941;
-  --border-soft: #262a30;
-  --text: #e6e8ec;
-  --text-2: #b3b8c2;
-  --text-muted: #7f8794;
-  --accent: #8e9af0;
-  --accent-soft: #23283f;
-  --st-neutral: #6f7783;
-  --st-on_track: #8a98a8;
-  --st-underfunded: #d9a441;
-  --st-overspent: #e0674f;
-  --st-snoozed: #5d636c;
-  --st-done: #5fa97e;
-  --now: #e0674f;
-  --shadow-card: 0 1px 1.5px rgba(0, 0, 0, 0.45);
-  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.6);
-}
 
 /* State classes: anything carrying `.st-<state>` gets `--s` set. */
 .st-neutral { --s: var(--st-neutral); }
