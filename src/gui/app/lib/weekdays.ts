@@ -29,6 +29,20 @@ import { addDays, localISODate } from './dates';
  */
 const localDay = (iso: string): string => localISODate(new Date(iso));
 
+/**
+ * The calendar day a `task.due` names. Unlike entry timestamps, `due`
+ * is a date, not an instant: skills write plain dates ('2026-07-16')
+ * or UTC-midnight stamps ('2026-07-16T00:00:00Z'), and both read as
+ * UTC midnight through `new Date()` — the evening before, west of UTC
+ * — which filed the marker one column early while its label (also
+ * `due.slice(0, 10)`) still said the right date. A due with a real
+ * time offset is an instant and buckets like one.
+ */
+const dueDay = (due: string): string =>
+  /^\d{4}-\d{2}-\d{2}(T00:00(:00(\.\d+)?)?Z)?$/.test(due)
+    ? due.slice(0, 10)
+    : localDay(due);
+
 export interface DayBucket {
   date: string;
   placed: Placement[];
@@ -67,7 +81,7 @@ export function buildDays(data: WeekPayload, weekStart: string): DayBucket[] {
   }
   for (const t of data.tasks) {
     if (!t.due || t.status === 'ARCHIVED' || placedTaskIds.has(t.id)) continue;
-    const day = days.find((d) => d.date === localDay(t.due!));
+    const day = days.find((d) => d.date === dueDay(t.due!));
     if (day) day.deadlines.push(t);
   }
   for (const hi of data.habit_instances) {
