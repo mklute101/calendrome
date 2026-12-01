@@ -109,6 +109,7 @@ export function buildWeekPayload(db: DB, start: string) {
          ${DURATION_SQL}                               AS duration_minutes,
          t.title                                       AS task_title,
          g.title                                       AS goal_title,
+         te.notes                                      AS notes,
          t.priority                                    AS priority,
          COALESCE(te.project_id, t.project_id, g.project_id) AS project_id
        FROM time_entry te

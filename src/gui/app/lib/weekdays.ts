@@ -159,15 +159,18 @@ export function isOverdueHabit(hi: HabitInstance): boolean {
 
 /**
  * Display label for a placement/logged block: task title when
- * task-linked, goal title for goal blocks (place_goal_block), else
+ * task-linked, goal title for goal blocks (place_goal_block), the
+ * entry's notes for a task-less project block (place_block), else
  * untitled. Shared by the timeline, toasts, and the drag ghost so a
  * block never changes name mid-gesture.
  */
 export function placementLabel(p: {
   task_title: string | null;
   goal_title?: string | null;
+  /** A task-less project block (place_block) is named by its notes. */
+  notes?: string | null;
 }): string {
-  return p.task_title ?? p.goal_title ?? '(untitled)';
+  return p.task_title ?? p.goal_title ?? p.notes ?? '(untitled)';
 }
 
 /**

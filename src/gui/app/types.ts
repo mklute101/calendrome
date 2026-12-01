@@ -39,6 +39,8 @@ export interface Placement {
   duration_minutes: number;
   task_title: string | null;
   goal_title: string | null;
+  /** Names a task-less project block (place_block). */
+  notes?: string | null;
   priority: Priority | null;
   project_id: string | null;
 }

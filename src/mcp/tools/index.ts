@@ -105,7 +105,27 @@ import {
   listMeetingProjectMappings,
   deleteMeetingProjectMapping,
 } from '../../meeting-mappings.js';
-import { placeTask, unplaceTask, placeGoalBlock } from '../../placement.js';
+import {
+  placeTask,
+  unplaceTask,
+  placeGoalBlock,
+  placeEnvelopeBlock,
+} from '../../placement.js';
+import { proposeWeekLayout } from '../../layout.js';
+import {
+  applyWeekMode,
+  getKeptWeeks,
+  getModeFactors,
+  getWeekPlan,
+  getWeekSummary,
+  lockWeekIntent,
+  setModeFactors,
+  setStandingTarget,
+  snoozeEnvelope,
+  unsnoozeEnvelope,
+  type WeekMode,
+} from '../../week-plan.js';
+import { listTargetHistory } from '../../standing-assignments.js';
 import { harvestPushTimesheet } from '../../harvest/push.js';
 import {
   exportTimesheet,
@@ -173,10 +193,20 @@ export function buildTools(
           harvest_project_id: { type: ['integer', 'null'] },
           harvest_task_id: { type: ['integer', 'null'] },
           category_id: { type: ['string', 'null'] },
+          target_direction: {
+            type: 'string',
+            enum: ['ceiling', 'floor'],
+            description:
+              "'ceiling' (default) is a cap; 'floor' is an umbrella target that " +
+              "rolls up its goals' and habits' time.",
+          },
+          billable: { type: 'boolean' },
         },
       },
       async handler(args) {
         const project = createProject(db, {
+          target_direction: args.target_direction ?? undefined,
+          billable: args.billable ?? undefined,
           id: requireString(args, 'id'),
           name: requireString(args, 'name'),
           prefix: requireString(args, 'prefix'),
@@ -235,6 +265,8 @@ export function buildTools(
           harvest_task_id: { type: ['integer', 'null'] },
           category_id: { type: ['string', 'null'] },
           active: { type: 'integer' },
+          target_direction: { type: 'string', enum: ['ceiling', 'floor'] },
+          billable: { type: 'boolean' },
         },
       },
       async handler(args) {
@@ -2669,6 +2701,377 @@ export function buildTools(
       async handler(args) {
         const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
         return { week_start: weekStart, envelopes: getEnvelopes(db, weekStart) };
+      },
+    },
+
+    // -------- unified envelope (prototype, docs/unified-envelope.md) --------
+    /**
+     * Place a task-less block against an envelope.
+     *
+     * Reserves time for a project before the work is chosen ("Friday
+     * 9 to 12, client work"), or for a goal (same as
+     * `place_goal_block`). Inserts an UNCONFIRMED `time_entry`; confirm
+     * it with `confirm_placement`, or `skip_placement` if it did not
+     * happen. No calendar event is created. A habit block goes through
+     * `place_habit_instance`.
+     *
+     * @example
+     * place_block({ envelope_type: 'project', envelope_id: 'acme',
+     *               start: '2026-07-17T14:00:00Z', duration_minutes: 180 })
+     *
+     * @see propose_week_layout, place_goal_block, confirm_placement
+     */
+    {
+      name: 'place_block',
+      description:
+        'Place a task-less UNCONFIRMED block against a project or goal envelope. ' +
+        'Pass end or duration_minutes. Confirm via confirm_placement.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id', 'start'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal'] },
+          envelope_id: { type: 'string' },
+          start: { type: 'string' },
+          end: { type: 'string' },
+          duration_minutes: { type: 'integer' },
+          notes: { type: ['string', 'null'] },
+        },
+      },
+      async handler(args) {
+        const result = placeEnvelopeBlock(db, {
+          envelope_type: requireString(args, 'envelope_type') as 'project' | 'goal',
+          envelope_id: String(args.envelope_id ?? ''),
+          start: requireString(args, 'start'),
+          end: typeof args.end === 'string' ? args.end : undefined,
+          duration_minutes:
+            typeof args.end === 'string' ? undefined : requireNumber(args, 'duration_minutes'),
+          notes: (args.notes as string | null | undefined) ?? undefined,
+        });
+        const note = notePlacedEntry(db, result.entry.id);
+        return note ? { ...result, note } : result;
+      },
+    },
+    /**
+     * Propose blocks for a week from assignments alone.
+     *
+     * For every targeted project and goal with hours still unplaced,
+     * proposes task-less blocks in free time inside its category
+     * window (existing entries and `block_time` are respected; an
+     * in-progress week starts from now). Deterministic and greedy:
+     * largest need first, spread across days. Returns a proposal;
+     * nothing is written unless `apply` is true.
+     *
+     * @example
+     * propose_week_layout({ week_start: '2026-07-13' })
+     *
+     * @see place_block, get_envelopes, set_week_mode
+     */
+    {
+      name: 'propose_week_layout',
+      description:
+        'Propose task-less blocks for a week from envelope assignments (projects and goals; ' +
+        'habits excluded). Proposal only unless apply is true.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          apply: { type: 'boolean' },
+          min_block_minutes: { type: 'integer' },
+          max_block_minutes: { type: 'integer' },
+          from: { type: 'string', description: 'Only propose at or after this instant.' },
+          only: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Limit to these envelopes, as "type:id".',
+          },
+        },
+      },
+      async handler(args) {
+        const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
+        return proposeWeekLayout(db, weekStart, {
+          apply: args?.apply === true,
+          min_block_minutes: args?.min_block_minutes,
+          max_block_minutes: args?.max_block_minutes,
+          from: args?.from,
+          only: args?.only,
+        });
+      },
+    },
+    /**
+     * Set the whole week in one sentence: light, perfect, normal or
+     * ambitious.
+     *
+     * Scales every floor envelope (goals, habits, floor projects) by
+     * the mode's factor for that week only. Ceilings are never scaled
+     * silently: they come back under `needs_confirmation` with the
+     * minutes the mode would propose; pass their ids in
+     * `confirm_ceilings` to apply. Rows set by hand and snoozes are
+     * left alone. `normal` restores the standing targets. Pass
+     * `factors` to change the configured factors.
+     *
+     * @example
+     * set_week_mode({ week_start: '2026-07-13', mode: 'light' })
+     *
+     * @see snooze_envelope, get_envelopes, get_week_summary
+     */
+    {
+      name: 'set_week_mode',
+      description:
+        'Apply a week mode (light | perfect | normal | ambitious) to every flexible envelope ' +
+        'in one call. Ceilings are reported under needs_confirmation, not scaled, unless ' +
+        'listed in confirm_ceilings.',
+      inputSchema: {
+        type: 'object',
+        required: ['mode'],
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          mode: { type: 'string', enum: ['light', 'perfect', 'normal', 'ambitious'] },
+          factor: { type: 'number', description: 'Override the factor for this call.' },
+          confirm_ceilings: { type: 'array', items: { type: 'string' } },
+          override_manual: { type: 'boolean' },
+          skip_surplus: {
+            type: 'boolean',
+            description: 'Skip not-yet-started habit instances beyond the new target.',
+          },
+          note: { type: ['string', 'null'] },
+          factors: {
+            type: 'object',
+            description: 'Persistently change mode factors, e.g. { "light": 0.4 }.',
+          },
+        },
+      },
+      async handler(args) {
+        if (args.factors) setModeFactors(db, args.factors);
+        const result = applyWeekMode(db, {
+          week_start: args.week_start ?? currentLocalWeekMonday(db),
+          mode: requireString(args, 'mode') as WeekMode,
+          factor: typeof args.factor === 'number' ? args.factor : undefined,
+          confirm_ceilings: args.confirm_ceilings,
+          override_manual: args.override_manual === true,
+          skip_surplus: args.skip_surplus === true,
+          note: args.note ?? null,
+        });
+        return { ...result, factors: getModeFactors(db) };
+      },
+    },
+    /**
+     * Skip one envelope for one week.
+     *
+     * The envelope asks zero that week and is not counted as missed.
+     * The snooze ends at the week boundary on its own. Snoozing an
+     * activity leaves its umbrella's total alone; snoozing a floor
+     * project snoozes its goals and habits for the week.
+     *
+     * @example
+     * snooze_envelope({ envelope_type: 'habit', envelope_id: '3', week_start: '2026-07-13' })
+     *
+     * @see unsnooze_envelope, set_week_mode
+     */
+    {
+      name: 'snooze_envelope',
+      description:
+        'Snooze one envelope (project | goal | habit) for one week: asks zero, not counted as ' +
+        'missed, expires at the week boundary.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          note: { type: ['string', 'null'] },
+          skip_surplus: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return snoozeEnvelope(db, {
+          envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
+          envelope_id: String(args.envelope_id ?? ''),
+          week_start: args.week_start ?? currentLocalWeekMonday(db),
+          note: args.note ?? null,
+          skip_surplus: args.skip_surplus === true,
+        });
+      },
+    },
+    /**
+     * Undo a snooze: the standing target applies again.
+     *
+     * @example
+     * unsnooze_envelope({ envelope_type: 'habit', envelope_id: '3', week_start: '2026-07-13' })
+     *
+     * @see snooze_envelope
+     */
+    {
+      name: 'unsnooze_envelope',
+      description: 'Remove a snooze for a week. Refuses a row that has minutes assigned.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+          week_start: { type: 'string' },
+        },
+      },
+      async handler(args) {
+        return unsnoozeEnvelope(db, {
+          envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
+          envelope_id: String(args.envelope_id ?? ''),
+          week_start: args.week_start ?? currentLocalWeekMonday(db),
+        });
+      },
+    },
+    /**
+     * Change an envelope's standing target, with history.
+     *
+     * One sentence in, one call: "drop it to zero for now", and later
+     * the same call to put it back. Each change is recorded with the
+     * week it applies from, so earlier weeks are still judged against
+     * the old number. Project: null removes the target. Habit: null
+     * restores the frequency ask. A by-date goal is refused (use
+     * `update_goal`).
+     *
+     * @example
+     * set_standing_target({ envelope_type: 'project', envelope_id: 'hobby', minutes: 180 })
+     *
+     * @see list_target_history, assign_hours
+     */
+    {
+      name: 'set_standing_target',
+      description:
+        "Set an envelope's standing weekly target in minutes and record the change " +
+        '(effective from the current week unless effective_week is given).',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id', 'minutes'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+          minutes: { type: ['integer', 'null'] },
+          note: { type: ['string', 'null'] },
+          effective_week: { type: 'string', description: 'Monday ISO date.' },
+        },
+      },
+      async handler(args) {
+        return setStandingTarget(db, {
+          envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
+          envelope_id: String(args.envelope_id ?? ''),
+          minutes: args.minutes ?? null,
+          note: args.note ?? null,
+          effective_week: args.effective_week,
+        });
+      },
+    },
+    /**
+     * Dated history of standing target changes.
+     *
+     * @example
+     * list_target_history({ envelope_type: 'project', envelope_id: 'hobby' })
+     *
+     * @see set_standing_target
+     */
+    {
+      name: 'list_target_history',
+      description: 'List standing target changes, oldest first; filter by envelope.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+        },
+      },
+      async handler(args) {
+        return {
+          history: listTargetHistory(db, {
+            envelope_type: args?.envelope_type,
+            envelope_id: args?.envelope_id === undefined ? undefined : String(args.envelope_id),
+          }),
+        };
+      },
+    },
+    /**
+     * Lock the week's intent.
+     *
+     * Snapshots every envelope's target for the week after any mode or
+     * snooze: the promise `get_week_summary` is judged against. Calling
+     * again is a no-op unless `relock` is true; a re-lock keeps the
+     * original intent and counts as a revision.
+     *
+     * @example
+     * lock_week_intent({ week_start: '2026-07-13' })
+     *
+     * @see get_week_summary, set_week_mode
+     */
+    {
+      name: 'lock_week_intent',
+      description:
+        "Snapshot the week's per-envelope intent. No-op when already locked unless relock is true.",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          relock: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return lockWeekIntent(db, args?.week_start ?? currentLocalWeekMonday(db), {
+          relock: args?.relock === true,
+        });
+      },
+    },
+    /**
+     * "You set out to do X and did Y."
+     *
+     * Per envelope and for the week: the intent, the confirmed time,
+     * and whether it was kept. A floor is kept when confirmed time
+     * reaches the intent; a ceiling when it is not exceeded. Snoozed
+     * and untargeted envelopes are left out of the verdict. A week
+     * that was never locked is judged against the targets in force
+     * then and says `locked: false`.
+     *
+     * @example
+     * get_week_summary({ week_start: '2026-07-13' })
+     *
+     * @see lock_week_intent, get_kept_weeks
+     */
+    {
+      name: 'get_week_summary',
+      description:
+        "Kept-week summary: each envelope's intent versus confirmed minutes, and whether the " +
+        'week was kept. Also returns the week plan (mode, lock).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+        },
+      },
+      async handler(args) {
+        const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
+        return { summary: getWeekSummary(db, weekStart), plan: getWeekPlan(db, weekStart) };
+      },
+    },
+    /**
+     * Kept-week history: "kept 9 of the last 12; 3 light by choice".
+     *
+     * @example
+     * get_kept_weeks({ weeks: 12 })
+     *
+     * @see get_week_summary
+     */
+    {
+      name: 'get_kept_weeks',
+      description:
+        'Kept-week history over the last N completed weeks (default 12), with counts by mode.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          weeks: { type: 'integer' },
+          until: { type: 'string', description: 'Monday ISO date of the last week to include.' },
+        },
+      },
+      async handler(args) {
+        return getKeptWeeks(db, { weeks: args?.weeks, until: args?.until });
       },
     },
 
