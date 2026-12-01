@@ -74,6 +74,8 @@ export function migrate(db: DB): void {
   // projects.weekly_budget_minutes into standing assignment rows.
   foldWeeklyBudgetColumn(db);
 
+  migrateUnifiedEnvelope(db);
+
   const count = (
     db.prepare('SELECT COUNT(*) AS n FROM categories').get() as { n: number }
   ).n;
@@ -270,5 +272,46 @@ export function foldWeeklyBudgetColumn(db: DB): void {
         WHERE weekly_budget_minutes IS NOT NULL`,
     ).run(STANDING_WEEK, now());
     db.exec('ALTER TABLE projects DROP COLUMN weekly_budget_minutes');
+  }).immediate();
+}
+
+/** The effective_week of a baseline target_history row: "always". */
+export const BASELINE_WEEK = '1970-01-05';
+
+/**
+ * Unified envelope migration (docs/unified-envelope.md). Additive and
+ * idempotent: new columns with defaults, plus one baseline
+ * `target_history` row per standing target. No existing row is
+ * rewritten or deleted, so every time total is unchanged.
+ *
+ * `billable` is seeded from the invoicing link exactly once, when the
+ * column is first added, so a later manual `billable = 0` survives
+ * restarts.
+ */
+export function migrateUnifiedEnvelope(db: DB): void {
+  db.transaction(() => {
+    if (!hasColumn(db, 'projects', 'target_direction')) {
+      db.exec(
+        "ALTER TABLE projects ADD COLUMN target_direction TEXT NOT NULL DEFAULT 'ceiling'",
+      );
+    }
+    if (!hasColumn(db, 'projects', 'billable')) {
+      db.exec('ALTER TABLE projects ADD COLUMN billable INTEGER NOT NULL DEFAULT 0');
+      db.exec('UPDATE projects SET billable = 1 WHERE harvest_project_id IS NOT NULL');
+    }
+    if (!hasColumn(db, 'assignments', 'origin')) {
+      db.exec("ALTER TABLE assignments ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'");
+    }
+    // Baseline history for standing rows that predate the table.
+    db.prepare(
+      `INSERT INTO target_history
+         (envelope_type, envelope_id, minutes, effective_week, note, created_at)
+       SELECT a.envelope_type, a.envelope_id, a.minutes, ?, 'baseline', ?
+         FROM assignments a
+        WHERE a.week_start = ?
+          AND NOT EXISTS (SELECT 1 FROM target_history h
+                           WHERE h.envelope_type = a.envelope_type
+                             AND h.envelope_id = a.envelope_id)`,
+    ).run(BASELINE_WEEK, now(), STANDING_WEEK);
   }).immediate();
 }

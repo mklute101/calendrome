@@ -29,6 +29,7 @@
  * and written through this module.
  */
 import type { DB } from './db/connection.js';
+import { currentLocalWeekMonday } from './categories.js';
 import { now } from './clock.js';
 
 /** The sentinel `week_start` of a standing assignment row. */
@@ -154,4 +155,116 @@ export function effectiveAssignment(
     )
     .all(type, id, weekStart, STANDING_WEEK) as Row[];
   return resolveAssignment(toMap(rows), type, id);
+}
+
+// ---------------------------------------------------------------------------
+// Standing target history (docs/unified-envelope.md).
+// ---------------------------------------------------------------------------
+
+export interface TargetHistoryRow {
+  id: number;
+  envelope_type: string;
+  envelope_id: string;
+  /** NULL = the target was removed (uncapped). */
+  minutes: number | null;
+  /** Local Monday the change applies from. */
+  effective_week: string;
+  note: string | null;
+  created_at: string;
+}
+
+/**
+ * Append one standing-target change. `effectiveWeek` defaults to the
+ * local Monday of the week the change is made in, so the current week
+ * and every later one are judged against the new number while earlier
+ * weeks keep the old one.
+ */
+export function recordTargetChange(
+  db: DB,
+  type: string,
+  id: string,
+  minutes: number | null,
+  note: string | null,
+  effectiveWeek: string = currentLocalWeekMonday(db),
+): void {
+  db.prepare(
+    `INSERT INTO target_history
+       (envelope_type, envelope_id, minutes, effective_week, note, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(type, id, minutes, effectiveWeek, note, now());
+}
+
+/** Standing changes for one envelope (or all), oldest first. */
+export function listTargetHistory(
+  db: DB,
+  filter: { envelope_type?: string; envelope_id?: string } = {},
+): TargetHistoryRow[] {
+  const where: string[] = [];
+  const values: unknown[] = [];
+  if (filter.envelope_type !== undefined) {
+    where.push('envelope_type = ?');
+    values.push(filter.envelope_type);
+  }
+  if (filter.envelope_id !== undefined) {
+    where.push('envelope_id = ?');
+    values.push(filter.envelope_id);
+  }
+  return db
+    .prepare(
+      `SELECT * FROM target_history
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+        ORDER BY effective_week, id`,
+    )
+    .all(...values) as TargetHistoryRow[];
+}
+
+/**
+ * The standing target in force for `weekStart`: the latest change
+ * whose effective_week is on or before it. `undefined` when the
+ * envelope has no recorded history (the caller falls back to the
+ * current standing value or derived ask).
+ */
+export function standingTargetAt(
+  db: DB,
+  type: string,
+  id: string,
+  weekStart: string,
+): number | null | undefined {
+  const row = db
+    .prepare(
+      `SELECT minutes FROM target_history
+        WHERE envelope_type = ? AND envelope_id = ? AND effective_week <= ?
+        ORDER BY effective_week DESC, id DESC LIMIT 1`,
+    )
+    .get(type, id, weekStart) as { minutes: number | null } | undefined;
+  return row === undefined ? undefined : row.minutes;
+}
+
+/**
+ * Set (or clear with NULL) a standing row for any envelope type. For a
+ * goal or habit the standing row replaces the derived ask until it is
+ * cleared. Project callers keep using `setStandingProjectMinutes`.
+ */
+export function setStandingMinutes(
+  db: DB,
+  type: string,
+  id: string,
+  minutes: number | null,
+): void {
+  if (minutes === null) {
+    db.prepare(
+      `DELETE FROM assignments
+        WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+    ).run(type, id, STANDING_WEEK);
+    return;
+  }
+  if (!Number.isInteger(minutes) || minutes < 0) {
+    throw new Error(`minutes must be a non-negative integer or null, got: ${minutes}`);
+  }
+  db.prepare(
+    `INSERT INTO assignments (envelope_type, envelope_id, week_start, minutes, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(envelope_type, envelope_id, week_start)
+     DO UPDATE SET minutes = excluded.minutes, updated_at = excluded.updated_at`,
+  ).run(type, id, STANDING_WEEK, minutes, now());
 }

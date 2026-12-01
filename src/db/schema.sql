@@ -10,6 +10,12 @@ CREATE TABLE IF NOT EXISTS projects (
   harvest_task_id INTEGER,
   category_id TEXT REFERENCES categories(id),
   active      INTEGER NOT NULL DEFAULT 1,
+  -- Unified envelope (docs/unified-envelope.md): 'ceiling' nags down
+  -- (a cap), 'floor' nags up and rolls up its goals' and habits' time
+  -- (an umbrella). billable = never scaled silently by a week mode.
+  -- Both added by migrate() on existing databases.
+  target_direction TEXT NOT NULL DEFAULT 'ceiling',
+  billable    INTEGER NOT NULL DEFAULT 0,
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -181,7 +187,60 @@ CREATE TABLE IF NOT EXISTS assignments (
   minutes        INTEGER,                  -- NULL = snoozed (unfunded)
   note           TEXT,
   updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Who wrote the row: 'manual' | 'mode' | 'snooze'. A week mode only
+  -- rewrites its own rows. Added by migrate() on existing databases.
+  origin         TEXT NOT NULL DEFAULT 'manual',
   PRIMARY KEY (envelope_type, envelope_id, week_start)
+);
+
+-- Dated history of standing targets (docs/unified-envelope.md): one
+-- row per change, so a past week is judged against the target in
+-- force then. effective_week is the local Monday the change applies
+-- from; minutes NULL = target removed (uncapped).
+CREATE TABLE IF NOT EXISTS target_history (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  envelope_type  TEXT NOT NULL,
+  envelope_id    TEXT NOT NULL,
+  minutes        INTEGER,
+  effective_week TEXT NOT NULL,
+  note           TEXT,
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_target_history_envelope
+  ON target_history(envelope_type, envelope_id, effective_week);
+
+-- The week's plan header: the mode in force and when the intent was
+-- locked. revisions counts re-locks after the first.
+CREATE TABLE IF NOT EXISTS week_plans (
+  week_start   TEXT PRIMARY KEY,           -- Monday ISO date
+  mode         TEXT NOT NULL DEFAULT 'normal',
+  factor       REAL NOT NULL DEFAULT 1,
+  note         TEXT,
+  locked_at    TEXT,
+  relocked_at  TEXT,
+  revisions    INTEGER NOT NULL DEFAULT 0,
+  updated_at   TEXT NOT NULL
+);
+
+-- The locked intent: one snapshot row per envelope for a week.
+-- original_minutes is the first lock; intended_minutes the latest.
+CREATE TABLE IF NOT EXISTS week_intents (
+  week_start       TEXT NOT NULL,
+  envelope_type    TEXT NOT NULL,
+  envelope_id      TEXT NOT NULL,
+  title            TEXT NOT NULL,
+  direction        TEXT NOT NULL,          -- 'ceiling' | 'floor'
+  original_minutes INTEGER,
+  intended_minutes INTEGER,                -- NULL = snoozed or no target
+  snoozed          INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (week_start, envelope_type, envelope_id)
+);
+
+-- Small key/value store for planner settings (week mode factors).
+CREATE TABLE IF NOT EXISTS settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,                -- JSON
+  updated_at TEXT NOT NULL
 );
 
 -- Recent Moves (#106): append-only audit trail of envelope pulls.

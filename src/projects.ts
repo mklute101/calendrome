@@ -2,6 +2,7 @@ import type { DB } from './db/connection.js';
 import { now } from './clock.js';
 import {
   STANDING_WEEK,
+  recordTargetChange,
   setStandingProjectMinutes,
 } from './standing-assignments.js';
 
@@ -14,6 +15,14 @@ const PROJECT_SELECT = `SELECT p.*,
     WHERE a.envelope_type = 'project' AND a.envelope_id = p.id
       AND a.week_start = '${STANDING_WEEK}') AS weekly_budget_minutes
   FROM projects p`;
+
+export type TargetDirection = 'ceiling' | 'floor';
+
+function assertDirection(value: unknown): void {
+  if (value !== 'ceiling' && value !== 'floor') {
+    throw new Error(`target_direction must be 'ceiling' or 'floor', got: ${String(value)}`);
+  }
+}
 
 export interface Project {
   id: string;
@@ -31,6 +40,10 @@ export interface Project {
   harvest_task_id: number | null;
   category_id: string | null;
   active: number;
+  /** 'ceiling' (cap, nags down) or 'floor' (umbrella, nags up). */
+  target_direction: TargetDirection;
+  /** 1 = invoiced time; a week mode never scales it silently. */
+  billable: number;
   created_at: string;
   updated_at: string;
 }
@@ -45,6 +58,8 @@ export interface CreateProjectInput {
   harvest_project_id?: number | null;
   harvest_task_id?: number | null;
   category_id?: string | null;
+  target_direction?: TargetDirection;
+  billable?: boolean | number;
 }
 
 export interface UpdateProjectInput {
@@ -57,14 +72,23 @@ export interface UpdateProjectInput {
   harvest_task_id?: number | null;
   category_id?: string | null;
   active?: number;
+  target_direction?: TargetDirection;
+  billable?: boolean | number;
 }
 
 export function createProject(db: DB, input: CreateProjectInput): Project {
   const stamp = now();
+  const direction = input.target_direction ?? 'ceiling';
+  assertDirection(direction);
+  // Default: a project linked to an invoicing system is billable.
+  const billable =
+    input.billable !== undefined
+      ? input.billable ? 1 : 0
+      : input.harvest_project_id != null ? 1 : 0;
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO projects (id, name, prefix, calendar_id, color, harvest_project_id, harvest_task_id, category_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO projects (id, name, prefix, calendar_id, color, harvest_project_id, harvest_task_id, category_id, target_direction, billable, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.name,
@@ -74,11 +98,14 @@ export function createProject(db: DB, input: CreateProjectInput): Project {
       input.harvest_project_id ?? null,
       input.harvest_task_id ?? null,
       input.category_id ?? 'work',
+      direction,
+      billable,
       stamp,
       stamp,
     );
     if (input.weekly_budget_minutes != null) {
       setStandingProjectMinutes(db, input.id, input.weekly_budget_minutes);
+      recordTargetChange(db, 'project', input.id, input.weekly_budget_minutes, null);
     }
   })();
   return getProject(db, input.id) as Project;
@@ -97,11 +124,13 @@ export function updateProject(
   patch: UpdateProjectInput,
 ): Project {
   const { weekly_budget_minutes, ...columns } = patch;
+  if (columns.target_direction !== undefined) assertDirection(columns.target_direction);
   const fields: string[] = [];
   const values: unknown[] = [];
   for (const [k, v] of Object.entries(columns)) {
+    if (v === undefined) continue;
     fields.push(`${k} = ?`);
-    values.push(v);
+    values.push(k === 'billable' ? (v ? 1 : 0) : v);
   }
   fields.push('updated_at = ?');
   values.push(now());
@@ -113,7 +142,11 @@ export function updateProject(
     // The cap is the standing assignment row; `undefined` leaves it be,
     // NULL removes it (uncapped). No project, no orphan row.
     if (weekly_budget_minutes !== undefined && changes > 0) {
+      const before = getProject(db, id)?.weekly_budget_minutes ?? null;
       setStandingProjectMinutes(db, id, weekly_budget_minutes);
+      if (before !== weekly_budget_minutes) {
+        recordTargetChange(db, 'project', id, weekly_budget_minutes, null);
+      }
     }
   })();
   return getProject(db, id) as Project;
