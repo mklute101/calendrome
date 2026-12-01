@@ -58,7 +58,7 @@
  *    split — supply stays fungible.
  */
 import type { DB } from './db/connection.js';
-import { getEnvelopes } from './assignments.js';
+import { getEnvelopes, totalAssignedMinutes } from './assignments.js';
 import { listAvailabilityOverrides } from './availability.js';
 import { getCategory, listCategories, type CategoryWindow } from './categories.js';
 import {
@@ -103,13 +103,13 @@ export interface WeekSupply {
 // Interval math — half-open [start, end) epoch-ms intervals.
 // ---------------------------------------------------------------------------
 
-interface Interval {
+export interface Interval {
   start: number; // epoch ms, inclusive
   end: number; // epoch ms, exclusive
 }
 
 /** Sort + coalesce overlapping/adjacent intervals; drops empty ones. */
-function mergeIntervals(intervals: Interval[]): Interval[] {
+export function mergeIntervals(intervals: Interval[]): Interval[] {
   const sorted = intervals
     .filter((iv) => iv.end > iv.start)
     .slice()
@@ -127,7 +127,7 @@ function mergeIntervals(intervals: Interval[]): Interval[] {
 }
 
 /** Intersection of two merged interval lists. */
-function intersectIntervals(a: Interval[], b: Interval[]): Interval[] {
+export function intersectIntervals(a: Interval[], b: Interval[]): Interval[] {
   const out: Interval[] = [];
   let i = 0;
   let j = 0;
@@ -142,7 +142,7 @@ function intersectIntervals(a: Interval[], b: Interval[]): Interval[] {
 }
 
 /** base − cuts, both merged interval lists. */
-function subtractIntervals(base: Interval[], cuts: Interval[]): Interval[] {
+export function subtractIntervals(base: Interval[], cuts: Interval[]): Interval[] {
   const out: Interval[] = [];
   let j = 0;
   for (const iv of base) {
@@ -163,7 +163,7 @@ function subtractIntervals(base: Interval[], cuts: Interval[]): Interval[] {
   return out;
 }
 
-function totalMinutes(intervals: Interval[]): number {
+export function totalMinutes(intervals: Interval[]): number {
   const ms = intervals.reduce((sum, iv) => sum + (iv.end - iv.start), 0);
   return Math.round(ms / 60_000);
 }
@@ -178,7 +178,7 @@ function totalMinutes(intervals: Interval[]): number {
  * UTC intervals. `days` uses 0=Sun..6=Sat (the CategoryWindow shape);
  * windows with end <= start (overnight) are unsupported and skipped.
  */
-function windowIntervals(
+export function windowIntervals(
   weekStart: string,
   window: CategoryWindow | null,
   timeZone: string,
@@ -247,10 +247,7 @@ export function computeWeekSupply(
   const window = computeSupplyWindow(db, weekStart, opts);
   // Effective assignments: explicit row or standing default per
   // envelope; snoozed and uncapped (NULL) count as 0.
-  const assigned_minutes = getEnvelopes(db, weekStart).reduce(
-    (sum, row) => sum + (row.assigned ?? 0),
-    0,
-  );
+  const assigned_minutes = totalAssignedMinutes(getEnvelopes(db, weekStart));
   return {
     ...window,
     assigned_minutes,
