@@ -235,3 +235,73 @@ export async function unplaceTask(
       : null,
   };
 }
+
+export interface PlaceEnvelopeBlockArgs {
+  envelope_type: 'project' | 'goal' | 'habit';
+  envelope_id: string;
+  start: string;
+  /** Exactly one of end / duration_minutes is required. */
+  end?: string;
+  duration_minutes?: number;
+  /** Defaults to the envelope's title. */
+  notes?: string | null;
+}
+
+/**
+ * Place a task-less block against any envelope
+ * (docs/unified-envelope.md). A project block is an UNCONFIRMED
+ * `time_entry` carrying only the project: time reserved before the
+ * work is chosen. A goal block is `placeGoalBlock`. A habit block is
+ * refused: its instance carries the schedule, so it goes through
+ * `place_habit_instance`. Like goal blocks, no calendar event is made.
+ */
+export function placeEnvelopeBlock(
+  db: DB,
+  args: PlaceEnvelopeBlockArgs,
+): { entry: TimeEntryRow } {
+  if (args.envelope_type === 'goal') {
+    return placeGoalBlock(db, {
+      goal_id: Number(args.envelope_id),
+      start: args.start,
+      end: args.end,
+      duration_minutes: args.duration_minutes,
+      notes: args.notes,
+    });
+  }
+  if (args.envelope_type === 'habit') {
+    throw new Error(
+      'a habit block is placed with place_habit_instance (the instance carries the schedule)',
+    );
+  }
+  if (args.envelope_type !== 'project') {
+    throw new Error(`invalid envelope_type: ${String(args.envelope_type)}`);
+  }
+  const project = getProject(db, args.envelope_id);
+  if (!project) throw new Error(`project ${args.envelope_id} not found`);
+
+  const startMs = Date.parse(args.start);
+  if (Number.isNaN(startMs)) {
+    throw new Error(`start is not a valid ISO 8601 timestamp: ${args.start}`);
+  }
+  let end: string;
+  if (typeof args.end === 'string') {
+    end = args.end;
+  } else {
+    const dur = args.duration_minutes;
+    if (typeof dur !== 'number' || Number.isNaN(dur) || dur <= 0) {
+      throw new Error('missing required number field: duration_minutes');
+    }
+    end = new Date(startMs + dur * 60_000).toISOString();
+  }
+  const id = insertTimeEntry(db, {
+    project_id: project.id,
+    start_at: args.start,
+    end_at: end,
+    status: 'UNCONFIRMED',
+    source: 'placement',
+    notes: args.notes ?? project.name,
+  });
+  return {
+    entry: db.prepare('SELECT * FROM time_entry WHERE id = ?').get(id) as TimeEntryRow,
+  };
+}
