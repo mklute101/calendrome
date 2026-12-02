@@ -113,6 +113,16 @@ import {
 } from '../../placement.js';
 import { proposeWeekLayout } from '../../layout.js';
 import {
+  getDayShape,
+  getLayoutConfig,
+  getLayoutPreferences,
+  listDayShapes,
+  listLayoutPreferences,
+  setDayShape,
+  setLayoutConfig,
+  setLayoutPreferences,
+} from '../../layout-prefs.js';
+import {
   applyWeekMode,
   currentEnvelopeWeekMonday,
   getKeptWeeks,
@@ -2759,14 +2769,19 @@ export function buildTools(
      * For every targeted project and goal with hours still unplaced,
      * proposes task-less blocks in free time inside its category
      * window (existing entries and `block_time` are respected; an
-     * in-progress week starts from now). Deterministic and greedy:
-     * largest need first, spread across days. Returns a proposal;
-     * nothing is written unless `apply` is true.
+     * in-progress week starts from now). Deterministic and scored:
+     * each block goes to the free slot that best fits the envelope's
+     * layout preferences and the category day shape, spread across
+     * days; hard constraints are never broken. Each block carries a
+     * `reason`; need with no acceptable slot comes back under
+     * `unplaced` with why. With no preferences stored it is the
+     * lightest day, earliest slot. Returns a proposal; nothing is
+     * written unless `apply` is true.
      *
      * @example
      * propose_week_layout({ week_start: '2026-07-13' })
      *
-     * @see place_block, get_envelopes, set_week_mode
+     * @see place_block, get_envelopes, set_week_mode, set_layout_preferences
      */
     {
       name: 'propose_week_layout',
@@ -2786,6 +2801,10 @@ export function buildTools(
             items: { type: 'string' },
             description: 'Limit to these envelopes, as "type:id".',
           },
+          ignore_preferences: {
+            type: 'boolean',
+            description: 'Lay out as if no layout preferences or day shapes were stored.',
+          },
         },
       },
       async handler(args) {
@@ -2796,7 +2815,166 @@ export function buildTools(
           max_block_minutes: args?.max_block_minutes,
           from: args?.from,
           only: args?.only,
+          ignore_preferences: args?.ignore_preferences === true,
         });
+      },
+    },
+    /**
+     * Read layout preferences: where blocks should land in the day.
+     *
+     * With `envelope_type` and `envelope_id`, returns that envelope's
+     * preferences (null when none) and its category's day shape.
+     * Without, returns everything stored: the layout config (day part
+     * bounds, the monthly daylight table, scoring weights), every
+     * category day shape and every envelope's preferences.
+     *
+     * @example
+     * get_layout_preferences({ envelope_type: 'goal', envelope_id: '3' })
+     *
+     * @see set_layout_preferences, set_day_shape, set_layout_config, propose_week_layout
+     */
+    {
+      name: 'get_layout_preferences',
+      description:
+        'Read layout preferences for one envelope (project or goal), or everything stored: ' +
+        'config, category day shapes and all envelope preferences.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal'] },
+          envelope_id: { type: 'string' },
+        },
+      },
+      async handler(args) {
+        if (args?.envelope_type !== undefined || args?.envelope_id !== undefined) {
+          const type = requireString(args, 'envelope_type') as 'project' | 'goal';
+          const id = String(args.envelope_id ?? '');
+          return { envelope_type: type, envelope_id: id, preferences: getLayoutPreferences(db, type, id) };
+        }
+        return {
+          config: getLayoutConfig(db),
+          day_shapes: listDayShapes(db),
+          envelopes: listLayoutPreferences(db),
+        };
+      },
+    },
+    /**
+     * Say when an envelope's blocks should land: one sentence, one call.
+     *
+     * `preferences` merges over what is stored; a key set to null is
+     * removed, and `preferences: null` clears the envelope. Soft keys:
+     * `day_parts` (weight -1..1 per day part; negative = avoid),
+     * `preferred_days`, `energy` (deep / light / passive, matched
+     * against the category day shape). Hard keys: `never` windows,
+     * `only_days`, `daylight_only`, `max_blocks_per_day`. Block size:
+     * `min_block_minutes`, `max_block_minutes`. `window: 'any'` lets
+     * the envelope use free time outside its category window.
+     *
+     * @example
+     * set_layout_preferences({ envelope_type: 'goal', envelope_id: '3',
+     *   preferences: { day_parts: { early_morning: 1, morning: 0.5 },
+     *                  daylight_only: true, window: 'any' } })
+     *
+     * @see get_layout_preferences, set_day_shape, propose_week_layout
+     */
+    {
+      name: 'set_layout_preferences',
+      description:
+        'Set where a project or goal should land in the day and week (day-part weights, never ' +
+        'windows, block length, preferred days, energy tag, daylight only). Merges; null clears.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id', 'preferences'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal'] },
+          envelope_id: { type: 'string' },
+          preferences: {
+            type: ['object', 'null'],
+            description:
+              'day_parts {part: -1..1}, never [{days?, start, end}], min_block_minutes, ' +
+              'max_block_minutes, max_blocks_per_day, preferred_days, only_days (0=Sun..6=Sat), ' +
+              "energy (deep|light|passive), daylight_only, window ('category'|'any'). " +
+              'A key set to null is removed; null clears all.',
+          },
+        },
+      },
+      async handler(args) {
+        if (args?.preferences === undefined) throw new Error('preferences is required (null clears)');
+        const type = requireString(args, 'envelope_type') as 'project' | 'goal';
+        const id = String(args.envelope_id ?? '');
+        return {
+          envelope_type: type,
+          envelope_id: id,
+          preferences: setLayoutPreferences(db, type, id, args.preferences),
+        };
+      },
+    },
+    /**
+     * Give a category's day a shape: which kind of work each part of
+     * the day suits.
+     *
+     * `shape` maps a day part to weights per energy tag, -1..1. An
+     * envelope tagged with that energy is pulled toward the positive
+     * parts and kept out of the negative ones. Replaces the stored
+     * shape; null clears it.
+     *
+     * @example
+     * set_day_shape({ category_id: 'work', shape: {
+     *   morning: { deep: 1 }, afternoon: { light: 1 }, evening: { passive: 1, deep: -1 } } })
+     *
+     * @see set_layout_preferences, get_layout_preferences
+     */
+    {
+      name: 'set_day_shape',
+      description:
+        'Set which kind of work (deep / light / passive) each part of the day suits for a category. ' +
+        'Replaces the stored shape; null clears.',
+      inputSchema: {
+        type: 'object',
+        required: ['category_id', 'shape'],
+        properties: {
+          category_id: { type: 'string' },
+          shape: { type: ['object', 'null'], description: '{ day_part: { deep|light|passive: -1..1 } }' },
+        },
+      },
+      async handler(args) {
+        if (args?.shape === undefined) throw new Error('shape is required (null clears)');
+        const categoryId = requireString(args, 'category_id');
+        setDayShape(db, categoryId, args.shape);
+        return { category_id: categoryId, shape: getDayShape(db, categoryId) };
+      },
+    },
+    /**
+     * Change the layout config: day part bounds, the daylight table,
+     * scoring weights.
+     *
+     * `day_parts` replaces the whole set of named parts (wall-clock
+     * 'HH:MM' bounds, no overlaps). `daylight` merges per month
+     * ('1'..'12') with wall-clock sunrise and sunset, used by
+     * `daylight_only` envelopes. `spread_scale_minutes` is how many
+     * minutes already on a day cost one point of score.
+     *
+     * @example
+     * set_layout_config({ daylight: { '12': { sunrise: '07:20', sunset: '16:50' } } })
+     *
+     * @see get_layout_preferences, set_layout_preferences
+     */
+    {
+      name: 'set_layout_config',
+      description:
+        'Change layout scoring config: named day parts, monthly sunrise/sunset table, ' +
+        'spread_scale_minutes, preferred_day_bonus. Validated before saving.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          day_parts: { type: 'object', description: '{ name: { start: "HH:MM", end: "HH:MM" } }; replaces all parts.' },
+          daylight: { type: 'object', description: '{ "1".."12": { sunrise: "HH:MM", sunset: "HH:MM" } }; merges.' },
+          spread_scale_minutes: { type: 'number' },
+          preferred_day_bonus: { type: 'number' },
+        },
+      },
+      async handler(args) {
+        return { config: setLayoutConfig(db, args ?? {}) };
       },
     },
     /**
