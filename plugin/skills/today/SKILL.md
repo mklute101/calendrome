@@ -15,6 +15,7 @@ From `~/.claude/calendrome.local.md` frontmatter:
 
 - `atlassian_cloud_id`, `atlassian_account_id` — for Jira queries
 - `calendar_timezone`, `calendar_id` — for calendar queries
+- `calendar_ids` — optional list of every calendar to read (see Step 1); falls back to `[calendar_id]`
 - `project_prefixes` — list of `{prefix, project_id, name}` for client tagging
 - `project_repos` — optional `{prefix: filesystem_path}` for code-task readiness
 - `personal_email` — for Gmail context lookups (read-only)
@@ -37,7 +38,7 @@ Call:
 ```
 mcp__calendrome__list_pending_review({
   from: <yesterday's date, YYYY-MM-DD>,
-  to:   <yesterday's date, YYYY-MM-DD>,
+  to:   <today's date, YYYY-MM-DD>,
   category: 'all'
 })
 ```
@@ -46,7 +47,16 @@ mcp__calendrome__list_pending_review({
 timestamps; a timestamp is bucketed to its UTC day. `category: 'all'`
 spans work and personal so goal blocks enter the same reconcile.)
 
-If the list is empty, skip to Step 1.
+**Query one extra day, then filter by local date.** Range reads bucket
+by UTC day, so in a timezone behind UTC an evening entry from
+yesterday is stored under today's UTC date and a yesterday-only query
+misses it. Ask for yesterday through today, convert each row's
+`start_at` to `calendar_timezone`, and keep only the rows whose
+**local** date is yesterday. (East of UTC the spill runs the other
+way: query the day before yesterday through yesterday.) Today's rows
+that come back are not part of this review — leave them for the wrap.
+
+If no row is left after filtering, skip to Step 1.
 
 Otherwise render a compact bullet list (title, planned hours, time range) and ask **one** freeform question. Each row carries `task_title` / `goal_title` (null when unlinked, e.g. gcal-sync meetings) — use those as the title, falling back to `notes`. Example:
 
@@ -72,6 +82,28 @@ Read the sentence, map each phrase to one of the listed entries (or a brand-new 
 - **Skipped / didn't happen** ("skip the meeting", "we cancelled standup") → `skip_placement(id)`
 - **New work not on the list** ("I also spent an hour on the dashboard bug") → `log_time(...)`. Round to 15-minute increments. **Before logging, always try to link a task**: if the notes contain a Jira key (e.g., `ACME-43`) or otherwise map to a known task, call `mcp__calendrome__search_tasks { query }` first and pass the matched `task_id` to `log_time`. Only log without `task_id` when the search rules out a match — that's a legitimate one-off (e.g., "subdomain SEO investigation" with no ticket). Don't ship an entry where the user's own conversation referenced a ticket but the entry isn't linked to it.
 - **Reschedule** ("the PR review actually ran 16:00–17:00") → `move_placement(id, new_start_at, { new_end_at? })`, then `confirm_placement` if duration was also amended.
+
+#### Habit rows and already-confirmed rows
+
+Two rules the verbs above do not cover on their own:
+
+- **A habit row needs two calls to count.** For a row with
+  `source: "habit"`, `confirm_placement` records the time but does
+  **not** mark the habit instance complete, so the weekly meter still
+  reads it as not done. After confirming, also call
+  `mcp__calendrome__complete_habit_instance({ id: <row.habit_instance_id> })`.
+  A habit that did not happen: `skip_placement(id)` skips the instance
+  (the response carries `habit_instance_id`); if the server refuses it,
+  call `mcp__calendrome__skip_habit_instance({ id: <row.habit_instance_id> })`
+  directly. Never leave a habit row confirmed-but-not-completed.
+- **`actual_minutes` only applies on the first confirm.**
+  `confirm_placement` is a no-op on an entry that is already
+  CONFIRMED, so a later call cannot change its duration. Set
+  `actual_minutes` when you first confirm. To correct a confirmed
+  entry afterwards, `delete_time_entry` it and `log_time` the right
+  span (linking the same task), then verify with
+  `get_timesheet_summary` — do not report the change as made on the
+  strength of the confirm call alone.
 
 #### Edge cases (be explicit)
 
@@ -100,13 +132,21 @@ Call Google Calendar `list_events`:
 - `timeMax`: next week's Sunday 23:59:59 in `<calendar_timezone>`
 - `timeZone`: `<calendar_timezone>`
 
+**Several calendars.** When settings carry `calendar_ids`, run the
+same fetch (same bounds) against **every** id in the list, in
+parallel, and treat the union as the fetch. A calendar that returns
+nothing is still part of the fetch. If the settings notes describe
+mirror copies of one calendar on another, drop the copies and keep the
+originals so a meeting is not counted twice.
+
 ### Step 1.5 — Sync calendar into calendrome
 
 Calendrome does **not** auto-sync Google Calendar — events only land in it when imported. Right after fetching the calendar, push the fetched window into calendrome so its layout matches reality (otherwise blocks, the week view, and EOD review silently miss meetings).
 
 Call `mcp__calendrome__sync_calendar_events` with **every** event fetched in Step 1 — the full two-week payload, all pages, never today's slice:
 
-- `window: { from: "<the exact timeMin string>", to: "<the exact timeMax string>" }` — the verbatim bounds of the Step 1 fetch. Timestamp bounds prune exactly the fetched range, so prune scope equals fetch scope; syncing a subset of the fetch (e.g. only today) against that window deletes everything else in it — the "my Wednesday vanished" failure (#133). It only ever removes UNCONFIRMED gcal-sync rows, so placements, confirmed time, and habits are safe.
+- `window: { from: "<timeMin with UTC offset>", to: "<timeMax with UTC offset>" }` — the bounds of the Step 1 fetch, written **with their UTC offset** (`2026-07-13T00:00:00-05:00`, not `2026-07-13T00:00:00`). A bound with no offset is read as UTC and shifts the prune window by the offset, pruning hours that were never fetched. Timestamp bounds prune exactly the fetched range, so prune scope equals fetch scope; syncing a subset of the fetch (e.g. only today) against that window deletes everything else in it — the "my Wednesday vanished" failure (#133). It only ever removes UNCONFIRMED gcal-sync rows, so placements, confirmed time, and habits are safe.
+- **One call for all calendars.** With `calendar_ids`, send the union of every calendar's events in a **single** `sync_calendar_events` call with that one window. A call per calendar would prune each other's events, since each payload is a subset of what the window covers.
 - Skip an event **only** when its `transparency` is `"transparent"` / `AVAILABILITY_FREE` (bill reminders, tentative holds), or you yourself declined it. Nothing else is ever skipped — no relevance judgment calls; a skipped event is invisible in calendrome. Skipping free events is safe with `window`: they were never synced, so there's nothing to prune.
 - `is_meeting: true` for anything multi-attendee or sync/standup/review-like; `false` otherwise.
 - `project_id`: match the event title against `project_prefixes` (case-insensitive substring vs `name`); use that prefix's `project_id`, else `personal` for clearly personal items, else omit. When omitted, calendrome's own `meeting_project_mappings` rules apply server-side — for recurring meetings, prefer creating a durable rule once (`add_meeting_project_mapping { pattern, project_id }`) over re-matching titles every brief.
@@ -185,12 +225,36 @@ If nothing was stale, say nothing — this step is silent on a clean board.
 
 **One caveat worth surfacing.** When a task's notes describe a follow-up to file before closing ("open a follow-up ticket for X"), check that the follow-up actually exists before completing the row — search Jira for it. A ticket closed with its follow-up unfiled is how work disappears entirely: the parent is done, the task is gone, and nothing tracks the remainder. If it is missing, flag it in the report instead of closing silently.
 
+### Step 2.7 — The week's plan: mode and snoozes
+
+One read tells the brief what kind of week this is:
+
+```
+mcp__calendrome__get_week_summary({ week_start: "<this Monday ISO date>" })
+```
+
+- `plan` is null when the week has no mode set and was never locked —
+  treat it as a normal, unplanned week and say nothing about mode.
+- `plan.mode` other than `normal` is named once, at the top of the
+  view ("Light week").
+- `plan.locked_at` null on a week that has been planned is worth one
+  line ("This week's intent is not locked yet — `/calendrome:week`
+  ends by locking it").
+- Snoozes come from `mcp__calendrome__get_envelopes({ week_start })`:
+  every row with `funding: "snoozed"` is named once ("Snoozed this
+  week: Mountain biking"). A row with `umbrella_id` set whose umbrella
+  is snoozed is covered by naming the umbrella.
+
+Never nag about a snoozed envelope anywhere else in the session: it
+asks zero this week and is not behind.
+
 ### Step 3 — Present today's view
 
-Categorize events into **meetings** (standups, syncs, reviews, multi-attendee Zoom), **task blocks** (prefix-tagged solo work, focus time), and **personal** (workout, lunch, stretching). Format as a chronological table:
+Categorize events into **meetings** (standups, syncs, reviews, multi-attendee Zoom), **task blocks** (prefix-tagged solo work, focus time, and task-less envelope blocks), and **personal** (workout, lunch, stretching). A task-less block has no `task_title`; label it from its `notes`, else its project or goal name. Format as a chronological table:
 
 ```
 ## Today — [Day, Month Date YYYY]
+Light week · Snoozed: Mountain biking
 
 ### Timeline
 | Time        | Type     | Item                 | JIRA    |
@@ -247,12 +311,64 @@ Calendrome owns placement — **never** call `mcp__claude_ai_Google_Calendar__cr
 
 1. Parse activity + duration (default 30 min).
 2. Apply prefix from `project_prefixes` if context matches (case-insensitive substring against `name`).
-3. Find or create the task in the matched project:
-   - `mcp__calendrome__search_tasks { query }` to locate an existing task.
-   - If none, `mcp__calendrome__create_task { project_id, title, duration_minutes }` and capture `task.id`.
+3. Decide whether there is a task:
+   - The user named a piece of work ("the login hotfix", a ticket key) → find or create the task: `mcp__calendrome__search_tasks { query }`, and if none, `mcp__calendrome__create_task { project_id, title, duration_minutes }`; capture `task.id`.
+   - The user named only an envelope ("two hours of ACME", "an hour of Spanish") → no task. Do **not** invent one to have something to place.
 4. Get current time in `<calendar_timezone>`.
-5. Call `mcp__calendrome__place_task { task_id, start }` — this creates the placement and the paired UNCONFIRMED `time_entry`. The GCal event is synced from calendrome, not authored here.
+5. Place it:
+   - With a task: `mcp__calendrome__place_task { task_id, start }`.
+   - Without one: `mcp__calendrome__place_block { envelope_type: "project" | "goal", envelope_id, start, duration_minutes, notes? }` (`envelope_id` is the project id or the goal id as a string). A habit session goes through `place_habit_instance`, not `place_block`.
+
+   Either way this creates an UNCONFIRMED `time_entry` reviewed like any other placement.
 6. Confirm: "Placed: [title] [HH:MM]–[HH:MM] — confirm in tomorrow's /calendrome:today."
+
+### Changing the week in one sentence
+
+The week's shape changes with a sentence, never a settings walk:
+
+- **"I'm sick" / "go light this week" / "big week, push it"** → one call:
+
+  ```
+  mcp__calendrome__set_week_mode({ week_start: "<this Monday>", mode: "light" | "perfect" | "normal" | "ambitious", note: "<the user's reason>" })
+  ```
+
+  Map the phrasing: sick, travelling, low energy → `light`; "a week I
+  can actually hit" → `perfect`; "back to normal" → `normal`; "push",
+  "ambitious" → `ambitious`. Then report from the result, briefly:
+  `changed` (what moved, old → new), `kept_manual` and `kept_snoozed`
+  (left alone on purpose), and `surplus_instances` (habit sessions
+  still on the grid beyond the new target — offer to skip the ones not
+  yet started, or re-run with `skip_surplus: true`).
+
+  **Ceilings are a follow-up question, never a silent change.** Every
+  entry in `needs_confirmation` is a capped project the mode did not
+  touch. Ask once, covering them together ("ACME is capped at 20h —
+  keep it, or take it to 10h for the light week?"), and only for the
+  ones the user agrees to, call `set_week_mode` again with the same
+  mode and `confirm_ceilings: ["<project id>", ...]`. A `billable`
+  entry is client time: say so in the question.
+
+- **"Skip X this week" / "no Spanish this week"** →
+
+  ```
+  mcp__calendrome__snooze_envelope({ envelope_type, envelope_id, week_start: "<this Monday>", note })
+  ```
+
+  The envelope asks zero for this week only and is not counted as
+  missed; the snooze ends on its own at the week boundary. Report
+  `cascades_to` (activities snoozed along with a floor project) and
+  `surplus_instances`. "Actually I'm fine for X" →
+  `mcp__calendrome__unsnooze_envelope`. A skip of a single day's
+  session is not a snooze — that is `skip_placement` on the entry.
+
+- **"Drop X to N hours from now on" / "put it back"** → a standing
+  change, not a week change:
+  `mcp__calendrome__set_standing_target({ envelope_type, envelope_id, minutes })`.
+  Always pass `minutes`; removing a target takes an explicit
+  `minutes: null`. A by-date goal is changed with `update_goal`.
+
+A finished week cannot have its mode changed or be snoozed; say so
+rather than retrying.
 
 ### Schedule awareness
 - Meeting in next 15 min → "Heads up: [meeting] in [X] minutes"
@@ -280,7 +396,10 @@ mcp__calendrome__list_pending_review({
 `category: 'all'` folds personal and goal blocks into the same wrap —
 otherwise they rot unconfirmed and goal progress under-reads (#148).
 The range is day-granular and inclusive, so placements later today
-that haven't started yet come back too. Drop any entry whose
+that haven't started yet come back too. As in the morning review, the
+buckets are UTC days: in a timezone behind UTC, set `to` to tomorrow's
+date so this evening's entries are included, then keep only rows whose
+local date is today. Drop any entry whose
 `start_at` is still in the future before rendering — the wrap only
 reviews entries that have already started (an evening Spanish block
 still ahead shouldn't be asked about at a 5pm wrap; it'll surface in
@@ -304,17 +423,19 @@ Use the exact same mapping rules as Phase 1 Step 0:
 - amended → `confirm_placement(id, { actual_minutes })`
 - as-placed → `confirm_placement(id)`
 - skipped → `skip_placement(id)`
-- new work → `log_time({...})` (15-minute increments — see `feedback_time_log_increments` convention). Search for and link a matching calendrome task by `task_id` whenever the notes contain a Jira key or recognizable task identifier; only log unlinked when no match exists.
+- new work → `log_time({...})` (round to 15-minute increments). Search for and link a matching calendrome task by `task_id` whenever the notes contain a Jira key or recognizable task identifier; only log unlinked when no match exists.
 - reschedule → `move_placement(...)` then `confirm_placement` if needed
 
-Apply the same four edge cases (everything-as-planned, partial coverage, new work, unaccounted-for entry).
+Apply the same four edge cases (everything-as-planned, partial coverage, new work, unaccounted-for entry), and the same two rules for habit rows (confirm, then `complete_habit_instance`) and already-confirmed rows (`actual_minutes` only lands on the first confirm).
 
 ### Step 4 — Jira + summary
 
 After placements resolve:
 
 1. **Flag pending Jira transitions**: tickets worked on today that haven't moved status — offer to transition.
-2. **Summarize**: "Logged 7.0h. Open: ACME-42 still In Progress. See you tomorrow."
+2. **Progress against the week's intent**: call `mcp__calendrome__get_week_summary({ week_start: "<this Monday>" })` and add one or two lines from it — never the whole table mid-week. While `summary.in_progress` is true, report distance, not a verdict: name the floors furthest from their intent and any ceiling already over ("Spanish 1h of 3h, ACME 14h of 20h cap"), using each envelope's `intended_minutes` and `did_minutes`. Skip envelopes whose `status` is `snoozed`, `no_target`, `inactive` or `no_record`. If `summary.locked` is false, say the numbers are against current targets, since the week was never locked.
+3. **On the last day of the week**, close with the kept-week line instead: `summary.line` verbatim, then each envelope's `line` for the ones that were not kept. State it plainly — no praise, no scolding, no streak talk. A light week that met its light intent is a kept week.
+4. **Summarize**: "Logged 7.0h. Open: ACME-42 still In Progress. See you tomorrow."
 
 Catching up before bed means tomorrow's morning brief starts with a clean slate.
 

@@ -41,7 +41,7 @@ Timesheet preview — [from] to [to]
 | Project | Date       | Hours | Notes |
 |---------|------------|------:|-------|
 | acme    | 2026-05-04 | 1.50  | Sprint planning |
-| acme    | 2026-05-08 | 4.75  | Straight Arrow work |
+| acme    | 2026-05-08 | 4.75  | Checkout redesign |
 | globex  | 2026-05-06 | 3.00  | Pipeline migration |
 
 Total: 9.25h across 2 projects.
