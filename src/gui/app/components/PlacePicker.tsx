@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Goal, HabitScore, ProjectMeta, Task } from '../types';
 import { colorOf } from '../lib/colors';
 import { fmtDuration } from '../lib/dates';
-import { pickerRows, stepHighlight, type PickerRow } from '../lib/picker-rows';
+import { blockProjects, pickerRows, stepHighlight, type PickerRow } from '../lib/picker-rows';
 import { visibleTasks } from './TaskPanel';
 
 const GROUP_LABEL: Record<PickerRow['kind'], string> = {
   task: 'Tasks',
   goal: 'Goals',
   habit: 'Habits',
+  project: 'Project blocks',
 };
 
 /**
@@ -32,6 +33,7 @@ export function PlacePicker({
   onPickTask,
   onPickGoal,
   onPickHabit,
+  onPickProject,
   onHighlight,
   onClose,
 }: {
@@ -44,6 +46,8 @@ export function PlacePicker({
   onPickTask: (t: Task) => void;
   onPickGoal: (g: Goal) => void;
   onPickHabit: (h: HabitScore) => void;
+  /** Place a task-less block against a project; omit to hide the rows. */
+  onPickProject?: (p: { project_id: string; name: string }) => void;
   /** The highlighted row's default duration, or null when nothing matches. */
   onHighlight?: (durationMinutes: number | null) => void;
   onClose: () => void;
@@ -59,8 +63,9 @@ export function PlacePicker({
         habits,
         meta,
         query,
+        projects: onPickProject ? blockProjects(meta, categoryView) : [],
       }),
-    [tasks, goals, habits, meta, categoryView, query],
+    [tasks, goals, habits, meta, categoryView, query, onPickProject],
   );
   const current = rows[highlight] ?? null;
 
@@ -79,7 +84,8 @@ export function PlacePicker({
   const pick = (row: PickerRow) => {
     if (row.kind === 'task') onPickTask(row.item);
     else if (row.kind === 'goal') onPickGoal(row.item);
-    else onPickHabit(row.item);
+    else if (row.kind === 'habit') onPickHabit(row.item);
+    else onPickProject?.(row.item);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

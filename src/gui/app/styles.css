@@ -1055,3 +1055,65 @@ body.dragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ===== WEEK PLAN BAR: mode, lock, kept-week line ===== */
+.plan-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+}
+.plan-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-label {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.plan-lock { color: var(--text-muted); }
+.plan-finished .seg .nav-btn:not(.active) { color: var(--text-muted); }
+.plan-lock[data-locked='yes'] { color: var(--text-2); }
+.plan-kept { color: var(--text); flex: 1; min-width: 12ch; }
+.plan-bar .nav-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.plan-confirm {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--st-underfunded);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.plan-confirm-head { margin: 0 0 6px; color: var(--text); }
+.plan-confirm-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; color: var(--text-2); }
+.plan-confirm-actions { display: flex; gap: 8px; margin-top: 8px; }
+.plan-detail { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid var(--border-soft); }
+.plan-line { padding: 2px 0; color: var(--text-2); }
+.plan-line-title { color: var(--text); font-weight: 600; }
+.plan-final .plan-line.plan-st-missed, .plan-line.plan-st-over { color: var(--st-overspent); }
+.plan-line.plan-st-snoozed { color: var(--text-muted); }
+
+/* Rail: snooze control, snoozed row, draggable rows */
+.rail-action {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.66rem;
+  padding: 0 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+.rail-row:hover .rail-action,
+.rail-action:focus-visible,
+.rail-snoozed .rail-action { opacity: 1; }
+.rail-action:hover { color: var(--text); border-color: var(--border); }
+.rail-row.rail-snoozed { opacity: 1; }
+.rail-row.rail-snoozed .rail-name,
+.rail-row.rail-snoozed .rail-frac,
+.rail-row.rail-snoozed .rail-bar { opacity: 0.55; }
+.rail-row.rail-snoozed .rail-name { text-decoration: line-through; text-decoration-color: var(--st-snoozed); }
+.rail-row.rail-snoozed .rail-note { color: var(--text-muted); font-style: italic; }
+.rail-draggable { cursor: grab; }
+body.dragging .rail-draggable { cursor: grabbing; }
