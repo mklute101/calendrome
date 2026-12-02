@@ -331,8 +331,12 @@ Kept as they are: `assign_hours`, `pull_hours`, `get_envelopes`,
 - `/today` morning brief: snoozed envelopes are named once; a "go
   light" sentence is one `set_week_mode` call. On the last day of the
   week the wrap ends with `get_week_summary`.
-- Skill files are not changed on this branch; the edits follow the
-  owner decisions below.
+- `/block` places a task-less block when the user names only an
+  envelope; `/status` shows mode, snoozes and the kept-week line.
+- The skill files carry these edits on `overnight/envelope-skills`
+  (plugin 0.3.0), a branch on top of this one; see
+  `ENVELOPE-SKILLS-REVIEW.md` there. The owner decisions below may
+  still change details (when the week locks, mode factors).
 
 ## Where the prototype stops
 
@@ -342,7 +346,7 @@ history, kept week, floor projects as umbrellas with rollup, auto-layout.
 Not built: the `envelopes` table and the foreign-key repoint; activities
 without a minimum (a goal still needs a positive target); GUI controls
 for modes, snooze and project blocks (blocks render; they are placed
-through MCP); skill updates.
+through MCP). Skill updates are on `overnight/envelope-skills`.
 
 ## Review notes
 
