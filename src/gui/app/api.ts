@@ -20,6 +20,7 @@ import type {
   WeekMode,
   WeekPayload,
   WeekPlanPayload,
+  WrappedPayload,
 } from './types';
 
 export class ApiError extends Error {
@@ -153,6 +154,15 @@ export const fetchSupply = (week: string) =>
 
 export const fetchInsights = (week: string, weeks = 6) =>
   request<InsightsPayload>(`/api/insights?week=${week}&weeks=${weeks}`);
+
+/** One calendar year as a deck of review cards; `category` null = every category. */
+export const fetchWrapped = (year: number | null, category: string | null) => {
+  const params = new URLSearchParams();
+  if (year !== null) params.set('year', String(year));
+  if (category !== null) params.set('category', category);
+  const qs = params.toString();
+  return request<WrappedPayload>(`/api/wrapped${qs ? `?${qs}` : ''}`);
+};
 
 // The GUI API says `week` everywhere — GETs and POSTs alike (#120).
 // (The MCP surface keeps its `week_start` convention.)

@@ -40,6 +40,7 @@ import { buildTasksPayload } from './tasks-data.js';
 import { buildEnvelopesPayload, buildMovesPayload } from './budget-data.js';
 import { computeWeekSupply } from '../supply.js';
 import { buildWeekInsights } from '../insights.js';
+import { buildWrapped, defaultWrappedYear } from '../wrapped.js';
 import {
   GoogleCalendarClient,
   LocalCalendarClient,
@@ -572,6 +573,35 @@ export function createApp(
     const db = getDb();
     try {
       res.json(buildWeekInsights(db, week, { weeks }));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
+   * Calendrome Wrapped for `#/wrapped` (read-only): one calendar year
+   * as a deck of review cards. Same builder as the `get_wrapped` MCP
+   * tool — see `src/wrapped.ts` for the shape and the per-card skip
+   * rules. `?year=` (default: current local year), `?category=`
+   * limits projects to one category.
+   */
+  app.get('/api/wrapped', (req, res) => {
+    const db = getDb();
+    try {
+      let year: number;
+      if (req.query.year === undefined || req.query.year === '') {
+        year = defaultWrappedYear(db);
+      } else {
+        year = Number(req.query.year);
+        if (!Number.isInteger(year)) {
+          res.status(400).json({ error: 'year must be an integer' });
+          return;
+        }
+      }
+      const category = typeof req.query.category === 'string' && req.query.category !== '' ? req.query.category : null;
+      res.json(buildWrapped(db, year, { category_id: category }));
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     } finally {

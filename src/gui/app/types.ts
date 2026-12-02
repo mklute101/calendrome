@@ -469,3 +469,119 @@ export interface InsightsPayload {
   };
   lookahead: Lookahead;
 }
+
+// ---- Wrapped (`/api/wrapped`, mirrors src/wrapped.ts) ----
+
+export type WrappedCardId =
+  | 'intro'
+  | 'top_projects'
+  | 'archetype'
+  | 'shape'
+  | 'deep_hour'
+  | 'got_away'
+  | 'habits'
+  | 'goals'
+  | 'weeks_kept'
+  | 'agents'
+  | 'roast'
+  | 'outro';
+
+export interface WrappedTotals {
+  work_minutes: number;
+  meeting_minutes: number;
+  goal_minutes: number;
+  habit_minutes: number;
+  tracked_minutes: number;
+  worked_days: number;
+  entries: number;
+  first_day: string | null;
+  last_day: string | null;
+}
+
+export interface WrappedProject {
+  project_id: string;
+  name: string;
+  color: string | null;
+  minutes: number;
+  meeting_minutes: number;
+  share: number;
+}
+
+export interface WrappedArchetype {
+  letters: string;
+  axes: {
+    planning: { letter: 'P' | 'I'; placement_share: number; placement_minutes: number; manual_minutes: number };
+    chronotype: { letter: 'L' | 'O'; median_start_hour: number };
+    estimate: { letter: 'D' | 'R'; ratio: number; tasks: number; estimated_minutes: number; actual_minutes: number };
+    focus: { letter: 'M' | 'J'; mean_projects_per_day: number; worked_days: number };
+  };
+}
+
+export interface WrappedHabit {
+  habit_id: number;
+  title: string;
+  project_id: string;
+  completed: number;
+  skipped: number;
+  longest_streak_weeks: number;
+  current_streak_weeks: number;
+  met_weeks: number;
+  counted_weeks: number;
+}
+
+export interface WrappedGoal {
+  goal_id: number;
+  title: string;
+  project_id: string;
+  flavor: 'by_date' | 'refill';
+  target_minutes: number;
+  confirmed_minutes: number;
+  active: boolean;
+}
+
+export interface WrappedPayload {
+  year: number;
+  generated_at: string;
+  category_id: string | null;
+  deck: WrappedCardId[];
+  totals: WrappedTotals;
+  top_projects: null | { total_minutes: number; projects: WrappedProject[] };
+  archetype: null | WrappedArchetype;
+  shape: null | {
+    weeks: { week_start: string; minutes: number }[];
+    peak: { week_start: string; minutes: number };
+    quietest: { week_start: string; minutes: number } | null;
+    zero_weeks: number;
+    longest_run_weeks: number;
+  };
+  deep_hour: null | { by_hour: number[]; peak_hour: number; peak_minutes: number; peak_share: number; morning_share: number };
+  got_away: null | {
+    task_id: number;
+    title: string;
+    project_id: string;
+    sessions: number;
+    minutes: number;
+    estimate_minutes: number;
+    ratio: number;
+    first_session: string;
+    last_session: string;
+    span_days: number;
+    runner_up: { title: string; sessions: number } | null;
+  };
+  habits: null | { habits: WrappedHabit[]; best: { habit_id: number; longest_streak_weeks: number }; total_completed: number };
+  goals: null | { goals: WrappedGoal[]; total_minutes: number };
+  weeks_kept: null | {
+    counted: number;
+    kept: number;
+    by_mode: Record<WeekMode, { total: number; kept: number }>;
+    longest_run: number;
+  };
+  agents: null | { runs: number; succeeded: number; failed: number; minutes: number; agents: number; top_agent: string | null; review_open: number };
+  roast: null | {
+    kind: 'skipped_habit' | 'snoozed_envelope' | 'review_backlog' | 'estimate_miss';
+    title: string;
+    count: number;
+    minutes: number | null;
+    project_id: string | null;
+  };
+}
