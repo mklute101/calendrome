@@ -89,7 +89,7 @@ export default function App() {
       ) : route === 'insights' ? (
         <InsightsView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : route === 'wrapped' ? (
-        <WrappedView key={window.location.hash} categoryView={categoryView} />
+        <WrappedView key={window.location.hash} categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : (
         <WeekView
           key={viewKey}

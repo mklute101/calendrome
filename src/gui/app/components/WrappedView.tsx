@@ -21,7 +21,13 @@ import './wrapped.css';
  * touch. Nothing auto-advances. Download renders the current card to
  * a PNG on a canvas and hands it to the browser; nothing is uploaded.
  */
-export function WrappedView({ categoryView }: { categoryView: string }) {
+export function WrappedView({
+  categoryView,
+  setCategoryView,
+}: {
+  categoryView: string;
+  setCategoryView: (v: string) => void;
+}) {
   const year = parseYearFromHash(window.location.hash);
   const category = categoryView === 'all' ? null : categoryView;
   const [data, setData] = useState<WrappedPayload | null>(null);
@@ -150,6 +156,22 @@ export function WrappedView({ categoryView }: { categoryView: string }) {
         <a className="nav-btn" href="#/" title="Back to the week (Esc)">
           Exit
         </a>
+        <div className="seg" role="group" aria-label="Category view">
+          <button
+            className={`nav-btn${categoryView === 'work' ? ' active' : ''}`}
+            onClick={() => setCategoryView('work')}
+            title="Only work projects (screen-share safe)"
+          >
+            Work
+          </button>
+          <button
+            className={`nav-btn${categoryView === 'all' ? ' active' : ''}`}
+            onClick={() => setCategoryView('all')}
+            title="Every category"
+          >
+            All
+          </button>
+        </div>
         <div className="wr-year">
           <a className="nav-btn" href={wrappedHref(shownYear - 1)} title="Previous year" aria-label="Previous year">
             ‹
