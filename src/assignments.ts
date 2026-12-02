@@ -51,7 +51,15 @@ export interface Assignment {
   minutes: number | null;
   note: string | null;
   updated_at: string;
+  origin: AssignmentOrigin;
+  /** What a snooze replaced; restored by unsnooze. */
+  prior_minutes: number | null;
+  prior_origin: AssignmentOrigin | null;
+  prior_note: string | null;
 }
+
+/** Who wrote a week row; a week mode only rewrites its own. */
+export type AssignmentOrigin = 'manual' | 'mode' | 'snooze';
 
 export interface EnvelopeMove {
   id: number;
@@ -101,6 +109,20 @@ export interface EnvelopeRow {
   needed_minutes: number;
   /** Habit envelopes only: the weekly frequency meter. */
   week_score?: { done: number; target: number };
+  /**
+   * Unified envelope fields (docs/unified-envelope.md). `direction`:
+   * a ceiling nags down, a floor nags up. Goals, habits and floor
+   * projects are floors.
+   */
+  direction: 'ceiling' | 'floor';
+  /** Invoiced time: projects only; a week mode never scales it silently. */
+  billable: boolean;
+  /** The floor project this goal/habit is an activity of, else null. */
+  umbrella_id: string | null;
+  /** Who wrote this week's row; null when the standing target applies. */
+  assignment_origin: AssignmentOrigin | null;
+  /** The standing ask before any week row (null = no target). */
+  standing_minutes: number | null;
 }
 
 const ENVELOPE_TYPES: EnvelopeType[] = ['project', 'goal', 'habit'];
@@ -147,6 +169,29 @@ export function standingDefault(
   if (type === 'project') {
     return getStandingProjectMinutes(db, id);
   }
+  // A goal or habit may carry an explicit standing row
+  // (`set_standing_target`); it replaces the derived ask.
+  const standing = db
+    .prepare(
+      `SELECT minutes FROM assignments
+        WHERE envelope_type = ? AND envelope_id = ? AND week_start = 'standing'`,
+    )
+    .get(type, id) as { minutes: number | null } | undefined;
+  if (standing?.minutes != null) return standing.minutes;
+  return derivedAsk(db, type, id, weekStart);
+}
+
+/**
+ * A goal's or habit's ask when no standing row replaces it: the goal's
+ * weekly ask, or the habit's instances-per-week x duration (0 once
+ * retired).
+ */
+export function derivedAsk(
+  db: DB,
+  type: 'goal' | 'habit',
+  id: string,
+  weekStart: string,
+): number {
   if (type === 'goal') {
     return goalProgress(db, Number(id), weekStart).weekly_ask;
   }
@@ -204,6 +249,8 @@ export interface AssignHoursInput {
   /** NULL = snooze the envelope for the week (unfunded). */
   minutes: number | null;
   note?: string | null;
+  /** Defaults to 'snooze' for NULL minutes, else 'manual'. */
+  origin?: AssignmentOrigin;
 }
 
 export function assignHours(db: DB, input: AssignHoursInput): Assignment {
@@ -220,12 +267,24 @@ export function assignHours(db: DB, input: AssignHoursInput): Assignment {
     throw new Error(`minutes must be a non-negative integer or null, got: ${input.minutes}`);
   }
   db.prepare(
-    `INSERT INTO assignments (envelope_type, envelope_id, week_start, minutes, note, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO assignments (envelope_type, envelope_id, week_start, minutes, note, updated_at, origin)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(envelope_type, envelope_id, week_start)
-     DO UPDATE SET minutes = excluded.minutes,
-                   note = excluded.note,
-                   updated_at = excluded.updated_at`,
+     DO UPDATE SET
+       -- A snooze remembers the funded row it replaces (a second snooze
+       -- keeps what the first one remembered); any funded write forgets it.
+       prior_minutes = CASE WHEN excluded.minutes IS NULL
+                            THEN COALESCE(assignments.minutes, assignments.prior_minutes) END,
+       prior_origin  = CASE WHEN excluded.minutes IS NULL
+                            THEN CASE WHEN assignments.minutes IS NOT NULL
+                                      THEN assignments.origin ELSE assignments.prior_origin END END,
+       prior_note    = CASE WHEN excluded.minutes IS NULL
+                            THEN CASE WHEN assignments.minutes IS NOT NULL
+                                      THEN assignments.note ELSE assignments.prior_note END END,
+       minutes = excluded.minutes,
+       note = excluded.note,
+       updated_at = excluded.updated_at,
+       origin = excluded.origin`,
   ).run(
     input.envelope_type,
     input.envelope_id,
@@ -233,6 +292,7 @@ export function assignHours(db: DB, input: AssignHoursInput): Assignment {
     input.minutes,
     input.note ?? null,
     now(),
+    input.origin ?? (input.minutes === null ? 'snooze' : 'manual'),
   );
   return db
     .prepare(
@@ -284,7 +344,9 @@ export function pullHours(db: DB, input: PullHoursInput): EnvelopeMove {
     `INSERT INTO assignments (envelope_type, envelope_id, week_start, minutes, updated_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(envelope_type, envelope_id, week_start)
-     DO UPDATE SET minutes = excluded.minutes, updated_at = excluded.updated_at`,
+     DO UPDATE SET minutes = excluded.minutes, updated_at = excluded.updated_at,
+                   origin = 'manual',
+                   prior_minutes = NULL, prior_origin = NULL, prior_note = NULL`,
   );
 
   // Current assigned minutes through the one resolution (#173): the
@@ -419,6 +481,24 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
 
   // Week rows + standing rows, loaded once and resolved per envelope.
   const assignments = loadAssignments(db, weekStart);
+  const origins = new Map<string, AssignmentOrigin>(
+    (
+      db
+        .prepare(
+          `SELECT envelope_type, envelope_id, origin FROM assignments WHERE week_start = ?`,
+        )
+        .all(weekStart) as { envelope_type: string; envelope_id: string; origin: AssignmentOrigin }[]
+    ).map((r) => [`${r.envelope_type}:${r.envelope_id}`, r.origin]),
+  );
+  // Floor projects are umbrellas: they roll up their goals' and habits'
+  // time, and snoozing one snoozes its activities for the week.
+  const allProjects = listProjects(db, { active: true });
+  const floorProjects = new Set(
+    allProjects.filter((p) => p.target_direction === 'floor').map((p) => p.id),
+  );
+  const snoozedUmbrellas = new Set(
+    [...floorProjects].filter((id) => resolveAssignment(assignments, 'project', id).snoozed),
+  );
 
   const sums = { confirmed: 'confirmed', scheduled: 'scheduled' };
   const activitySql = `
@@ -428,6 +508,12 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
   const projectActivity = db.prepare(
     `SELECT ${activitySql} FROM time_entry te
       WHERE te.project_id = ? AND NOT ${CREDITED_ELSEWHERE_SQL}
+        AND te.start_at >= ? AND te.start_at < ?`,
+  );
+  // An umbrella's activity is everything inside it, activities included.
+  const umbrellaActivity = db.prepare(
+    `SELECT ${activitySql} FROM time_entry te
+      WHERE te.project_id = ?
         AND te.start_at >= ? AND te.start_at < ?`,
   );
   const goalActivity = db.prepare(
@@ -449,17 +535,44 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
     id: string,
     title: string,
     activityRaw: { confirmed: number; scheduled: number },
-    weeklyAskNeeded: number | null, // goal/habit "needed" nag; null for projects
+    derivedNeeded: number | null, // goal/habit derived "needed" nag; null for projects
     weekScore?: { done: number; target: number },
+    meta: { umbrellaId: string | null; billable: boolean; perInstance?: number } = {
+      umbrellaId: null,
+      billable: false,
+    },
   ): EnvelopeRow => {
     // The one resolution shared with budgets and pulls (#173).
     const eff = resolveAssignment(assignments, type, id);
-    const assigned = assignedFrom(db, eff, type, id, weekStart);
-    const snoozed = eff.snoozed;
+    // Snoozing an umbrella snoozes its activities (read-time cascade).
+    const viaUmbrella = meta.umbrellaId !== null && snoozedUmbrellas.has(meta.umbrellaId);
+    const snoozed = eff.snoozed || viaUmbrella;
+    const assigned = snoozed ? null : assignedFrom(db, eff, type, id, weekStart);
     const confirmed_minutes = Math.round(activityRaw.confirmed);
     const scheduled_minutes = Math.round(activityRaw.scheduled);
     const activityTotal = confirmed_minutes + scheduled_minutes;
     const available = (assigned ?? 0) - activityTotal;
+    const floorProject = type === 'project' && floorProjects.has(id);
+    // #188 (a): an explicit row (week or standing) IS the week's ask
+    // for a floor. Without one the derived ask stands. A snoozed floor
+    // asks nothing; an untargeted floor project asks nothing.
+    let weeklyAskNeeded: number | null;
+    if (type === 'project') {
+      weeklyAskNeeded = floorProject ? Math.max(0, (assigned ?? 0) - activityTotal) : null;
+    } else if (snoozed) {
+      weeklyAskNeeded = 0;
+    } else if (eff.source !== 'none') {
+      weeklyAskNeeded = Math.max(0, (assigned ?? 0) - activityTotal);
+    } else {
+      weeklyAskNeeded = derivedNeeded;
+    }
+    // The habit frequency meter follows the assignment.
+    if (weekScore && meta.perInstance && meta.perInstance > 0) {
+      if (snoozed) weekScore = { ...weekScore, target: 0 };
+      else if (eff.source !== 'none') {
+        weekScore = { ...weekScore, target: Math.ceil((assigned ?? 0) / meta.perInstance) };
+      }
+    }
 
     // Funding, per the caps-vs-floors law (#119): caps nag down only,
     // floors nag up only. `weeklyAskNeeded !== null` marks a floor
@@ -477,19 +590,19 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
     let status_line: string;
     if (snoozed) {
       funding = 'snoozed';
-      status_line = 'Snoozed this week';
+      status_line = viaUmbrella && !eff.snoozed ? 'Snoozed this week (umbrella)' : 'Snoozed this week';
     } else if (assigned === null) {
       // Only an uncapped project's standing default reaches here —
       // goal/habit standing asks are always numbers, and an explicit
       // NULL row was caught above as snoozed.
       funding = 'on_track';
-      status_line = 'No cap';
+      status_line = floorProject ? 'No target' : 'No cap';
     } else if (!isFloor && activityTotal > (assigned ?? 0)) {
       funding = 'overspent';
       status_line = `Overspent: ${fmtHours(activityTotal)} of ${fmtHours(assigned ?? 0)}`;
-    } else if (isFloor && weeklyAskNeeded > 0) {
+    } else if (isFloor && (weeklyAskNeeded ?? 0) > 0) {
       funding = 'underfunded';
-      status_line = `${fmtHours(weeklyAskNeeded)} more needed this week`;
+      status_line = `${fmtHours(weeklyAskNeeded ?? 0)} more needed this week`;
     } else {
       funding = 'on_track';
       status_line = 'On track';
@@ -506,17 +619,30 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
       status_line,
       needed_minutes: weeklyAskNeeded ?? 0,
       ...(weekScore ? { week_score: weekScore } : {}),
+      direction: type === 'project' && !floorProject ? 'ceiling' : 'floor',
+      billable: meta.billable,
+      umbrella_id: meta.umbrellaId,
+      assignment_origin: eff.source === 'week' ? origins.get(`${type}:${id}`) ?? 'manual' : null,
+      standing_minutes: standingDefault(db, type, id, weekStart),
     };
   };
 
-  for (const project of listProjects(db, { active: true })) {
+  for (const project of allProjects) {
     const { startIso, endIso } = envelopeWeekRange(db, 'project', project.id, weekStart, tzOfProject);
-    const activity = projectActivity.get(project.id, startIso, endIso) as {
+    const stmt = floorProjects.has(project.id) ? umbrellaActivity : projectActivity;
+    const activity = stmt.get(project.id, startIso, endIso) as {
       confirmed: number;
       scheduled: number;
     };
-    rows.push(buildRow('project', project.id, project.name, activity, null));
+    rows.push(
+      buildRow('project', project.id, project.name, activity, null, undefined, {
+        umbrellaId: null,
+        billable: project.billable === 1,
+      }),
+    );
   }
+  const umbrellaOf = (projectId: string): string | null =>
+    floorProjects.has(projectId) ? projectId : null;
 
   for (const goal of listGoals(db, { active: true })) {
     const { startIso, endIso } = envelopeWeekRange(db, 'goal', String(goal.id), weekStart, tzOfProject);
@@ -526,7 +652,10 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
     };
     const progress = goalProgress(db, goal.id, weekStart, { startIso, endIso });
     rows.push(
-      buildRow('goal', String(goal.id), goal.title, activity, progress.needed_this_week),
+      buildRow('goal', String(goal.id), goal.title, activity, progress.needed_this_week, undefined, {
+        umbrellaId: umbrellaOf(goal.project_id),
+        billable: false,
+      }),
     );
   }
 
@@ -542,9 +671,53 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
     const needed = Math.max(0, ask - activityTotal);
     const score = habitWeekScore(db, habit.id, weekStart, { startIso, endIso });
     rows.push(
-      buildRow('habit', String(habit.id), habit.title, activity, needed, score),
+      buildRow('habit', String(habit.id), habit.title, activity, needed, score, {
+        umbrellaId: umbrellaOf(habit.project_id),
+        billable: false,
+        perInstance: habit.duration_minutes,
+      }),
     );
   }
 
   return rows;
+}
+
+
+/** Remove an envelope's explicit row for a week: the standing target applies again. */
+export function clearWeekAssignment(
+  db: DB,
+  type: EnvelopeType,
+  id: string,
+  weekStart: string,
+): boolean {
+  assertMonday(weekStart);
+  const { changes } = db
+    .prepare(
+      `DELETE FROM assignments
+        WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+    )
+    .run(type, id, weekStart);
+  return changes > 0;
+}
+
+/**
+ * Minutes the week's assignments claim, counting an umbrella and its
+ * activities once: the larger of the umbrella's target and the sum of
+ * its activities' minimums.
+ */
+export function totalAssignedMinutes(rows: EnvelopeRow[]): number {
+  const childSum = new Map<string, number>();
+  let total = 0;
+  for (const row of rows) {
+    if (row.umbrella_id !== null) {
+      childSum.set(row.umbrella_id, (childSum.get(row.umbrella_id) ?? 0) + (row.assigned ?? 0));
+    }
+  }
+  for (const row of rows) {
+    if (row.umbrella_id !== null) continue;
+    const own = row.assigned ?? 0;
+    const children = row.envelope_type === 'project' ? childSum.get(row.envelope_id) : undefined;
+    total += children === undefined ? own : Math.max(own, children);
+  }
+  return total;
 }

@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DB } from './connection.js';
 import { now } from '../clock.js';
-import { STANDING_WEEK } from '../standing-assignments.js';
+import { currentLocalWeekMonday } from '../categories.js';
+import { BASELINE_WEEK, STANDING_WEEK } from '../standing-assignments.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -65,9 +66,16 @@ export function migrate(db: DB): void {
     db.exec("ALTER TABLE habit_instances ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'");
   }
 
+  // Agent-runnable tasks (#36 prototype): who executes the task.
+  if (!hasColumn(db, 'tasks', 'actor')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'");
+  }
+
   // M5 cutover (#173): project caps move from
   // projects.weekly_budget_minutes into standing assignment rows.
   foldWeeklyBudgetColumn(db);
+
+  migrateUnifiedEnvelope(db);
 
   const count = (
     db.prepare('SELECT COUNT(*) AS n FROM categories').get() as { n: number }
@@ -192,6 +200,7 @@ function normalizeBookkeepingTimestamps(db: DB): void {
     meeting_project_mappings: ['created_at'],
     inbox: ['created_at'],
     sync_log: ['synced_at'],
+    agent_runs: ['started_at', 'finished_at', 'created_at', 'updated_at'],
     time_entry: ['created_at', 'updated_at'],
   };
   for (const [table, cols] of Object.entries(tables)) {
@@ -265,4 +274,108 @@ export function foldWeeklyBudgetColumn(db: DB): void {
     ).run(STANDING_WEEK, now());
     db.exec('ALTER TABLE projects DROP COLUMN weekly_budget_minutes');
   }).immediate();
+}
+
+export { BASELINE_WEEK };
+
+/**
+ * Unified envelope migration (docs/unified-envelope.md). Additive and
+ * idempotent: new columns with defaults, plus one baseline
+ * `target_history` row per standing target. No minutes are rewritten
+ * or deleted, so every time total is unchanged. The only existing
+ * value it touches is the new `origin` label on week rows that were
+ * already snoozes (NULL minutes): they are marked 'snooze' so a week
+ * mode leaves them alone.
+ *
+ * `billable` is seeded from the invoicing link exactly once, when the
+ * column is first added, so a later manual `billable = 0` survives
+ * restarts.
+ */
+export function migrateUnifiedEnvelope(db: DB): void {
+  db.transaction(() => {
+    if (!hasColumn(db, 'projects', 'target_direction')) {
+      db.exec(
+        "ALTER TABLE projects ADD COLUMN target_direction TEXT NOT NULL DEFAULT 'ceiling'",
+      );
+    }
+    if (!hasColumn(db, 'projects', 'billable')) {
+      db.exec('ALTER TABLE projects ADD COLUMN billable INTEGER NOT NULL DEFAULT 0');
+      db.exec('UPDATE projects SET billable = 1 WHERE harvest_project_id IS NOT NULL');
+    }
+    if (!hasColumn(db, 'assignments', 'origin')) {
+      db.exec("ALTER TABLE assignments ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'");
+    }
+    // What a snooze replaced, so unsnooze can put it back.
+    for (const [column, type] of [
+      ['prior_minutes', 'INTEGER'],
+      ['prior_origin', 'TEXT'],
+      ['prior_note', 'TEXT'],
+    ]) {
+      if (!hasColumn(db, 'assignments', column)) {
+        db.exec(`ALTER TABLE assignments ADD COLUMN ${column} ${type}`);
+      }
+    }
+    // A week row with NULL minutes is a snooze whoever wrote it; rows
+    // that predate `origin` took the 'manual' default.
+    db.prepare(
+      `UPDATE assignments SET origin = 'snooze'
+        WHERE minutes IS NULL AND week_start <> ? AND origin <> 'snooze'`,
+    ).run(STANDING_WEEK);
+    // Baseline history for standing rows that predate the table.
+    db.prepare(
+      `INSERT INTO target_history
+         (envelope_type, envelope_id, minutes, effective_week, note, created_at)
+       SELECT a.envelope_type, a.envelope_id, a.minutes, ?, 'baseline', ?
+         FROM assignments a
+        WHERE a.week_start = ?
+          AND NOT EXISTS (SELECT 1 FROM target_history h
+                           WHERE h.envelope_type = a.envelope_type
+                             AND h.envelope_id = a.envelope_id)`,
+    ).run(BASELINE_WEEK, now(), STANDING_WEEK);
+    reconcileTargetHistory(db);
+  }).immediate();
+}
+
+/**
+ * Keep `target_history` in step with the live standing rows. A build
+ * that predates the history table can still write a standing row
+ * (branch switching); its change would otherwise never be recorded and
+ * past weeks would be judged against a number that is no longer true.
+ * The correction is dated to the current week: the real date of the
+ * change is unknown, and earlier weeks keep the last recorded value.
+ */
+function reconcileTargetHistory(db: DB): void {
+  const latest = db.prepare(
+    `SELECT minutes FROM target_history
+      WHERE envelope_type = ? AND envelope_id = ?
+      ORDER BY effective_week DESC, id DESC LIMIT 1`,
+  );
+  const envelopes = db
+    .prepare(
+      `SELECT DISTINCT envelope_type, envelope_id FROM target_history
+        WHERE envelope_type IN ('project', 'habit')`,
+    )
+    .all() as { envelope_type: string; envelope_id: string }[];
+  if (envelopes.length === 0) return;
+  const standing = db.prepare(
+    `SELECT minutes FROM assignments
+      WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+  );
+  const insert = db.prepare(
+    `INSERT INTO target_history
+       (envelope_type, envelope_id, minutes, effective_week, note, created_at)
+     VALUES (?, ?, ?, ?, 'reconciled', ?)`,
+  );
+  let week: string | null = null;
+  for (const e of envelopes) {
+    const live =
+      (standing.get(e.envelope_type, e.envelope_id, STANDING_WEEK) as
+        | { minutes: number | null }
+        | undefined)?.minutes ?? null;
+    const recorded = (latest.get(e.envelope_type, e.envelope_id) as { minutes: number | null })
+      .minutes;
+    if (live === recorded) continue;
+    week ??= currentLocalWeekMonday(db);
+    insert.run(e.envelope_type, e.envelope_id, live, week, now());
+  }
 }

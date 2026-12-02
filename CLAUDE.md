@@ -123,7 +123,9 @@ sentence — never a click path.
 - **Calendars for your AI:** Calendrome could be a shared schedule
   between you and your AI agents. Agent tasks alongside human tasks,
   same budget system, same timeline. You'd manage a team of one
-  human + N agents, and the budget would track both.
+  human + N agents, and the budget would track both. Design draft
+  and prototype (tasks.actor, agent_runs, hand-back loop) in
+  `docs/ai-track.md`; every product choice there is still open.
 
 ## Architecture (current)
 

@@ -1,6 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api';
-import type { Goal, HabitInstance, HabitScore, Placement, Task } from '../types';
+import type {
+  BudgetEnvelope,
+  Goal,
+  HabitInstance,
+  HabitScore,
+  ModeCeiling,
+  Placement,
+  Task,
+  WeekMode,
+  WeekPlanPayload,
+} from '../types';
 import { useWeekData } from '../hooks/useWeekData';
 import { useTasksData } from '../hooks/useTasksData';
 import { usePolling } from '../hooks/usePolling';
@@ -12,23 +22,32 @@ import {
 } from '../hooks/useTimelineDrag';
 import { useToasts } from './Toasts';
 import { buildDays, filterWeekData, findOverlap, placementLabel } from '../lib/weekdays';
-import { addDays, fmtDate, fmtHours, fmtTime, getMonday } from '../lib/dates';
+import { addDays, fmtDate, fmtTime, getMonday } from '../lib/dates';
 import { routeWeek, setRouteWeek, weekHref } from '../lib/route';
-import { localDateTimeIso } from '../lib/geometry';
-import { BudgetCards } from './BudgetCards';
+import { localDateTimeIso, resizeEndIso } from '../lib/geometry';
+import { buildStateLookup, filterEnvelopes } from '../lib/envelope-state';
 import { CompactGrid } from './CompactGrid';
+import { EnvelopeRail } from './EnvelopeRail';
 import { SyncBadge } from './SyncBadge';
+import { TopBar } from './TopBar';
 import { WeekTimeline } from './WeekTimeline';
 import { TaskPanel } from './TaskPanel';
 import { PlacePicker } from './PlacePicker';
+import { WeekPlanBar } from './WeekPlanBar';
+import { PROJECT_BLOCK_MINUTES } from '../lib/picker-rows';
+import { MODE_LABEL } from '../lib/week-plan';
 
 type ViewMode = 'compact' | 'timeline';
 
+const RAIL_KEY = 'calendrome-rail';
+
 /**
- * The interactive week view (#24): data, 5s polling, drag
+ * The interactive week view (#24): data, version-gated polling, drag
  * move/resize/place with optimistic overlay + undo toasts, and the
  * confirm/skip block actions. Every mutation goes through the write
- * API and ends in a refetch — server truth always wins.
+ * API and ends in a refetch — server truth always wins. The envelope
+ * rail on the left is the budget state of the week (direction C);
+ * the grid is where you act on it.
  */
 export function WeekView({
   viewMode,
@@ -55,6 +74,23 @@ export function WeekView({
     setRouteWeek(null); // no param = current week
   }, []);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === 'collapsed';
+    } catch {
+      return false;
+    }
+  });
+  const toggleRail = useCallback(() => {
+    setRailCollapsed((c) => {
+      try {
+        localStorage.setItem(RAIL_KEY, c ? 'open' : 'collapsed');
+      } catch {
+        // storage blocked: the toggle still works for this session
+      }
+      return !c;
+    });
+  }, []);
   const [dragActive, setDragActive] = useState(false);
   const [mutating, setMutating] = useState(false);
   const { show } = useToasts();
@@ -62,9 +98,35 @@ export function WeekView({
   const { data, meta, error, refetch, applyLocal } = useWeekData(weekStart);
   const panelTasks = useTasksData();
 
+  // The week's plan (mode, lock, kept-week summary). Sequence-guarded
+  // like the week payload so a slow response for the previous week
+  // never lands on this one.
+  const [plan, setPlan] = useState<WeekPlanPayload | null>(null);
+  const planSeq = useRef(0);
+  const refetchPlan = useCallback(async () => {
+    const mySeq = ++planSeq.current;
+    try {
+      const next = await api.fetchWeekPlan(weekStart);
+      if (mySeq === planSeq.current) setPlan(next);
+    } catch {
+      // The grid's own error line covers a dead server; the bar just hides.
+      if (mySeq === planSeq.current) setPlan(null);
+    }
+  }, [weekStart]);
+  useEffect(() => {
+    setPlan(null);
+    setPendingMode(null);
+    void refetchPlan();
+  }, [refetchPlan]);
+  /** Ceilings the last mode change asked about (the confirm step). */
+  const [pendingMode, setPendingMode] = useState<{
+    mode: WeekMode;
+    ceilings: ModeCeiling[];
+  } | null>(null);
+
   const refetchAll = useCallback(async () => {
-    await Promise.all([refetch(), panelTasks.refetch()]);
-  }, [refetch, panelTasks.refetch]);
+    await Promise.all([refetch(), panelTasks.refetch(), refetchPlan()]);
+  }, [refetch, panelTasks.refetch, refetchPlan]);
 
   usePolling(refetchAll, 2000, dragActive || mutating);
 
@@ -86,6 +148,13 @@ export function WeekView({
     for (const g of data?.goals ?? []) m[g.id] = g;
     return m;
   }, [data]);
+  // Envelope state for block stripes and the rail — the same rows the
+  // budget view renders, so the two never disagree.
+  const states = useMemo(() => buildStateLookup(data?.envelopes), [data]);
+  const railEnvelopes = useMemo(
+    () => filterEnvelopes(data?.envelopes ?? [], categoryView, meta),
+    [data, categoryView, meta],
+  );
 
   const runMutation = useCallback(
     async (fn: () => Promise<void>) => {
@@ -192,6 +261,116 @@ export function WeekView({
     [days, warnOverlap, runMutation, show, refetchAll],
   );
 
+  // A task-less block against a project or goal (place_block): from a
+  // rail row dragged onto the grid, or a "Project blocks" picker row.
+  const placeBlockAt = useCallback(
+    (
+      env: { envelope_type: 'project' | 'goal'; envelope_id: string; title: string },
+      target: DropTarget,
+    ) => {
+      if (!days) return;
+      const dayDate = days[target.dayIndex].date;
+      const startIso = localDateTimeIso(dayDate, target.startMinutes);
+      warnOverlap(target);
+      void runMutation(async () => {
+        const res = await api.placeBlock({
+          envelope_type: env.envelope_type,
+          envelope_id: env.envelope_id,
+          start: startIso,
+          duration_minutes: target.durationMinutes,
+        });
+        show({
+          kind: 'info',
+          message: `Placed a ${env.title} block on ${fmtDate(dayDate)} ${fmtTime(startIso)}`,
+          undo: async () => {
+            await api.skipPlacement(res.entry.id);
+            await refetchAll();
+          },
+        });
+        if (res.note) show({ kind: 'info', message: res.note });
+      });
+    },
+    [days, warnOverlap, runMutation, show, refetchAll],
+  );
+
+  // Week mode: one click scales the flexible envelopes. Committed
+  // ceilings come back under needs_confirmation, untouched, and the
+  // bar asks before a second call scales the ticked ones.
+  const applyMode = useCallback(
+    (mode: WeekMode, confirmCeilings?: string[]) =>
+      runMutation(async () => {
+        const res = await api.setWeekMode({
+          week: weekStart,
+          mode,
+          confirm_ceilings: confirmCeilings,
+        });
+        setPendingMode(
+          res.needs_confirmation.length > 0
+            ? { mode, ceilings: res.needs_confirmation }
+            : null,
+        );
+        const n = res.changed.length + res.restored.length;
+        const kept = res.kept_manual.length + res.kept_snoozed.length;
+        show({
+          kind: 'info',
+          message:
+            `${MODE_LABEL[mode]} week: ${n} envelope${n === 1 ? '' : 's'} adjusted` +
+            (kept > 0 ? `, ${kept} left as you set ${kept === 1 ? 'it' : 'them'}` : '') +
+            (res.needs_confirmation.length > 0
+              ? `, ${res.needs_confirmation.length} committed waiting on you`
+              : ''),
+        });
+      }),
+    [runMutation, show, weekStart],
+  );
+
+  const lockWeek = useCallback(
+    () =>
+      runMutation(async () => {
+        await api.lockWeek(weekStart);
+        show({ kind: 'info', message: 'Week locked: this is what you set out to do' });
+      }),
+    [runMutation, show, weekStart],
+  );
+
+  const snoozeEnvelope = useCallback(
+    (row: BudgetEnvelope) =>
+      runMutation(async () => {
+        const ref = {
+          envelope_type: row.envelope_type,
+          envelope_id: row.envelope_id,
+          week: weekStart,
+        };
+        const res = await api.snoozeEnvelope(ref);
+        show({
+          kind: 'info',
+          message:
+            `Snoozed “${row.title}” for this week` +
+            (res.cascades_to.length > 0
+              ? ` (and ${res.cascades_to.length} activit${res.cascades_to.length === 1 ? 'y' : 'ies'})`
+              : ''),
+          undo: async () => {
+            await api.unsnoozeEnvelope(ref);
+            await refetchAll();
+          },
+        });
+      }),
+    [runMutation, show, refetchAll, weekStart],
+  );
+
+  const unsnoozeEnvelope = useCallback(
+    (row: BudgetEnvelope) =>
+      runMutation(async () => {
+        await api.unsnoozeEnvelope({
+          envelope_type: row.envelope_type,
+          envelope_id: row.envelope_id,
+          week: weekStart,
+        });
+        show({ kind: 'info', message: `“${row.title}” is back for this week` });
+      }),
+    [runMutation, show, weekStart],
+  );
+
   const onDrop = useCallback(
     (source: DragSource, target: DropTarget) => {
       if (!days) return;
@@ -232,10 +411,10 @@ export function WeekView({
       } else if (source.kind === 'resize') {
         const p = source.placement;
         const prior = { start: p.start_at, end: p.end_at };
-        const day = p.start_at.slice(0, 10);
-        // Resize keeps the block's own day + start; only the end moves.
-        const startMin = target.startMinutes;
-        const endIso = localDateTimeIso(day, startMin + target.durationMinutes);
+        // Resize keeps the block's own start instant; only the end
+        // moves, computed from that instant (#181) — not from the UTC
+        // date of `start_at` read as a local day.
+        const endIso = resizeEndIso(p.start_at, target.durationMinutes);
         applyLocal((d) => ({
           ...d,
           placements: d.placements.map((x) =>
@@ -289,11 +468,13 @@ export function WeekView({
         placeGoalAt(source.goal, target);
       } else if (source.kind === 'place-habit') {
         placeHabitAt(source.habit, target);
+      } else if (source.kind === 'place-block') {
+        placeBlockAt(source, target);
       } else {
         placeTaskAt(source.task, target);
       }
     },
-    [days, applyLocal, runMutation, warnOverlap, show, refetchAll, placeTaskAt, placeGoalAt, placeHabitAt],
+    [days, applyLocal, runMutation, warnOverlap, show, refetchAll, placeTaskAt, placeGoalAt, placeHabitAt, placeBlockAt],
   );
 
   const { ghost, gridRef, startDrag, dragging } = useTimelineDrag({
@@ -332,8 +513,8 @@ export function WeekView({
     [runMutation, show, refetchAll],
   );
 
-  // Habit ✓/✕ (#118) mirror confirm/skip; both undo via /reopen — the
-  // GUI-only path back to PLANNED (skip deleted the entry, so undo
+  // Habit done/skip (#118) mirror confirm/skip; both undo via /reopen —
+  // the GUI-only path back to PLANNED (skip deleted the entry, so undo
   // re-inserts it at the scheduled slot server-side).
   const completeHabit = useCallback(
     (hi: HabitInstance) =>
@@ -403,6 +584,24 @@ export function WeekView({
     [viewMode, startDrag, meta],
   );
 
+  // A project or goal row dragged off the envelope rail places a
+  // task-less block (timeline view only).
+  const startBlockDrag = useCallback(
+    (e: React.PointerEvent, row: BudgetEnvelope) => {
+      if (viewMode !== 'timeline' || row.envelope_type === 'habit') return;
+      const goal = row.envelope_type === 'goal' ? goalsById[Number(row.envelope_id)] : undefined;
+      startDrag(e, {
+        kind: 'place-block',
+        envelope_type: row.envelope_type,
+        envelope_id: row.envelope_id,
+        title: row.title,
+        durationMinutes: goal?.min_chunk_minutes ?? PROJECT_BLOCK_MINUTES,
+        color: meta[row.project_id]?.color ?? '#58a6ff',
+      });
+    },
+    [viewMode, startDrag, meta, goalsById],
+  );
+
   // Click-an-empty-slot placement (#138) — the no-drag path. The
   // picker offers the same placeable set the panel does and places
   // at the clicked, snapped slot.
@@ -420,104 +619,121 @@ export function WeekView({
     },
     [dragging],
   );
+  // The slot preview (#177): the clicked slot, at the highlighted
+  // row's default duration, drawn on the grid while the picker is open.
+  const [pickerDuration, setPickerDuration] = useState<number | null>(null);
+  const closePicker = useCallback(() => {
+    setPicker(null);
+    setPickerDuration(null);
+  }, []);
+  const slotHighlight = useMemo(
+    () =>
+      picker && pickerDuration !== null
+        ? { dayIndex: picker.dayIndex, startMinutes: picker.startMinutes, durationMinutes: pickerDuration }
+        : null,
+    [picker, pickerDuration],
+  );
 
   return (
     <>
-      <header>
-        <h1>Calendrome</h1>
-        <div className="nav-group">
-          <button className="nav-btn" onClick={() => gotoWeek(addDays(weekStart, -7))} aria-label="Previous week">
-            ←
-          </button>
-          <span className="week-label">
-            {data ? `${fmtDate(data.start)} – ${fmtDate(data.end)}` : '…'}
-          </span>
-          <button className="nav-btn" onClick={() => gotoWeek(addDays(weekStart, 7))} aria-label="Next week">
-            →
-          </button>
-          <button className="nav-btn" onClick={gotoToday}>
-            Today
-          </button>
-          {data?.envelope_summary && (
-            <span
-              className="envelope-strip"
-              title="This week's envelopes: hours assigned vs hours confirmed"
-            >
-              assigned {fmtHours(data.envelope_summary.assigned_minutes)} ·{' '}
-              confirmed {fmtHours(data.envelope_summary.confirmed_minutes)}
+      <TopBar
+        route="week"
+        weekHrefFor={(path) => weekHref(path, weekStart)}
+        categoryView={categoryView}
+        setCategoryView={setCategoryView}
+        center={
+          <>
+            <button className="nav-btn icon" onClick={() => gotoWeek(addDays(weekStart, -7))} aria-label="Previous week">
+              ‹
+            </button>
+            <span className="week-label">
+              {data ? `${fmtDate(data.start)} – ${fmtDate(data.end)}` : '…'}
             </span>
-          )}
-          {data && <SyncBadge lastSync={data.last_sync} />}
-          <span className="nav-sep" />
-          <button
-            className={`nav-btn${viewMode === 'compact' ? ' active' : ''}`}
-            onClick={() => setViewMode('compact')}
-          >
-            Compact
-          </button>
-          <button
-            className={`nav-btn${viewMode === 'timeline' ? ' active' : ''}`}
-            onClick={() => setViewMode('timeline')}
-          >
-            Timeline
-          </button>
-          <span className="nav-sep" />
-          {/* Work view is the screen-share-safe default. "All" reveals everything. */}
-          <button
-            className={`nav-btn${categoryView === 'work' ? ' active' : ''}`}
-            onClick={() => setCategoryView('work')}
-            title="Show only work projects (screen-share safe)"
-          >
-            Work
-          </button>
-          <button
-            className={`nav-btn${categoryView === 'all' ? ' active' : ''}`}
-            onClick={() => setCategoryView('all')}
-            title="Show every category"
-          >
-            All
-          </button>
-          <span className="nav-sep" />
-          <a
-            className="nav-btn"
-            href={weekHref('#/budget', weekStart)}
-            title="Envelope budget view"
-          >
-            Budget
-          </a>
-          <button
-            className={`nav-btn${panelOpen ? ' active' : ''}`}
-            onClick={() => setPanelOpen(!panelOpen)}
-            title="Show pending tasks"
-          >
-            Tasks
-          </button>
-        </div>
-      </header>
+            <button className="nav-btn icon" onClick={() => gotoWeek(addDays(weekStart, 7))} aria-label="Next week">
+              ›
+            </button>
+            <button className="nav-btn" onClick={gotoToday}>
+              Today
+            </button>
+            {data && <SyncBadge lastSync={data.last_sync} />}
+          </>
+        }
+        right={
+          <>
+            <div className="seg" role="group" aria-label="Layout">
+              <button
+                className={`nav-btn${viewMode === 'timeline' ? ' active' : ''}`}
+                onClick={() => setViewMode('timeline')}
+              >
+                Timeline
+              </button>
+              <button
+                className={`nav-btn${viewMode === 'compact' ? ' active' : ''}`}
+                onClick={() => setViewMode('compact')}
+              >
+                Compact
+              </button>
+            </div>
+            <button
+              className={`nav-btn${panelOpen ? ' active' : ''}`}
+              onClick={() => setPanelOpen(!panelOpen)}
+              title="Show pending tasks"
+            >
+              Tasks
+            </button>
+          </>
+        }
+      />
 
       {error && <div className="empty">Error: {error}</div>}
       {filtered && days && (
-        <>
-          <BudgetCards budgets={filtered.budgets} meta={meta} />
-          {viewMode === 'compact' ? (
-            <CompactGrid days={days} meta={meta} goalsById={goalsById} />
-          ) : (
-            <WeekTimeline
-              days={days}
-              meta={meta}
-              goalsById={goalsById}
-              ghost={ghost}
-              gridRef={gridRef}
-              dragging={dragging}
-              onStartDrag={startDrag}
-              onConfirm={confirmPlacement}
-              onSkip={skipPlacement}
-              onCompleteHabit={completeHabit}
-              onSkipHabit={skipHabit}
-              onEmptyClick={onEmptyClick}
-            />
-          )}
-        </>
+        <div className={`week-layout${railCollapsed ? ' rail-is-collapsed' : ''}`}>
+          <EnvelopeRail
+            envelopes={railEnvelopes}
+            supply={data?.supply ?? null}
+            meta={meta}
+            collapsed={railCollapsed}
+            onToggle={toggleRail}
+            budgetHref={weekHref('#/budget', weekStart)}
+            onSnooze={snoozeEnvelope}
+            onUnsnooze={unsnoozeEnvelope}
+            onBlockDragStart={viewMode === 'timeline' ? startBlockDrag : undefined}
+            readOnly={plan?.finished ?? false}
+          />
+          <main className="week-main">
+            {plan && (
+              <WeekPlanBar
+                plan={plan}
+                pending={pendingMode}
+                busy={mutating}
+                onMode={(m) => void applyMode(m)}
+                onConfirmCeilings={(m, ids) => void applyMode(m, ids)}
+                onDismissPending={() => setPendingMode(null)}
+                onLock={() => void lockWeek()}
+              />
+            )}
+            {viewMode === 'compact' ? (
+              <CompactGrid days={days} meta={meta} goalsById={goalsById} states={states} />
+            ) : (
+              <WeekTimeline
+                days={days}
+                meta={meta}
+                goalsById={goalsById}
+                states={states}
+                ghost={ghost}
+                gridRef={gridRef}
+                dragging={dragging}
+                onStartDrag={startDrag}
+                onConfirm={confirmPlacement}
+                onSkip={skipPlacement}
+                onCompleteHabit={completeHabit}
+                onSkipHabit={skipHabit}
+                onEmptyClick={onEmptyClick}
+                slotHighlight={slotHighlight}
+              />
+            )}
+          </main>
+        </div>
       )}
       {picker && days && (
         <PlacePicker
@@ -540,7 +756,7 @@ export function WeekView({
               startMinutes: picker.startMinutes,
               durationMinutes: t.duration_minutes,
             });
-            setPicker(null);
+            closePicker();
           }}
           onPickGoal={(g) => {
             placeGoalAt(g, {
@@ -548,7 +764,7 @@ export function WeekView({
               startMinutes: picker.startMinutes,
               durationMinutes: g.min_chunk_minutes ?? 60,
             });
-            setPicker(null);
+            closePicker();
           }}
           onPickHabit={(h) => {
             placeHabitAt(h, {
@@ -556,9 +772,21 @@ export function WeekView({
               startMinutes: picker.startMinutes,
               durationMinutes: h.duration_minutes,
             });
-            setPicker(null);
+            closePicker();
           }}
-          onClose={() => setPicker(null)}
+          onPickProject={(p) => {
+            placeBlockAt(
+              { envelope_type: 'project', envelope_id: p.project_id, title: p.name },
+              {
+                dayIndex: picker.dayIndex,
+                startMinutes: picker.startMinutes,
+                durationMinutes: PROJECT_BLOCK_MINUTES,
+              },
+            );
+            closePicker();
+          }}
+          onHighlight={setPickerDuration}
+          onClose={closePicker}
         />
       )}
       {panelOpen && (
@@ -578,4 +806,3 @@ export function WeekView({
     </>
   );
 }
-

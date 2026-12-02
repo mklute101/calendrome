@@ -1,17 +1,27 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Goal, HabitScore, ProjectMeta, Task } from '../types';
 import { colorOf } from '../lib/colors';
 import { fmtDuration } from '../lib/dates';
+import { blockProjects, pickerRows, stepHighlight, type PickerRow } from '../lib/picker-rows';
 import { visibleTasks } from './TaskPanel';
 
+const GROUP_LABEL: Record<PickerRow['kind'], string> = {
+  task: 'Tasks',
+  goal: 'Goals',
+  habit: 'Habits',
+  project: 'Project blocks',
+};
+
 /**
- * Empty-slot placement picker (#138) — the no-drag path onto the
+ * Empty-slot placement picker (#138, #177) — the no-drag path onto the
  * grid. Clicking empty timeline space opens this popover at the
- * pointer; picking a task or goal places it at the clicked, snapped
- * slot. Offers exactly the placeable set the panel drags offer:
- * NEW / IN_PROGRESS tasks under the active category filter, the
- * week's goals, and habits still under their weekly target (one more
- * instance, e.g. a skipped Monday made up later in the week).
+ * pointer; picking a task, goal or habit places it at the clicked,
+ * snapped slot. Offers exactly the placeable set the panel drags offer.
+ *
+ * #177: type-to-filter (title or project name), ArrowUp/ArrowDown move
+ * a highlighted row (wrapping), Enter places it, Escape closes; hover
+ * also highlights. The highlighted row's default duration is reported
+ * through `onHighlight` so the timeline can preview the slot.
  */
 export function PlacePicker({
   tasks,
@@ -23,6 +33,8 @@ export function PlacePicker({
   onPickTask,
   onPickGoal,
   onPickHabit,
+  onPickProject,
+  onHighlight,
   onClose,
 }: {
   tasks: Task[];
@@ -34,16 +46,32 @@ export function PlacePicker({
   onPickTask: (t: Task) => void;
   onPickGoal: (g: Goal) => void;
   onPickHabit: (h: HabitScore) => void;
+  /** Place a task-less block against a project; omit to hide the rows. */
+  onPickProject?: (p: { project_id: string; name: string }) => void;
+  /** The highlighted row's default duration, or null when nothing matches. */
+  onHighlight?: (durationMinutes: number | null) => void;
   onClose: () => void;
 }) {
-  const placeable = useMemo(
+  const [query, setQuery] = useState('');
+  const [highlight, setHighlight] = useState(0);
+
+  const rows = useMemo(
     () =>
-      visibleTasks(tasks, meta, categoryView).filter(
-        (t) => t.status === 'NEW' || t.status === 'IN_PROGRESS',
-      ),
-    [tasks, meta, categoryView],
+      pickerRows({
+        tasks: visibleTasks(tasks, meta, categoryView),
+        goals,
+        habits,
+        meta,
+        query,
+        projects: onPickProject ? blockProjects(meta, categoryView) : [],
+      }),
+    [tasks, goals, habits, meta, categoryView, query, onPickProject],
   );
-  const openHabits = useMemo(() => habits.filter((h) => h.remaining > 0), [habits]);
+  const current = rows[highlight] ?? null;
+
+  useEffect(() => {
+    onHighlight?.(current ? current.durationMinutes : null);
+  }, [current, onHighlight]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,6 +80,23 @@ export function PlacePicker({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const pick = (row: PickerRow) => {
+    if (row.kind === 'task') onPickTask(row.item);
+    else if (row.kind === 'goal') onPickGoal(row.item);
+    else if (row.kind === 'habit') onPickHabit(row.item);
+    else onPickProject?.(row.item);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlight((h) => stepHighlight(h, e.key === 'ArrowDown' ? 1 : -1, rows.length));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (current) pick(current);
+    }
+  };
 
   // Clamp so the popover stays on-screen when the click is near an edge.
   const W = 280;
@@ -71,63 +116,47 @@ export function PlacePicker({
         <div className="place-picker-head">
           Place at {anchor.dayLabel} {anchor.timeLabel}
         </div>
-        <div className="place-picker-body">
-          {placeable.length === 0 && goals.length === 0 && openHabits.length === 0 && (
-            <div className="empty">Nothing to place.</div>
+        <input
+          type="search"
+          className="place-picker-search"
+          placeholder="Type to filter, Enter to place"
+          aria-label="Filter"
+          autoFocus
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setHighlight(0); // first match on every keystroke
+          }}
+          onKeyDown={onKeyDown}
+        />
+        <div className="place-picker-body" role="listbox">
+          {rows.length === 0 && (
+            <div className="empty">{query.trim() ? 'No match' : 'Nothing to place.'}</div>
           )}
-          {placeable.length > 0 && (
-            <>
-              <div className="place-picker-group">Tasks</div>
-              {placeable.map((t) => (
+          {rows.map((row, i) => {
+            const groupStart = i === 0 || rows[i - 1].kind !== row.kind;
+            const extra =
+              row.kind === 'habit'
+                ? `${row.item.remaining} left`
+                : fmtDuration(row.durationMinutes);
+            return (
+              <div key={row.key}>
+                {groupStart && <div className="place-picker-group">{GROUP_LABEL[row.kind]}</div>}
                 <button
-                  key={`t-${t.id}`}
-                  className="place-picker-row"
-                  style={{ '--c': colorOf(meta, t.project_id) } as React.CSSProperties}
-                  onClick={() => onPickTask(t)}
+                  className={`place-picker-row${i === highlight ? ' highlight' : ''}`}
+                  style={{ '--c': colorOf(meta, row.project_id) } as React.CSSProperties}
+                  role="option"
+                  aria-selected={i === highlight}
+                  onMouseEnter={() => setHighlight(i)}
+                  onClick={() => pick(row)}
                 >
                   <span className="dot" />
-                  <span className="task-title">{t.title}</span>
-                  <span className="task-dur">{fmtDuration(t.duration_minutes)}</span>
+                  <span className="task-title">{row.title}</span>
+                  <span className="task-dur">{extra}</span>
                 </button>
-              ))}
-            </>
-          )}
-          {goals.length > 0 && (
-            <>
-              <div className="place-picker-group">Goals</div>
-              {goals.map((g) => (
-                <button
-                  key={`g-${g.id}`}
-                  className="place-picker-row"
-                  style={{ '--c': colorOf(meta, g.project_id) } as React.CSSProperties}
-                  onClick={() => onPickGoal(g)}
-                >
-                  <span className="dot" />
-                  <span className="task-title">{g.title}</span>
-                  <span className="task-dur">
-                    {fmtDuration(g.min_chunk_minutes ?? 60)}
-                  </span>
-                </button>
-              ))}
-            </>
-          )}
-          {openHabits.length > 0 && (
-            <>
-              <div className="place-picker-group">Habits</div>
-              {openHabits.map((h) => (
-                <button
-                  key={`h-${h.habit_id}`}
-                  className="place-picker-row"
-                  style={{ '--c': colorOf(meta, h.project_id) } as React.CSSProperties}
-                  onClick={() => onPickHabit(h)}
-                >
-                  <span className="dot" />
-                  <span className="task-title">{h.title}</span>
-                  <span className="task-dur">{h.remaining} left</span>
-                </button>
-              ))}
-            </>
-          )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </>

@@ -39,6 +39,8 @@ export interface Placement {
   duration_minutes: number;
   task_title: string | null;
   goal_title: string | null;
+  /** Names a task-less project block (place_block). */
+  notes?: string | null;
   priority: Priority | null;
   project_id: string | null;
 }
@@ -181,6 +183,10 @@ export interface WeekPayload {
   goals: Goal[];
   habit_scores: HabitScore[];
   envelope_summary: EnvelopeSummary;
+  /** The week's envelope rows (same as /api/envelopes) — rail + block state. */
+  envelopes: BudgetEnvelope[];
+  /** The week's supply (same as /api/supply) — the rail's To-Be-Assigned. */
+  supply: SupplyPayload;
   last_sync: LastSync | null;
 }
 
@@ -212,6 +218,86 @@ export interface BudgetEnvelope {
   week_score?: { done: number; target: number };
   /** Owning project — the grouping key. */
   project_id: string;
+  /** A ceiling nags down, a floor nags up (docs/unified-envelope.md). */
+  direction?: 'ceiling' | 'floor';
+  billable?: boolean;
+  /** The floor project this goal/habit is an activity of, else null. */
+  umbrella_id?: string | null;
+  /** Who wrote this week's row; null when the standing target applies. */
+  assignment_origin?: 'manual' | 'mode' | 'snooze' | null;
+  standing_minutes?: number | null;
+}
+
+/* ---- Week plan (docs/unified-envelope.md) — mirrors src/week-plan.ts ---- */
+
+export type WeekMode = 'light' | 'perfect' | 'normal' | 'ambitious';
+
+export type KeptStatus =
+  | 'kept'
+  | 'missed'
+  | 'over'
+  | 'snoozed'
+  | 'no_target'
+  | 'inactive'
+  | 'no_record';
+
+export interface KeptEnvelopeSummary {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  title: string;
+  direction: 'ceiling' | 'floor';
+  intended_minutes: number | null;
+  original_minutes: number | null;
+  did_minutes: number | null;
+  status: KeptStatus;
+  line: string;
+}
+
+export interface WeekSummary {
+  week_start: string;
+  mode: WeekMode;
+  locked: boolean;
+  revisions: number;
+  in_progress: boolean;
+  kept: boolean | null;
+  counted: number;
+  kept_count: number;
+  envelopes: KeptEnvelopeSummary[];
+  line: string;
+}
+
+/** GET /api/week-plan. */
+export interface WeekPlanPayload {
+  week: string;
+  mode: WeekMode;
+  factor: number;
+  factors: Record<WeekMode, number>;
+  locked_at: string | null;
+  revisions: number;
+  finished: boolean;
+  summary: WeekSummary;
+}
+
+export interface ModeCeiling {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  title: string;
+  standing_minutes: number;
+  minutes: number;
+  billable: boolean;
+}
+
+/** POST /api/week-mode — mirrors ApplyWeekModeResult. */
+export interface WeekModeResult {
+  week_start: string;
+  mode: WeekMode;
+  factor: number;
+  changed: { envelope_type: EnvelopeType; envelope_id: string; title: string; minutes: number }[];
+  restored: { title: string }[];
+  needs_confirmation: ModeCeiling[];
+  kept_manual: { title: string; minutes: number | null }[];
+  kept_snoozed: { title: string }[];
+  relocked: boolean;
 }
 
 export interface EnvelopeMove {
@@ -242,6 +328,8 @@ export interface SupplyPayload {
   total_supply_minutes: number;
   assigned_minutes: number;
   to_be_assigned_minutes: number;
+  /** Per-category split (same rows as `get_supply`); the insights view slices by it. */
+  by_category?: { category_id: string; supply_minutes: number }[];
 }
 
 /** projectId → display metadata, built from /api/projects. */
@@ -249,3 +337,135 @@ export type ProjectMeta = Record<
   string,
   { name: string; color: string; category_id: string }
 >;
+
+/* ---- Insights view — mirrors src/insights.ts (read-only) ---- */
+
+export interface HabitWeekPoint {
+  week_start: string;
+  done: number;
+  target: number;
+  met: boolean;
+}
+
+export interface HabitInsight {
+  habit_id: number;
+  title: string;
+  project_id: string;
+  duration_minutes: number;
+  done: number;
+  target: number;
+  streak_weeks: number;
+  recent: HabitWeekPoint[];
+}
+
+export interface TrendPoint {
+  week_start: string;
+  assigned: number | null;
+  confirmed: number;
+  scheduled: number;
+  funding: EnvelopeFunding;
+}
+
+export interface WeekTotals {
+  week_start: string;
+  supply: number;
+  assigned: number;
+  confirmed: number;
+  scheduled: number;
+}
+
+export interface LookaheadEntry {
+  time_entry_id: number;
+  start_at: string;
+  end_at: string;
+  /** Minutes still ahead (a running block counts only its remainder). */
+  minutes: number;
+  title: string;
+  project_id: string | null;
+  kind: 'task' | 'goal' | 'habit' | 'block';
+  day: string;
+  in_progress: boolean;
+}
+
+export interface LookaheadDay {
+  date: string;
+  open_minutes: number;
+  open_by_category: Record<string, number>;
+  scheduled_minutes: number;
+  meeting_minutes: number;
+  headroom_minutes: number;
+  overbooked_minutes: number;
+  entries: LookaheadEntry[];
+}
+
+export interface DueUnplaced {
+  task_id: number;
+  title: string;
+  project_id: string;
+  due: string;
+  duration_minutes: number;
+  priority: Priority;
+  overdue: boolean;
+}
+
+export interface AskAtRisk {
+  type: 'goal' | 'habit';
+  id: string;
+  title: string;
+  project_id: string;
+  needed_minutes: number;
+}
+
+export interface Lookahead {
+  now: string;
+  in_week: boolean;
+  remaining: LookaheadEntry[];
+  remaining_scheduled_minutes: number;
+  remaining_meeting_minutes: number;
+  remaining_supply_minutes: number;
+  remaining_supply_by_category: Record<string, number>;
+  headroom_minutes: number;
+  days: LookaheadDay[];
+  awaiting_review: { count: number; minutes: number };
+  due_unplaced: DueUnplaced[];
+  asks: AskAtRisk[];
+  at_risk: {
+    overbooked_days: string[];
+    unmet_ask_minutes: number;
+    placeable_headroom_minutes: number;
+    ask_shortfall_minutes: number;
+  };
+}
+
+export type GoalPace = 'complete' | 'funded' | 'on_pace' | 'behind';
+
+export interface GoalWeekPoint {
+  week_start: string;
+  weekly_ask: number;
+  week_confirmed: number;
+  week_scheduled: number;
+  status: GoalProgress['status'];
+  met: boolean;
+}
+
+/** A goal row of the insights payload: the week-view Goal plus pace and history. */
+export interface GoalInsight extends Goal {
+  pace: GoalPace;
+  elapsed: number;
+  expected_minutes: number;
+  recent: GoalWeekPoint[];
+}
+
+export interface InsightsPayload {
+  week_start: string;
+  supply: SupplyPayload;
+  envelopes: BudgetEnvelope[];
+  goals: GoalInsight[];
+  habits: HabitInsight[];
+  trend: {
+    weeks: string[];
+    projects: { project_id: string; title: string; points: TrendPoint[] }[];
+    totals: WeekTotals[];
+  };
+  lookahead: Lookahead;
+}

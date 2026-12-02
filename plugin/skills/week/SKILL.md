@@ -1,6 +1,6 @@
 ---
 name: week
-description: Weekly planning session for calendrome — pulls Google Calendar, Jira, and calendrome budgets/tasks into one unified view, helps prioritize, and creates linked calendar events + calendrome tasks for blocked time. Use when the user runs `/calendrome:week`, says "plan the week", "let's do weekly planning", "what's on this week", or asks for a budget overview. Also handles end-of-week timesheet export on Friday sessions.
+description: Weekly planning session for calendrome — pulls Google Calendar, Jira, and calendrome envelopes/tasks into one unified view, then plans hours first: assign hours per envelope, pick the week mode (light / perfect / normal / ambitious), snooze what is off this week, propose a layout, and lock the week's intent. Use when the user runs `/calendrome:week`, says "plan the week", "let's do weekly planning", "what's on this week", or asks for a budget overview. Also handles the end-of-week kept-week summary and timesheet export on Friday sessions.
 argument-hint: "(no args)"
 allowed-tools: Read, Bash
 ---
@@ -9,10 +9,23 @@ allowed-tools: Read, Bash
 
 Start-of-week planning that unifies calendar + Jira + calendrome budgets, then helps the user commit time. Read settings from `~/.claude/calendrome.local.md` before doing anything.
 
+**The order is fixed: hours, then calendar, then tickets.** Settle how
+many hours each envelope gets (Step 2.5) and get the user's yes
+before proposing a single block (Step 4). Tickets fill project blocks
+as they firm up; a week is plannable before any ticket is chosen.
+
+Projects, goals and habits are all **envelopes**: a weekly amount of
+hours with a target that is a **ceiling** (a cap not to exceed —
+client projects by default) or a **floor** (an amount to reach —
+goals, habits, and projects created with `target_direction: "floor"`).
+Each has a **standing** target and, optionally, **this week's**
+assignment, which is the week's ask whenever it exists.
+
 ## Settings used
 
 - `atlassian_cloud_id`, `atlassian_account_id` — Jira queries
 - `calendar_timezone`, `calendar_id` — calendar queries
+- `calendar_ids` — optional list of every calendar to read; falls back to `[calendar_id]`
 - `jira_project_keys` — list of project keys to scan
 - `project_prefixes` — `{prefix, project_id, name}` mapping (Jira key prefix → calendrome project)
 - `project_repos` — optional `{prefix: filesystem_path}` for code readiness checks
@@ -82,6 +95,15 @@ Typical phrasings:
 - *"Spanish happened, skipped the workout."* → `confirm_placement` for
   the goal block, `skip_placement` for the habit entry — personal
   blocks reconcile with the same verbs as work.
+- *"Stretched every day."* → `confirm_placement` for each habit entry
+  **and** `complete_habit_instance({ id: <row.habit_instance_id> })`
+  for each — confirming alone does not mark the instance complete, and
+  the weekly meter reads the instance.
+
+Set `actual_minutes` on the first confirm: `confirm_placement` is a
+no-op on an entry that is already CONFIRMED, so a second call cannot
+change the duration (delete the entry and `log_time` the right span
+instead).
 
 Tools you'll reach for here:
 
@@ -89,8 +111,22 @@ Tools you'll reach for here:
 - `mcp__calendrome__skip_placement(time_entry_id)`
 - `mcp__calendrome__log_time({ task_id?, project_id?, started_at, stopped_at, notes? })`
 - `mcp__calendrome__move_placement(time_entry_id, new_start_at, { new_end_at? })`
+- `mcp__calendrome__complete_habit_instance({ id })` / `mcp__calendrome__skip_habit_instance({ id })`
 
-After the fan-out, confirm what was done in one line and proceed to
+After the fan-out, confirm what was done in one line.
+
+**Then close last week** (skip silently if there is nothing to keep):
+
+```
+mcp__calendrome__get_week_summary { week_start: "<last Monday ISO date>" }
+```
+
+Show `summary.line` and, for envelopes that were not kept, their
+`line`. Plain statement, no praise or scolding: "You set out to do 6h
+of Fitness on a light week and did 6.5h. Week kept." If
+`summary.locked` is false, say the week was never locked and is judged
+against the targets in force then; an envelope with status
+`no_record` has no recorded intent and is not judged. Then proceed to
 Step 1.
 
 ### Step 1 — Fetch data (parallel)
@@ -102,6 +138,10 @@ Step 1.
 - `timeMax`: this Sunday 23:59:59 in `<calendar_timezone>`
 - `timeZone`: `<calendar_timezone>`
 
+When settings carry `calendar_ids`, run the same fetch against every
+id in the list and treat the union as the fetch (drop documented
+mirror copies so a meeting is not counted twice).
+
 ### Step 1.5 — Sync the week's calendar into calendrome
 
 Calendrome does **not** auto-sync Google Calendar — the week view and
@@ -111,11 +151,14 @@ morning brief are silently missing, #93).
 
 Call `mcp__calendrome__sync_calendar_events` with **every** event
 from Step 1 (all pages, if the calendar MCP paginates — never a
-slice), plus a `window` that is the **verbatim `timeMin`/`timeMax`
-of the fetch**:
+slice, and the union of every calendar in **one** call, never a call
+per calendar), plus a `window` that is the **`timeMin`/`timeMax` of
+the fetch, written with their UTC offset**:
 
-- `window: { from: "<the exact timeMin string>", to: "<the exact
-  timeMax string>" }` — prunes synced-but-since-cancelled meetings.
+- `window: { from: "<timeMin with offset>", to: "<timeMax with
+  offset>" }` (`2026-07-13T00:00:00-05:00`; a bound with no offset is
+  read as UTC and shifts the prune window) — prunes
+  synced-but-since-cancelled meetings.
   Timestamp bounds prune exactly the fetched range, so prune scope
   equals fetch scope; a payload that is a subset of the fetch deletes
   everything else in the window, which is why the payload must be the
@@ -213,55 +256,160 @@ mcp__calendrome__get_envelopes { week_start: "<this Monday ISO date>" }
 ```
 
 (Envelope weeks are always Monday ISO dates.) If it returns no rows —
-no goals, habits, or assignments yet — skip this step silently; the
-Step 2 budget table already covers plain project caps.
+no projects, goals, habits, or assignments yet — skip this step
+silently.
 
-Otherwise render the rows alongside the Step 2 budget table:
+**This step is the heart of the session, and it comes before any
+calendar work.** Run its four parts in order — hours, mode, snoozes,
+standing changes — and get an explicit yes on the hours before moving
+to Step 3.
+
+#### 2.5a — Hours per envelope
+
+Render the rows alongside the Step 2 budget table:
 
 ```
 ### Envelopes (week of <Monday>)
-| Envelope | Assigned | Activity | Available | Status |
-|--------------------|---------:|---------:|----------:|--------|
-| ACME (project) | 12h | 5h | 7h | On track |
-| Spanish (goal) | 3h | 2h | 1h | 1h more needed this week |
-| Prospecting (goal) | 2.5h | 0h | 2.5h | Behind pace |
-| Stretch (habit) | 1.75h | 1.25h | 0.5h | 5/7 |
+| Envelope | Target | Standing | This week | Activity | Status |
+|---------------------|---------|---------:|----------:|---------:|--------|
+| ACME (project) | ceiling | 20h | 12h | 5h | On track |
+| Fitness (project) | floor | 6h | 6h | 2h | 4h more needed this week |
+| · Workout (habit) | floor | 3h | 3h | 1h | 1/3 |
+| Spanish (goal) | floor | 3h | 3h | 2h | 1h more needed this week |
+| Hobby (project) | ceiling | 5h | snoozed | 0h | Snoozed |
 ```
 
-Include each row's `status_line` verbatim — that's the funding story.
+- `direction` gives the Target column; `standing_minutes` the
+  Standing column; `assigned` is This week (null with
+  `funding: "snoozed"` renders as "snoozed", null otherwise as "no
+  target").
+- A row with `umbrella_id` is an activity of that floor project:
+  indent it under the umbrella. The umbrella's activity already
+  includes its activities' time — never add the two together.
+- Mark `billable` projects as client time when it matters to a
+  decision.
+- `assignment_origin` says who wrote this week's number: `manual`
+  (the user set it), `mode` (a week mode scaled it), `snooze`, or
+  null (the standing target applies).
+- Include each row's `status_line` verbatim — that's the funding story.
 
-Then reconcile in one-sentence moves, same friction floor as
-`block_time`:
+**An explicit assignment is the week's ask.** A goal or habit given
+2h this week asks for 2h, not its standing 5h: do 2h and it is on
+track. Never describe an envelope as behind against its standing
+target when this week's row says otherwise.
+
+Reconcile in one-sentence moves, same friction floor as `block_time`:
 
 - *"ACME gets 12 hours this week."* →
   `mcp__calendrome__assign_hours { envelope_type: "project", envelope_id: "acme", week_start, minutes: 720 }`
-- *"Snooze hobby this week."* →
-  `mcp__calendrome__assign_hours { envelope_type: "project", envelope_id: "hobby", week_start, minutes: null }`
-  (`minutes: null` = snoozed, unfunded for the week)
+- *"Only 2 hours of Spanish this week."* →
+  `mcp__calendrome__assign_hours { envelope_type: "goal", envelope_id: "<goal id>", week_start, minutes: 120 }`
 - *"Take 2h from hobby for ACME."* →
   `mcp__calendrome__pull_hours { week_start, from: { type: "project", id: "hobby" }, to: { type: "project", id: "acme" }, minutes: 120 }`
   — zero-sum and logged; `mcp__calendrome__list_envelope_moves`
   shows the week's Recent Moves if the user asks what changed.
 
-**Underfunded goals are placement candidates.** Any refill goal whose
-status line says "Nh more needed this week", and any by-date goal
-behind pace, goes on the Step 4 planning menu ("Spanish needs 2h
-more — want me to find it a slot?"). Place with:
+Lead the table with the supply header from
+`mcp__calendrome__get_supply { week_start }`
+(`supply Nh · assigned Nh · free Nh`). A negative to-be-assigned means
+the week is overcommitted: say so and let the user decide what gives.
+Buffer is unassigned supply — never an envelope or a task.
+
+#### 2.5b — Week mode
+
+Ask what kind of week this is whenever the user has signalled one
+(sick, travelling, a deadline, "let's make this one count"), or
+supply is far from normal. Otherwise assume `normal` and do not ask.
 
 ```
-mcp__calendrome__place_goal_block {
-  goal_id: <id>,
-  start: "<ISO datetime with calendar_timezone offset>",
-  duration_minutes: <n>
-}
+mcp__calendrome__set_week_mode { week_start, mode: "light" | "perfect" | "normal" | "ambitious", note: "<reason>" }
 ```
 
-Respect the goal's `min_chunk_minutes`: never propose a slot smaller
-than the minimum — skip small gaps rather than confetti the bucket.
+- `light` (default factor 0.5) — sick, travelling, low energy.
+- `perfect` (0.75) — deliberately smaller targets the user will
+  actually hit.
+- `normal` (1.0) — the standing targets; removes any earlier mode
+  rows for the week.
+- `ambitious` (1.25) — more of the flexible work.
 
-If a `get_supply` tool exists, lead the table with its to-be-assigned
-header (`supply Nh · assigned Nh · free Nh`); if it doesn't exist
-yet, omit the header — don't guess at supply.
+The mode scales every **floor** envelope (goals, habits, floor
+projects) for this week only. Read the result back in a few lines:
+
+- `changed` — what moved (`standing_minutes` → `minutes`).
+- `kept_manual` — rows the user set by hand this week, left alone
+  (pass `override_manual: true` only if the user asks for the mode to
+  win).
+- `kept_snoozed` — snoozes left alone.
+- `surplus_instances` — habit sessions still on the grid beyond the
+  new target; offer to skip the not-yet-started ones
+  (`skip_surplus: true` on a re-run).
+- `skipped_no_target` — envelopes with nothing to scale.
+
+**Ceilings are confirmed explicitly, every time.** A capped project
+is never scaled silently: it comes back under `needs_confirmation`
+with the minutes the mode would propose and whether it is
+`billable`. Ask one question covering them together —
+
+> "Light week: ACME (client, capped 20h) would go to 10h and Hobby
+> (capped 5h) to 2.5h. Change either, or leave the caps as they are?"
+
+— and apply only what the user agrees to, by calling `set_week_mode`
+again with the same `mode` and
+`confirm_ceilings: ["<project id>", ...]`. A ceiling the user does not
+confirm stays at its standing cap. Do not pass `factor` or `factors`
+unless the user asks for a different strength ("light, but more like
+a third") or wants the default changed for good.
+
+#### 2.5c — One-week snoozes
+
+For anything that is simply off this week:
+
+```
+mcp__calendrome__snooze_envelope { envelope_type, envelope_id, week_start, note: "<reason>" }
+```
+
+- The envelope asks zero for the week and is **not** counted as
+  missed. The snooze ends at the week boundary on its own — nothing
+  to undo next Monday.
+- Snoozing an activity leaves its umbrella's total alone (the other
+  activities fill it). Snoozing a floor project snoozes its goals and
+  habits too — the result lists them in `cascades_to`.
+- `surplus_instances` lists habit sessions already on the grid; offer
+  to clear them (`skip_surplus: true`).
+- Changed their mind: `mcp__calendrome__unsnooze_envelope`, which
+  restores what the snooze replaced.
+
+Snooze is a one-week tool. "No bike for the next two months" is not a
+snooze — that is a standing change (2.5d).
+
+#### 2.5d — Standing target changes
+
+When the user changes what a normal week looks like, it is one
+instruction and one call, and the same call puts it back later:
+
+```
+mcp__calendrome__set_standing_target { envelope_type, envelope_id, minutes: <n>, note: "<reason>" }
+```
+
+- Always pass `minutes`. Removing a target takes an explicit
+  `minutes: null` (for a habit, null restores its frequency ask); a
+  call without `minutes` is an error by design.
+- The change applies from this week (`effective_week` may backdate
+  it, never post-date it) and is recorded, so earlier weeks are still
+  judged against the target in force then.
+  `mcp__calendrome__list_target_history` shows the trail.
+- A by-date goal is refused here — change its target or date with
+  `update_goal`.
+- "Swap bike hours into workouts" is two calls: one down, one up.
+
+Never edit a standing target to express a one-week situation; that is
+what the week row, the mode and the snooze are for.
+
+#### 2.5e — Confirm the hours
+
+Re-read `get_envelopes` after the moves, show the final table, and ask
+for a yes before any calendar work: "That is the week in hours —
+good to lay it out?"
 
 ### Step 3 — Readiness check
 
@@ -282,20 +430,88 @@ For each major task this week, assess preparedness:
 After the view:
 
 > "What would you like to prioritize this week? I can:
+> - Propose a layout for the whole week from the hours we just set
 > - Block calendar time for unplanned Jira tickets (creates both the event and a calendrome task so it counts toward budget)
-> - Place blocks for underfunded goals from the envelope table (respecting their minimum chunk)
+> - Hold time for a project or goal before the work is chosen (a block with no task)
 > - Adjust or move existing blocks (and keep calendrome in sync)
 > - Flag tickets to defer or delegate
 > - Dig deeper into any task that needs more context"
 
-#### Goals must be settled before the session ends
+#### Propose the layout, then apply only what is approved
 
-Do not close the planning session while any active goal still has
-zero scheduled minutes for the week. Ask once, with a concrete
-proposal sized to the goal's `min_chunk_minutes` ("Spanish has
-nothing placed — 30 min Tue/Thu at 8am?"), and either place it with
-`mcp__calendrome__place_goal_block` or record that the user snoozed it
-for the week. Silence on a goal is a planning bug, not a user choice.
+Once the hours are confirmed, ask calendrome for a proposal:
+
+```
+mcp__calendrome__propose_week_layout { week_start: "<Monday ISO date>" }
+```
+
+It returns task-less blocks for every targeted project and goal with
+hours still unplaced, fitted around existing entries and `block_time`
+(habits are excluded; an in-progress week starts from now). **It is a
+proposal: nothing is written.** Present it by day using each block's
+`local_day`, `local_start`, `local_end`, and name anything in
+`unplaced` (need that found no free slot).
+
+```
+### Proposed layout
+**Mon** 09:00–11:00 ACME · 13:00–15:00 ACME
+**Tue** 09:00–11:00 GLBX · 18:00–19:00 Spanish
+Unplaced: Hobby 1h
+```
+
+The proposal is greedy and knows category windows, not personal
+rhythm. Before showing it, sanity-check it against what you know of
+the user's day (deep work early, exercise at its usual hour, nothing
+outdoors after dark) and say which blocks you would move. Then ask.
+
+- **Approved as shown** → re-run with `apply: true` (same arguments).
+  The result's blocks carry `time_entry_id`.
+- **Approved with changes** → do not apply the whole proposal. Place
+  the agreed blocks one by one with `place_block` (below), or apply
+  a subset with `only: ["project:acme", "goal:3"]` and place the rest
+  by hand.
+- **Not wanted** → skip it; place by hand.
+
+Never pass `apply: true` on the first call, and never apply without
+the user's yes in this session. `min_block_minutes` /
+`max_block_minutes` shape the blocks ("nothing under 90 minutes");
+`from` limits it to later in the week.
+
+#### Task-less blocks: hold time before the work is chosen
+
+When an envelope has hours but its tasks are not picked yet ("Friday
+morning is ACME, tickets to be decided"), place the block against the
+envelope. Do not create a placeholder task.
+
+```
+mcp__calendrome__place_block {
+  envelope_type: "project" | "goal",
+  envelope_id: "<project id, or goal id as a string>",
+  start: "<ISO datetime with calendar_timezone offset>",
+  duration_minutes: <n>,
+  notes: "<optional label, e.g. 'ACME: tickets TBD'>"
+}
+```
+
+- It is an UNCONFIRMED entry like any placement: confirmed, moved or
+  skipped with the same verbs. No calendar event is created for it.
+- For a goal this is the same as `place_goal_block { goal_id, start,
+  duration_minutes }`; either works. Respect the goal's
+  `min_chunk_minutes` — skip small gaps rather than confetti the
+  bucket.
+- A habit session is placed with `place_habit_instance`, not here.
+- When a ticket firms up later, place the task in that slot with
+  `place_task` and `skip_placement` the task-less block it replaces,
+  so the hours are not counted twice.
+
+#### Every floor is settled before the session ends
+
+Do not close the planning session while any active goal or floor
+project still has zero scheduled minutes against a non-zero ask. Ask
+once, with a concrete proposal ("Spanish has nothing placed — 30 min
+Tue/Thu at 8am?"), and either place it or snooze it for the week
+(`snooze_envelope`). Silence on a floor is a planning bug, not a user
+choice.
 
 #### When the user blocks time, place through calendrome
 
@@ -327,11 +543,69 @@ After each placement, recompute the budget and show the updated remaining hours 
 
 #### Removing a block
 
-`mcp__calendrome__unplace_task { task_id }` — calendrome owns the lifecycle, including removing the synced GCal event. Do not call `mcp__claude_ai_Google_Calendar__delete_event` directly.
+`mcp__calendrome__unplace_task { task_id }` — calendrome owns the lifecycle, including removing the synced GCal event. Do not call `mcp__claude_ai_Google_Calendar__delete_event` directly. A task-less block is removed with `mcp__calendrome__skip_placement { time_entry_id }`.
 
-### Step 5 — End-of-week timesheet (Friday or on request)
+### Step 4.5 — Lock the week's intent
 
-If the session is Friday or the user asks about hours:
+The last act of planning. Once hours, mode, snoozes and layout are
+settled:
+
+```
+mcp__calendrome__lock_week_intent { week_start: "<Monday ISO date>" }
+```
+
+This snapshots what each envelope set out to do this week — after the
+mode and any snoozes — and is what the end-of-week summary is judged
+against. Say it in one line: "Locked: light week, 6 envelopes."
+
+- Already locked (`already_locked: true`) is a no-op; that is fine on
+  a re-run of the session.
+- Later changes do not need a re-lock: a mode change or snooze revises
+  the intent of the envelopes it touches on its own. Use
+  `relock: true` only when the user explicitly re-plans the whole week
+  ("scrap that, new plan") — it re-snapshots every envelope and counts
+  as a revision.
+- A finished week cannot be locked. Do not lock a week the user has
+  not actually planned in this session.
+
+### Step 5 — End of week: kept-week summary and timesheet (Friday or on request)
+
+If the session is Friday (or the last working day), or the user asks
+how the week went, lead with the kept-week summary:
+
+```
+mcp__calendrome__get_week_summary { week_start: "<Monday ISO date>" }
+mcp__calendrome__get_kept_weeks { weeks: 12 }
+```
+
+```
+### This week (light)
+You set out to do 6h of Fitness and did 6.5h. Kept.
+You set out to do 3h of Spanish and did 2h. Missed by 1h.
+ACME: capped at 10h, did 9.5h. Kept.
+Snoozed: Hobby.
+
+Kept 9 of the last 12 weeks; 3 were light by choice.
+```
+
+- Use each envelope's `line` and the week's `summary.line`; use
+  `get_kept_weeks`'s `line` for the history sentence.
+- While `summary.in_progress` is true the week is not over: present
+  it as "so far" and name what is still reachable, not a verdict.
+- A floor is kept when confirmed time reaches the intent; a ceiling
+  when it is not exceeded. Snoozed and untargeted envelopes are left
+  out of the verdict, not counted as misses.
+- `original_minutes` differing from `intended_minutes` means the plan
+  was revised mid-week; mention it once ("revised down from 5h on
+  Wednesday") rather than hiding it.
+- Tone: a plain statement of what was set out and what was done. No
+  points, badges, streak pressure, or commentary on character. A
+  light week that met its light intent is a kept week.
+
+Only confirmed time counts, so run the Step 0 style review for this
+week's unconfirmed entries first if any remain.
+
+Then the timesheet:
 
 > "Want me to export the timesheet for this week? Markdown for pasting, CSV for upload."
 
@@ -402,10 +676,12 @@ mcp__calendrome__create_project {
   name: "<project name>",
   prefix: "<UPPERCASE prefix>",
   weekly_budget_minutes: <ask user>,
-  category_id: "work"
+  category_id: "work",
+  target_direction: "ceiling",   // "floor" for an amount to reach (e.g. an umbrella like Fitness)
+  billable: <true for invoiced client work>
 }
 ```
 
 Then append a row to `project_prefixes` in the settings file.
 
-Projects are the unit of budget tracking — no project means no budget visibility for that work.
+Projects are the unit of budget tracking — no project means no budget visibility for that work. A **floor** project is an umbrella: goals and habits created under it are its activities, and their time rolls up into its total.

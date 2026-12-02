@@ -2,6 +2,7 @@ import type { DB } from './db/connection.js';
 import { now, nowDate } from './clock.js';
 import { toCanonicalUtc, toDayRange } from './day-range.js';
 import { recordEntityWrite } from './observability/spans.js';
+import { getTask, setTaskStatus } from './tasks.js';
 
 export type TimeEntryStatus = 'UNCONFIRMED' | 'CONFIRMED';
 export type TimeEntrySource = 'placement' | 'gcal-sync' | 'habit' | 'manual';
@@ -94,16 +95,63 @@ export function confirmTimeEntry(db: DB, id: number, opts: ConfirmOptions): void
   recordEntityWrite({ entity_type: 'time_entry', entity_id: id });
 }
 
+/**
+ * Skip an UNCONFIRMED entry — it did not happen — by deleting the row.
+ *
+ * A habit-sourced entry is referenced by `habit_instances.time_entry_id`
+ * (#178): deleting it outright fails the foreign key, which made
+ * `skip_placement` unusable on every habit row the weekly review
+ * surfaces. Skipping such an entry is the same act as skipping the
+ * instance, so the instance is marked SKIPPED and unlinked first — one
+ * verb reconciles everything the review sweep lists, and the weekly
+ * meter still counts the miss. `skipHabitInstance` unlinks before it
+ * gets here, so the update is a no-op on that path.
+ */
 export function skipTimeEntry(db: DB, id: number): void {
-  const existing = db.prepare(`SELECT status, source FROM time_entry WHERE id = ?`)
-    .get(id) as { status: string; source: string } | undefined;
+  const existing = db.prepare(`SELECT status, source, task_id FROM time_entry WHERE id = ?`)
+    .get(id) as { status: string; source: string; task_id: number | null } | undefined;
   if (!existing) throw new Error(`time_entry ${id} not found`);
   if (existing.status === 'CONFIRMED') throw new Error('cannot skip a confirmed entry');
   if (existing.source === 'gcal-sync') {
     throw new Error('cannot skip a gcal-synced entry; delete it in Google Calendar and re-sync');
   }
-  db.prepare(`DELETE FROM time_entry WHERE id = ?`).run(id);
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE habit_instances SET status = 'SKIPPED', time_entry_id = NULL
+        WHERE time_entry_id = ?`,
+    ).run(id);
+    db.prepare(`DELETE FROM time_entry WHERE id = ?`).run(id);
+    // SCHEDULED means "has a block". Skipping a task's last placement
+    // returns it to NEW, as unplaceTask does — otherwise the task sits
+    // SCHEDULED with nothing on the grid, and neither the panel drag
+    // nor the picker offers it again (both want NEW / IN_PROGRESS). A
+    // split task keeps SCHEDULED while another block remains.
+    if (existing.task_id !== null) {
+      const task = getTask(db, existing.task_id);
+      const remaining = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM time_entry
+            WHERE task_id = ? AND source = 'placement'`,
+        )
+        .get(existing.task_id) as { n: number };
+      if (task?.status === 'SCHEDULED' && remaining.n === 0) {
+        setTaskStatus(db, existing.task_id, 'NEW');
+      }
+    }
+  })();
   recordEntityWrite({ entity_type: 'time_entry', entity_id: id });
+}
+
+/**
+ * The habit instance linked to an entry, if any — lets review surfaces
+ * name the instance id next to the entry id (#178) so callers never
+ * have to query the DB to find it.
+ */
+export function habitInstanceIdOf(db: DB, timeEntryId: number): number | null {
+  const row = db
+    .prepare('SELECT id FROM habit_instances WHERE time_entry_id = ?')
+    .get(timeEntryId) as { id: number } | undefined;
+  return row?.id ?? null;
 }
 
 /**
@@ -165,7 +213,13 @@ export function deleteTimeEntry(
       `Void it in Harvest first, or pass force: true to delete anyway and accept Harvest desync.`,
     );
   }
-  db.prepare(`DELETE FROM time_entry WHERE id = ?`).run(id);
+  // Unlink a habit instance first (#178): the FK would otherwise refuse
+  // the delete. The instance keeps its status — a corrective delete of
+  // a logged habit session is not a skip.
+  db.transaction(() => {
+    db.prepare('UPDATE habit_instances SET time_entry_id = NULL WHERE time_entry_id = ?').run(id);
+    db.prepare(`DELETE FROM time_entry WHERE id = ?`).run(id);
+  })();
   recordEntityWrite({ entity_type: 'time_entry', entity_id: id, start_at: row.start_at });
   return { deleted: true, entry: row };
 }
@@ -205,6 +259,8 @@ export interface ListPendingReviewOptions {
 export interface PendingReviewRow extends TimeEntryRow {
   task_title: string | null;
   goal_title: string | null;
+  /** Linked habit instance for `source = 'habit'` rows (#178); else NULL. */
+  habit_instance_id: number | null;
 }
 
 /**
@@ -234,11 +290,13 @@ export function listPendingReview(db: DB, opts: ListPendingReviewOptions): Pendi
     : [fromDay, toDay, category, category];
 
   return db.prepare(`
-    SELECT te.*, t.title AS task_title, g.title AS goal_title
+    SELECT te.*, t.title AS task_title, g.title AS goal_title,
+           hi.id AS habit_instance_id
     FROM time_entry te
     LEFT JOIN projects p ON p.id = te.project_id
     LEFT JOIN tasks t ON t.id = te.task_id
     LEFT JOIN goals g ON g.id = te.goal_id
+    LEFT JOIN habit_instances hi ON hi.time_entry_id = te.id
     WHERE te.status = 'UNCONFIRMED'
       AND DATE(te.start_at) >= ?
       AND DATE(te.start_at) <= ?

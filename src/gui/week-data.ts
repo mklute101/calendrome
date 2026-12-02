@@ -24,7 +24,8 @@ import { mondayOfDay } from '../day-range.js';
 import { listCalendarEvents, getLastSync } from '../calendar-sync.js';
 import { listAvailabilityOverrides } from '../availability.js';
 import { listGoals, goalProgress } from '../goals.js';
-import { getEnvelopes } from '../assignments.js';
+import { buildEnvelopesPayload } from './budget-data.js';
+import { computeWeekSupply } from '../supply.js';
 
 // Effective minutes of a time_entry: explicit actual_minutes wins,
 // otherwise derive from the start/end span.
@@ -108,6 +109,7 @@ export function buildWeekPayload(db: DB, start: string) {
          ${DURATION_SQL}                               AS duration_minutes,
          t.title                                       AS task_title,
          g.title                                       AS goal_title,
+         te.notes                                      AS notes,
          t.priority                                    AS priority,
          COALESCE(te.project_id, t.project_id, g.project_id) AS project_id
        FROM time_entry te
@@ -175,7 +177,12 @@ export function buildWeekPayload(db: DB, start: string) {
     remaining: habitWeekRemaining(db, h, monday).remaining,
   }));
 
-  const envelopeSummary = getEnvelopes(db, monday).reduce(
+  // The envelope rows themselves ride along (same rows as
+  // `/api/envelopes`, owning project_id included) so the week view's
+  // rail and block state colors come from the one `getEnvelopes`
+  // computation the budget view uses — no second source of truth.
+  const envelopes = buildEnvelopesPayload(db, monday).envelopes;
+  const envelopeSummary = envelopes.reduce(
     (acc, e) => {
       acc.assigned_minutes += e.assigned ?? 0;
       acc.confirmed_minutes += e.activity.confirmed_minutes;
@@ -212,6 +219,10 @@ export function buildWeekPayload(db: DB, start: string) {
     goals,
     habit_scores: habitScores,
     envelope_summary: envelopeSummary,
+    envelopes,
+    // To-Be-Assigned for the rail header (#106 M4), same core as
+    // `/api/supply` and the `get_supply` MCP tool.
+    supply: computeWeekSupply(db, monday),
     last_sync: getLastSync(db, start, end),
   };
 }

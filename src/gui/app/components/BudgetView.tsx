@@ -5,7 +5,9 @@ import { buildProjectMeta, colorOf } from '../lib/colors';
 import { addDays, fmtDate, fmtHours, getMonday } from '../lib/dates';
 import { routeWeek, setRouteWeek, weekHref } from '../lib/route';
 import { usePolling } from '../hooks/usePolling';
+import { groupEnvelopes, rowState } from '../lib/envelope-state';
 import { useToasts } from './Toasts';
+import { TopBar } from './TopBar';
 
 /**
  * The budget view (#106 M2) — YNAB's category screen, hours edition.
@@ -88,7 +90,7 @@ export function BudgetView({
     );
   }, [envelopes, meta, categoryView]);
 
-  const groups = useMemo(() => buildGroups(visible, meta), [visible, meta]);
+  const groups = useMemo(() => groupEnvelopes(visible, meta), [visible, meta]);
 
   /** envelope key → title, for naming the two sides of a move. */
   const titles = useMemo(() => {
@@ -207,49 +209,36 @@ export function BudgetView({
 
   return (
     <>
-      <header>
-        <h1>Calendrome</h1>
-        <div className="nav-group">
-          <a className="nav-btn" href={weekHref('#/', weekStart)}>
-            ← Week
-          </a>
-          <span className="nav-sep" />
-          <button
-            className="nav-btn"
-            onClick={() => gotoWeek(addDays(weekStart, -7))}
-            aria-label="Previous week"
-          >
-            ←
-          </button>
-          <span className="week-label">
-            {fmtDate(weekStart)} – {fmtDate(addDays(weekStart, 6))}
-          </span>
-          <button
-            className="nav-btn"
-            onClick={() => gotoWeek(addDays(weekStart, 7))}
-            aria-label="Next week"
-          >
-            →
-          </button>
-          <button className="nav-btn" onClick={gotoToday}>
-            Today
-          </button>
-          <span className="nav-sep" />
-          <button
-            className={`nav-btn${categoryView === 'work' ? ' active' : ''}`}
-            onClick={() => setCategoryView('work')}
-            title="Show only work projects (screen-share safe)"
-          >
-            Work
-          </button>
-          <button
-            className={`nav-btn${categoryView === 'all' ? ' active' : ''}`}
-            onClick={() => setCategoryView('all')}
-            title="Show every category"
-          >
-            All
-          </button>
-          <span className="nav-sep" />
+      <TopBar
+        route="budget"
+        weekHrefFor={(path) => weekHref(path, weekStart)}
+        categoryView={categoryView}
+        setCategoryView={setCategoryView}
+        center={
+          <>
+            <button
+              className="nav-btn icon"
+              onClick={() => gotoWeek(addDays(weekStart, -7))}
+              aria-label="Previous week"
+            >
+              ‹
+            </button>
+            <span className="week-label">
+              {fmtDate(weekStart)} – {fmtDate(addDays(weekStart, 6))}
+            </span>
+            <button
+              className="nav-btn icon"
+              onClick={() => gotoWeek(addDays(weekStart, 7))}
+              aria-label="Next week"
+            >
+              ›
+            </button>
+            <button className="nav-btn" onClick={gotoToday}>
+              Today
+            </button>
+          </>
+        }
+        right={
           <button
             className={`nav-btn${movesOpen ? ' active' : ''}`}
             onClick={() => setMovesOpen(!movesOpen)}
@@ -257,8 +246,8 @@ export function BudgetView({
           >
             Recent Moves
           </button>
-        </div>
-      </header>
+        }
+      />
 
       {error && <div className="empty">Error: {error}</div>}
       {envelopes && !error && (
@@ -360,41 +349,6 @@ function keyOf(e: { envelope_type: string; envelope_id: string }): string {
   return `${e.envelope_type}:${e.envelope_id}`;
 }
 
-interface Group {
-  category: string;
-  rows: BudgetEnvelope[];
-}
-
-/**
- * Category groups, work first, then alphabetical; inside a group the
- * rows sort by project, with the project envelope leading its goals
- * and habits — the YNAB "category rows in groups" shape.
- */
-function buildGroups(rows: BudgetEnvelope[], meta: ProjectMeta): Group[] {
-  const TYPE_ORDER: Record<string, number> = { project: 0, goal: 1, habit: 2 };
-  const byCat = new Map<string, BudgetEnvelope[]>();
-  for (const e of rows) {
-    const cat = meta[e.project_id]?.category_id ?? 'work';
-    const list = byCat.get(cat) ?? [];
-    list.push(e);
-    byCat.set(cat, list);
-  }
-  return [...byCat.entries()]
-    .sort(
-      (a, b) =>
-        Number(a[0] !== 'work') - Number(b[0] !== 'work') || a[0].localeCompare(b[0]),
-    )
-    .map(([category, list]) => ({
-      category,
-      rows: list.sort(
-        (a, b) =>
-          a.project_id.localeCompare(b.project_id) ||
-          TYPE_ORDER[a.envelope_type] - TYPE_ORDER[b.envelope_type] ||
-          a.title.localeCompare(b.title),
-      ),
-    }));
-}
-
 const FUNDING_LABEL: Record<BudgetEnvelope['funding'], string> = {
   on_track: 'on track',
   underfunded: 'underfunded',
@@ -456,7 +410,7 @@ function EnvelopeRowView({
 
   return (
     <div
-      className={`env-row${row.envelope_type !== 'project' ? ' env-sub' : ''}`}
+      className={`env-row st-${rowState(row)}${row.envelope_type !== 'project' ? ' env-sub' : ''}`}
       style={{ '--c': color } as React.CSSProperties}
     >
       <span className="env-name">

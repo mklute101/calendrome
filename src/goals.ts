@@ -20,6 +20,7 @@ import type { DB } from './db/connection.js';
 import { projectTimezone } from './categories.js';
 import { now as clockNow } from './clock.js';
 import { mondayOfDay, weekRange, type WeekRange } from './day-range.js';
+import { recordTargetChange } from './standing-assignments.js';
 
 export interface Goal {
   id: number;
@@ -176,7 +177,12 @@ export function listGoals(db: DB, opts: { active?: boolean } = {}): Goal[] {
     .all(opts.active ? 1 : 0) as Goal[];
 }
 
-export function updateGoal(db: DB, id: number, patch: UpdateGoalInput): Goal {
+export function updateGoal(
+  db: DB,
+  id: number,
+  patch: UpdateGoalInput,
+  history: { note?: string | null; effective_week?: string } = {},
+): Goal {
   const existing = getGoal(db, id);
   if (!existing) throw new Error(`goal ${id} not found`);
 
@@ -198,10 +204,32 @@ export function updateGoal(db: DB, id: number, patch: UpdateGoalInput): Goal {
     fields.push(`${k} = ?`);
     values.push(v);
   }
-  if (fields.length > 0) {
-    values.push(id);
-    db.prepare(`UPDATE goals SET ${fields.join(', ')} WHERE id = ?`).run(...values);
-  }
+  db.transaction(() => {
+    if (fields.length > 0) {
+      values.push(id);
+      db.prepare(`UPDATE goals SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+    }
+    // A weekly-refill goal's target is its standing weekly ask: record
+    // the change so earlier weeks are still judged against the old one.
+    const wasRefill = existing.due === null;
+    const isRefill = (due ?? null) === null;
+    if (
+      wasRefill &&
+      isRefill &&
+      patch.target_minutes !== undefined &&
+      patch.target_minutes !== existing.target_minutes
+    ) {
+      recordTargetChange(
+        db,
+        'goal',
+        String(id),
+        patch.target_minutes,
+        history.note ?? null,
+        history.effective_week,
+        existing.target_minutes,
+      );
+    }
+  })();
   return getGoal(db, id) as Goal;
 }
 
