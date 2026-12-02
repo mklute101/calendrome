@@ -10,7 +10,8 @@
  * Placement is scored and deterministic. Each turn an envelope looks
  * at every free slot it could start a block in, drops the ones a hard
  * constraint rules out (never windows, only_days, daylight, a daily
- * block limit), and takes the best of the rest:
+ * block limit, the minimum gap between its blocks), and takes the best
+ * of the rest:
  *
  *   score = time-of-day fit (its own day-part weights plus the
  *           category day shape for its energy tag, averaged over the
@@ -188,6 +189,8 @@ interface Candidate {
   constraintRank: number;
   perDay: Map<string, number>;
   blocksPerDay: Map<string, number>;
+  /** Blocks proposed so far, for min_gap_minutes. */
+  placed: Interval[];
   /** Why the search found nothing, for the unplaced report. Free time only shrinks, so the first miss is final. */
   failure: string;
   exhausted: boolean;
@@ -273,7 +276,8 @@ export function proposeWeekLayout(
       (prefs.daylight_only ? 1 : 0) +
       (prefs.never?.length ? 1 : 0) +
       (prefs.only_days ? 1 : 0) +
-      (prefs.max_blocks_per_day !== undefined ? 1 : 0);
+      (prefs.max_blocks_per_day !== undefined ? 1 : 0) +
+      (prefs.min_gap_minutes !== undefined ? 1 : 0);
     const soft =
       Object.keys(prefs.day_parts ?? {}).length > 0 ||
       (prefs.preferred_days?.length ?? 0) > 0 ||
@@ -295,6 +299,7 @@ export function proposeWeekLayout(
       constraintRank: hard * 2 + (soft ? 1 : 0),
       perDay: new Map(),
       blocksPerDay: new Map(),
+      placed: [],
       failure: 'no free time left in its window',
       exhausted: false,
     });
@@ -364,6 +369,10 @@ export function proposeWeekLayout(
   /** A hard constraint rules this 15-minute step out. */
   const stepForbidden = (c: Candidate, ms: number): boolean => {
     const p = c.prefs;
+    if (p.min_gap_minutes !== undefined) {
+      const gap = p.min_gap_minutes * 60_000;
+      for (const b of c.placed) if (ms < b.end + gap && ms + STEP_MS > b.start - gap) return true;
+    }
     if (!p.only_days && !p.never && !p.daylight_only) return false;
     const t = local(ms, c.timezone);
     if (p.only_days && !p.only_days.includes(t.dow)) return true;
@@ -408,6 +417,12 @@ export function proposeWeekLayout(
     for (const w of c.prefs.never ?? []) if (w.end !== '24:00') marks.add(w.end);
     if (c.prefs.daylight_only) for (const b of Object.values(config.daylight)) marks.add(b.sunrise);
     marks.add('00:00');
+    if (c.prefs.min_gap_minutes !== undefined) {
+      for (const b of c.placed) {
+        const at = b.end + c.prefs.min_gap_minutes * 60_000;
+        if (at > slot.start && at < slot.end) out.add(at);
+      }
+    }
     let day = local(slot.start, c.timezone).day;
     const lastDay = local(slot.end - 1, c.timezone).day;
     for (;;) {
@@ -426,7 +441,7 @@ export function proposeWeekLayout(
     const bits: string[] = [];
     if (choice.fit > EPSILON && choice.parts.length > 0) {
       const where = choice.parts.join(' and ').replace(/_/g, ' ');
-      bits.push(c.prefs.energy && c.shape ? `${where} suits ${c.prefs.energy} work` : `preferred ${where}`);
+      bits.push(c.prefs.energy && c.shape ? `${where}: ${c.prefs.energy}-work time` : `preferred ${where}`);
     } else if (c.soft) {
       bits.push('neutral time, preferred times were taken or not free');
     }
@@ -443,14 +458,31 @@ export function proposeWeekLayout(
     const slots = (c.prefs.window === 'any' ? freeAny : free).get(c.categoryId) ?? [];
     const chunkMin = Math.min(c.minChunk, c.remaining);
     let best: Choice | null = null;
+    let sawAny = false;
     let sawRoom = false;
     let sawAllowed = false;
     let sawUnderLimit = false;
     for (const slot of slots) {
-      const slotRoom = Math.floor((slot.end - ceilStep(slot.start)) / STEP_MS) * STEP_MIN;
+      const slotStart = ceilStep(slot.start);
+      const slotRoom = Math.floor((slot.end - slotStart) / STEP_MS) * STEP_MIN;
+      if (slotRoom >= STEP_MIN) sawAny = true;
       if (slotRoom >= chunkMin) sawRoom = true;
       else continue;
       for (const start of anchorsIn(c, slot)) {
+        // Do not strand a sliver in front of the block: when the run
+        // of time this envelope likes (positive weight, nothing hard
+        // against it) just before the anchor is shorter than its
+        // minimum block, an earlier candidate (the slot start, or
+        // where that run begins) covers it instead. Neutral time in
+        // front is left alone: it costs this envelope nothing to skip.
+        if (c.hasPrefs && start > slotStart) {
+          let lead = 0;
+          for (let at = start - STEP_MS; at >= slotStart && lead < chunkMin; at -= STEP_MS) {
+            if (stepForbidden(c, at) || stepWeight(c, at).weight <= EPSILON) break;
+            lead += STEP_MIN;
+          }
+          if (lead > 0 && lead < chunkMin) continue;
+        }
         // Room: consecutive steps that no hard constraint rules out and
         // that are not an avoided part of the day.
         const steps = Math.floor((slot.end - start) / STEP_MS);
@@ -532,9 +564,11 @@ export function proposeWeekLayout(
       }
     }
     if (best === null) {
-      if (!sawRoom) c.failure = 'no free time left in its window';
+      if (!sawAny) c.failure = 'no free time left in its window';
+      else if (!sawRoom) c.failure = `only free slots shorter than its ${chunkMin}-minute minimum block are left`;
       else if (!sawAllowed) {
-        c.failure = 'the free time left is outside its allowed hours (never windows, allowed days or daylight)';
+        c.failure =
+          'the free time left is outside its allowed hours (never windows, allowed days, daylight or the gap between blocks)';
       } else if (!sawUnderLimit) c.failure = 'its daily block limit is reached on every day with free time';
       else c.failure = 'only avoided times of day are left';
       c.exhausted = true;
@@ -568,6 +602,7 @@ export function proposeWeekLayout(
     c.remaining -= best.minutes;
     c.perDay.set(best.day, (c.perDay.get(best.day) ?? 0) + best.minutes);
     c.blocksPerDay.set(best.day, (c.blocksPerDay.get(best.day) ?? 0) + 1);
+    c.placed.push({ start, end });
     return true;
   };
 

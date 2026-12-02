@@ -129,7 +129,7 @@ describe('scored placement', () => {
       ['2026-07-16', '09:00', '11:00'],
       ['2026-07-17', '09:00', '11:00'],
     ]);
-    expect(deep.every((b) => b.score === 1 && b.reason.includes('morning suits deep work'))).toBe(true);
+    expect(deep.every((b) => b.score === 1 && b.reason.includes('morning: deep-work time'))).toBe(true);
     // Light work never starts in the morning it avoids, and prefers the afternoon.
     const light = of(proposal, 'glbx');
     expect(light.reduce((s, b) => s + b.minutes, 0)).toBe(300);
@@ -236,6 +236,45 @@ describe('hard constraints', () => {
     expect(proposal.proposed_minutes).toBe(300);
   });
 
+  it('min_gap_minutes keeps short blocks apart instead of back to back', () => {
+    const db = workDb();
+    setLayoutPreferences(db, 'project', 'glbx', { max_block_minutes: 30, min_block_minutes: 30, min_gap_minutes: 90 });
+    const proposal = proposeWeekLayout(db, WEEK, { from: FROM, only: ['project:glbx'] });
+    const blocks = of(proposal, 'glbx');
+    expect(proposal.proposed_minutes).toBe(300);
+    for (const a of blocks) {
+      for (const b of blocks) {
+        if (a === b || a.start > b.start) continue;
+        expect(Date.parse(b.start) - Date.parse(a.end)).toBeGreaterThanOrEqual(90 * 60_000);
+      }
+    }
+    // Two a day at 09:00 and 11:00: the second start is exactly one gap after the first ends.
+    expect(blocks.map((b) => [b.local_day, b.local_start])).toEqual([
+      ['2026-07-13', '09:00'],
+      ['2026-07-13', '11:00'],
+      ['2026-07-14', '09:00'],
+      ['2026-07-14', '11:00'],
+      ['2026-07-15', '09:00'],
+      ['2026-07-15', '11:00'],
+      ['2026-07-16', '09:00'],
+      ['2026-07-16', '11:00'],
+      ['2026-07-17', '09:00'],
+      ['2026-07-17', '11:00'],
+    ]);
+    expect(() => setLayoutPreferences(db, 'project', 'glbx', { min_gap_minutes: 10 })).toThrow(/min_gap_minutes/);
+  });
+
+  it('does not strand a short stretch it likes in front of a block', () => {
+    const db = workDb();
+    setDayShape(db, 'work', { midday: { light: 0.25 }, afternoon: { light: 1 } });
+    // Lunch is off limits, which leaves 13:30-14:00 of midday before the afternoon starts.
+    setLayoutPreferences(db, 'project', 'glbx', { energy: 'light', never: [{ start: '12:00', end: '13:30' }], max_block_minutes: 90 });
+    const proposal = proposeWeekLayout(db, WEEK, { from: FROM, only: ['project:glbx'] });
+    // Starting at 14:00 would score higher but waste the half hour; the block starts at 13:30.
+    expect(of(proposal, 'glbx').slice(0, 1)).toMatchObject([{ local_day: '2026-07-13', local_start: '13:30', local_end: '15:00', score: 0.75 }]);
+    expect(of(proposal, 'glbx').every((b) => b.local_start !== '14:00')).toBe(true);
+  });
+
   it('never proposes an avoided part of the day: the need comes back with the reason', () => {
     const db = workDb();
     setLayoutPreferences(db, 'project', 'glbx', { day_parts: { morning: -1, midday: -1, afternoon: 1 } });
@@ -323,7 +362,7 @@ describe('daylight and timezones (America/Chicago)', () => {
     // 16:00 to 16:45 is all the daylight left each day: under an hour, so nothing is forced in.
     expect(lit.blocks).toEqual([]);
     expect(lit.unplaced).toMatchObject([
-      { minutes: 360, reason: 'the free time left is outside its allowed hours (never windows, allowed days or daylight)' },
+      { minutes: 360, reason: 'the free time left is outside its allowed hours (never windows, allowed days, daylight or the gap between blocks)' },
     ]);
     // With short rides allowed, each one fits the last of the light and nothing ends after sunset.
     setLayoutPreferences(db, 'goal', String(ride.id), { min_block_minutes: 30 });

@@ -2866,7 +2866,8 @@ export function buildTools(
      * `day_parts` (weight -1..1 per day part; negative = avoid),
      * `preferred_days`, `energy` (deep / light / passive, matched
      * against the category day shape). Hard keys: `never` windows,
-     * `only_days`, `daylight_only`, `max_blocks_per_day`. Block size:
+     * `only_days`, `daylight_only`, `max_blocks_per_day`,
+     * `min_gap_minutes` (space between its blocks). Block size:
      * `min_block_minutes`, `max_block_minutes`. `window: 'any'` lets
      * the envelope use free time outside its category window.
      *
@@ -2892,7 +2893,7 @@ export function buildTools(
             type: ['object', 'null'],
             description:
               'day_parts {part: -1..1}, never [{days?, start, end}], min_block_minutes, ' +
-              'max_block_minutes, max_blocks_per_day, preferred_days, only_days (0=Sun..6=Sat), ' +
+              'max_block_minutes, max_blocks_per_day, min_gap_minutes, preferred_days, only_days (0=Sun..6=Sat), ' +
               "energy (deep|light|passive), daylight_only, window ('category'|'any'). " +
               'A key set to null is removed; null clears all.',
           },

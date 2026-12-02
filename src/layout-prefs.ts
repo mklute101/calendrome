@@ -11,8 +11,8 @@
  *    part suits, as weights per energy tag. "Deep work in the morning"
  *    is `{ morning: { deep: 1 } }`.
  *  - Envelope preferences (one row per project or goal): day-part
- *    weights, hard "never" windows, block length and count limits,
- *    preferred days, an energy tag, daylight-only, and whether the
+ *    weights, hard "never" windows, block length, count and spacing
+ *    limits, preferred days, an energy tag, daylight-only, and whether the
  *    category window bounds it.
  *
  * With nothing set, every score is zero and the proposer falls back
@@ -71,6 +71,12 @@ export interface LayoutPreferences {
   min_block_minutes?: number;
   max_block_minutes?: number;
   max_blocks_per_day?: number;
+  /**
+   * Hard: at least this long between two proposed blocks of the same
+   * envelope, so "short blocks" stay short instead of sitting back to
+   * back.
+   */
+  min_gap_minutes?: number;
   /** Soft: 0=Sun..6=Sat. */
   preferred_days?: number[];
   /** Hard: 0=Sun..6=Sat. */
@@ -286,6 +292,7 @@ const PREF_KEYS: (keyof LayoutPreferences)[] = [
   'min_block_minutes',
   'max_block_minutes',
   'max_blocks_per_day',
+  'min_gap_minutes',
   'preferred_days',
   'only_days',
   'energy',
@@ -339,6 +346,12 @@ export function validateLayoutPreferences(db: DB, prefs: LayoutPreferences): voi
     (!Number.isInteger(prefs.max_blocks_per_day) || prefs.max_blocks_per_day < 1)
   ) {
     throw new Error('max_blocks_per_day must be a positive integer');
+  }
+  if (
+    prefs.min_gap_minutes !== undefined &&
+    (!Number.isInteger(prefs.min_gap_minutes) || prefs.min_gap_minutes < 15 || prefs.min_gap_minutes % 15 !== 0)
+  ) {
+    throw new Error('min_gap_minutes must be a multiple of 15, at least 15');
   }
   if (prefs.preferred_days !== undefined) assertDays(prefs.preferred_days, 'preferred_days');
   if (prefs.only_days !== undefined) {
