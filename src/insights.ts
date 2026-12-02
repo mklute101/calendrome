@@ -220,7 +220,8 @@ export interface WeekInsights {
   lookahead: Lookahead;
 }
 
-const DURATION_SQL = `COALESCE(
+/** Effective minutes of a `time_entry` aliased `te`: `actual_minutes` when set, else the span. */
+export const DURATION_SQL = `COALESCE(
   te.actual_minutes,
   CAST(ROUND((julianday(te.end_at) - julianday(te.start_at)) * 24 * 60) AS INTEGER)
 )`;
