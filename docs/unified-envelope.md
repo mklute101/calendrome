@@ -147,15 +147,80 @@ matching `place_goal_block`.
 - need per envelope = week target minus confirmed and scheduled time;
 - free time = category window minus synced events, existing blocks and
   `block_time` reservations, from "now" when the week is in progress;
-- greedy and deterministic: largest need first, spread across days
-  (one block per envelope per day until every day has one), block
-  length between a minimum chunk and a maximum (defaults 60 and 120
-  minutes; a goal's `min_chunk_minutes` wins);
+- scored and deterministic: each turn an envelope takes the free slot
+  with the best score, where score = time-of-day fit + preferred-day
+  bonus - minutes it already has on that day / spread scale. Ties go
+  to the earlier day, then the earlier start;
+- block length between a minimum chunk and a maximum (defaults 60 and
+  120 minutes; a layout preference, then a goal's `min_chunk_minutes`,
+  wins);
+- envelopes with preferences are laid out first, most constrained
+  first; neutral envelopes then fill what is left, largest need first,
+  one block per envelope per pass;
+- every proposed block carries a `score` and a one-line `reason`;
+- need with no acceptable slot is returned under `unplaced` with the
+  reason, never forced into a bad slot;
 - habits are excluded (their instances already sit on the grid);
 - it returns a proposal. `apply: true` places the blocks.
 
+With no preferences stored every fit is zero and the order collapses
+to "lightest day, earliest free slot", which is the greedy fill the
+first build shipped. `ignore_preferences: true` asks for that layout
+explicitly.
+
 It is a proposal generator, not an optimiser: the user or the planner
 skill still moves things.
+
+### Layout preferences
+
+Where in the day and week blocks should land. Three layers, all
+optional, all JSON rows in the `settings` table (no schema change):
+
+- **Layout config** (`set_layout_config`): the named day parts and
+  their wall-clock bounds (default early_morning 05-08, morning 08-12,
+  midday 12-14, afternoon 14-17, evening 17-22), a monthly sunrise and
+  sunset table for daylight-only envelopes (generic mid-latitude
+  defaults; no network calls), `spread_scale_minutes` and
+  `preferred_day_bonus`.
+- **Day shape** per category (`set_day_shape`): which kind of work each
+  day part suits, as a weight per energy tag (`deep`, `light`,
+  `passive`). "Deep work in the morning, light work late in the day"
+  is `{ morning: { deep: 1 }, afternoon: { light: 1 } }`.
+- **Envelope preferences** (`set_layout_preferences`, for a project or
+  a goal; a goal under a floor project is an activity and carries its
+  own):
+
+| Key | Kind | Meaning |
+|---|---|---|
+| `day_parts` | soft | weight -1..1 per day part; negative = avoid |
+| `energy` | soft | matched against the category day shape |
+| `preferred_days` | soft | weekday numbers that earn the bonus |
+| `never` | hard | wall-clock windows, optionally per weekday |
+| `only_days` | hard | weekdays it may land on |
+| `daylight_only` | hard | between the month's sunrise and sunset |
+| `max_blocks_per_day` | hard | proposed blocks per day |
+| `min_gap_minutes` | hard | space between two of its blocks |
+| `min_block_minutes`, `max_block_minutes` | size | block length; an explicit maximum is never stretched |
+| `window` | scope | `category` (default) or `any` free hour of the week |
+
+Rules the proposer holds to:
+
+- A hard constraint is never broken, including in an over-full week.
+- A block is never proposed where its fit is negative and never
+  extends into such time. "Avoid" means unplaced, with the reason,
+  when nothing else is left.
+- A block does not strand a short stretch the envelope itself likes
+  in front of it (it starts where that stretch starts instead).
+- All bounds are wall-clock in the category timezone, so a preference
+  means the same local time on both sides of a daylight-saving change.
+- `window: 'any'` exists because category windows are guidelines: an
+  early-morning activity can live outside an evenings-and-weekends
+  window without moving the window for everything else.
+
+Limits, stated plainly: the search is greedy per turn, not a global
+optimum; the daily block limit and the spread penalty count proposed
+blocks only, not ones already on the grid; habits take no layout
+preferences because the proposer does not place them.
 
 ### Kept week
 
@@ -240,6 +305,10 @@ New tools:
 |---|---|
 | `place_block` | task-less block for a project or goal |
 | `propose_week_layout` | proposed blocks from assignments; `apply` to place |
+| `get_layout_preferences` | one envelope's layout preferences, or everything stored |
+| `set_layout_preferences` | where an envelope's blocks should land |
+| `set_day_shape` | which kind of work each day part suits, per category |
+| `set_layout_config` | day part bounds, daylight table, scoring weights |
 | `set_week_mode` | light / perfect / normal / ambitious in one call |
 | `snooze_envelope`, `unsnooze_envelope` | one-week skip |
 | `set_standing_target` | change the standing target, with history |
