@@ -1,0 +1,157 @@
+/* Wrapped (#/wrapped): a full-screen story deck. Tokens only, so dark
+   mode needs nothing extra; the four card tones are mixes of the
+   accent with the page ground. */
+
+.wrapped {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--bg);
+  color: var(--text);
+  z-index: 50;
+  --wr-tone-0: color-mix(in oklab, var(--accent) 18%, var(--surface));
+  --wr-tone-1: color-mix(in oklab, var(--st-done) 22%, var(--surface));
+  --wr-tone-2: color-mix(in oklab, var(--st-underfunded) 20%, var(--surface));
+  --wr-tone-3: color-mix(in oklab, var(--st-overspent) 16%, var(--surface));
+}
+
+.wr-progress {
+  display: flex;
+  gap: 4px;
+  padding: 10px 16px 0;
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+}
+.wr-seg { flex: 1; height: 3px; border-radius: 2px; background: var(--border); }
+.wr-seg.done { background: var(--text-muted); }
+.wr-seg.now { background: var(--accent); }
+
+.wr-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  min-height: 0;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: pointer;
+}
+
+.wr-card {
+  width: min(100%, 480px);
+  aspect-ratio: 9 / 16;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: clamp(20px, 6vw, 40px);
+  border-radius: 20px;
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-pop);
+  background: linear-gradient(160deg, var(--wr-tone-0), var(--surface) 85%);
+  overflow: hidden;
+  animation: wr-in 260ms ease-out;
+}
+.wr-card.wr-tone-1 { background: linear-gradient(160deg, var(--wr-tone-1), var(--surface) 85%); }
+.wr-card.wr-tone-2 { background: linear-gradient(160deg, var(--wr-tone-2), var(--surface) 85%); }
+.wr-card.wr-tone-3 { background: linear-gradient(160deg, var(--wr-tone-3), var(--surface) 85%); }
+@keyframes wr-in {
+  from { opacity: 0; transform: translateX(24px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-card { animation: none; }
+}
+@media (max-width: 520px) {
+  .wr-stage { padding: 0; }
+  .wr-card { width: 100%; aspect-ratio: auto; height: 100%; border-radius: 0; border: 0; box-shadow: none; }
+}
+
+.wr-kicker {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--accent);
+  margin: 0;
+}
+.wr-headline {
+  font-size: clamp(1.7rem, 7vw, 2.6rem);
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wr-body { font-size: clamp(0.95rem, 3.6vw, 1.1rem); line-height: 1.4; margin: 0; color: var(--text); }
+.wr-footnote { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
+
+.wr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wr-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--surface) 70%, transparent);
+  overflow: hidden;
+  font-size: 0.92rem;
+}
+.wr-row > * { position: relative; z-index: 1; }
+.wr-rank { font-family: var(--mono); font-size: 0.75rem; color: var(--text-muted); width: 1.2em; }
+.wr-dot { width: 10px; height: 10px; border-radius: 50%; }
+.wr-row-title { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-row-val { font-family: var(--mono); font-size: 0.8rem; color: var(--text-2); white-space: nowrap; }
+.wr-row-bar {
+  position: absolute !important;
+  left: 0; top: 0; bottom: 0;
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  z-index: 0 !important;
+}
+.wr-list:not(:has(.wr-dot)) .wr-row { grid-template-columns: 1fr auto; }
+
+.wr-letters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wr-letter {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 4px; border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--surface) 70%, transparent);
+}
+.wr-letter-big { font-size: clamp(1.8rem, 8vw, 2.6rem); font-weight: 800; line-height: 1; color: var(--accent); }
+.wr-letter-name { font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); text-align: center; }
+
+.wr-bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; }
+.wr-bar-col { flex: 1; min-width: 2px; background: color-mix(in oklab, var(--accent) 55%, var(--surface)); border-radius: 2px 2px 0 0; }
+.wr-bar-col.hot { background: var(--accent); }
+
+.wr-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wr-stat {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--surface) 70%, transparent); min-width: 0;
+}
+.wr-stat-val { font-weight: 750; font-size: 1.1rem; overflow-wrap: anywhere; }
+.wr-stat-label { font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+
+.wr-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  flex-wrap: wrap;
+}
+.wr-year { display: flex; align-items: center; gap: 6px; }
+.wr-year-label { font-family: var(--mono); font-weight: 650; }
+.wr-nav { display: flex; gap: 6px; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

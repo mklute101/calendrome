@@ -21,6 +21,15 @@ export function parseWeekFromHash(hash: string): string | null {
   return week !== null && WEEK_RE.test(week) ? week : null;
 }
 
+/** `year` from a `#/wrapped?year=YYYY` hash, or null when absent/malformed. */
+export function parseYearFromHash(hash: string): number | null {
+  const q = hash.indexOf('?');
+  if (q === -1) return null;
+  const year = new URLSearchParams(hash.slice(q + 1)).get('year');
+  if (year === null || !/^\d{4}$/.test(year)) return null;
+  return Number(year);
+}
+
 /**
  * The hash with its `week` query set (or removed, for `null` — the
  * "Today" reset). Other query params survive; an empty hash counts

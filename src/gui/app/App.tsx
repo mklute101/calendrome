@@ -3,12 +3,13 @@ import { WeekView } from './components/WeekView';
 import { TasksPage } from './components/TasksPage';
 import { BudgetView } from './components/BudgetView';
 import { InsightsView } from './components/InsightsView';
+import { WrappedView } from './components/WrappedView';
 import { ToastProvider } from './components/Toasts';
 import { TopBar } from './components/TopBar';
 import { routeWeek, weekHref } from './lib/route';
 import { getMonday } from './lib/dates';
 
-type Route = 'week' | 'tasks' | 'budget' | 'insights';
+type Route = 'week' | 'tasks' | 'budget' | 'insights' | 'wrapped';
 type ViewMode = 'compact' | 'timeline';
 
 /**
@@ -28,7 +29,9 @@ function useHashRoute(): { route: Route; hashWeek: string | null } {
         ? 'budget'
         : window.location.hash.startsWith('#/insights')
           ? 'insights'
-          : 'week') as Route,
+          : window.location.hash.startsWith('#/wrapped')
+            ? 'wrapped'
+            : 'week') as Route,
     hashWeek: routeWeek(),
   });
   const [state, setState] = useState(read);
@@ -85,6 +88,8 @@ export default function App() {
         <BudgetView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : route === 'insights' ? (
         <InsightsView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
+      ) : route === 'wrapped' ? (
+        <WrappedView key={window.location.hash} categoryView={categoryView} />
       ) : (
         <WeekView
           key={viewKey}

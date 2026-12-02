@@ -17,7 +17,7 @@ export function TopBar({
   categoryView,
   setCategoryView,
 }: {
-  route: 'week' | 'budget' | 'tasks' | 'insights';
+  route: 'week' | 'budget' | 'tasks' | 'insights' | 'wrapped';
   /** Builds a cross-view href that carries the week along (#120). */
   weekHrefFor: (path: string) => string;
   center?: ReactNode;
@@ -43,6 +43,7 @@ export function TopBar({
           {tab('week', '#/', 'Week', 'The week grid')}
           {tab('budget', '#/budget', 'Budget', 'Envelope budget view')}
           {tab('insights', '#/insights', 'Insights', 'How the week is going against projects, goals and habits')}
+          {tab('wrapped', '#/wrapped', 'Wrapped', 'Your year in review')}
         </nav>
       </div>
       {center && <div className="nav-group nav-center">{center}</div>}
