@@ -114,6 +114,7 @@ import {
 import { proposeWeekLayout } from '../../layout.js';
 import {
   applyWeekMode,
+  currentEnvelopeWeekMonday,
   getKeptWeeks,
   getModeFactors,
   getWeekPlan,
@@ -2842,16 +2843,20 @@ export function buildTools(
         },
       },
       async handler(args) {
-        if (args.factors) setModeFactors(db, args.factors);
-        const result = applyWeekMode(db, {
-          week_start: args.week_start ?? currentLocalWeekMonday(db),
-          mode: requireString(args, 'mode') as WeekMode,
-          factor: typeof args.factor === 'number' ? args.factor : undefined,
-          confirm_ceilings: args.confirm_ceilings,
-          override_manual: args.override_manual === true,
-          skip_surplus: args.skip_surplus === true,
-          note: args.note ?? null,
-        });
+        // One transaction: a call that fails validation (unknown mode,
+        // bad week, finished week) must not leave new factors behind.
+        const result = db.transaction(() => {
+          if (args.factors) setModeFactors(db, args.factors);
+          return applyWeekMode(db, {
+            week_start: args.week_start ?? currentLocalWeekMonday(db),
+            mode: requireString(args, 'mode') as WeekMode,
+            factor: typeof args.factor === 'number' ? args.factor : undefined,
+            confirm_ceilings: args.confirm_ceilings,
+            override_manual: args.override_manual === true,
+            skip_surplus: args.skip_surplus === true,
+            note: args.note ?? null,
+          });
+        })();
         return { ...result, factors: getModeFactors(db) };
       },
     },
@@ -2885,10 +2890,14 @@ export function buildTools(
         },
       },
       async handler(args) {
-        return snoozeEnvelope(db, {
+        const key = {
           envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
           envelope_id: String(args.envelope_id ?? ''),
-          week_start: args.week_start ?? currentLocalWeekMonday(db),
+        };
+        return snoozeEnvelope(db, {
+          ...key,
+          // "This week" on the envelope's own clock.
+          week_start: args.week_start ?? currentEnvelopeWeekMonday(db, key),
           note: args.note ?? null,
           skip_surplus: args.skip_surplus === true,
         });
@@ -2915,10 +2924,13 @@ export function buildTools(
         },
       },
       async handler(args) {
-        return unsnoozeEnvelope(db, {
+        const key = {
           envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
           envelope_id: String(args.envelope_id ?? ''),
-          week_start: args.week_start ?? currentLocalWeekMonday(db),
+        };
+        return unsnoozeEnvelope(db, {
+          ...key,
+          week_start: args.week_start ?? currentEnvelopeWeekMonday(db, key),
         });
       },
     },
@@ -2948,16 +2960,32 @@ export function buildTools(
         properties: {
           envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
           envelope_id: { type: 'string' },
-          minutes: { type: ['integer', 'null'] },
+          minutes: {
+            type: ['integer', 'null'],
+            description: 'Required. An explicit null removes the target.',
+          },
+          clear: { type: 'boolean', description: 'Remove the target (same as minutes: null).' },
           note: { type: ['string', 'null'] },
-          effective_week: { type: 'string', description: 'Monday ISO date.' },
+          effective_week: {
+            type: 'string',
+            description: 'Monday ISO date, this week or earlier. Default: this week.',
+          },
         },
       },
       async handler(args) {
+        // A call that leaves `minutes` out must not remove the target.
+        if (args.minutes === undefined && args.clear !== true) {
+          throw new Error(
+            'minutes is required; to remove the target pass minutes: null or clear: true',
+          );
+        }
+        if (args.clear === true && args.minutes != null) {
+          throw new Error('pass either minutes or clear: true, not both');
+        }
         return setStandingTarget(db, {
           envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
           envelope_id: String(args.envelope_id ?? ''),
-          minutes: args.minutes ?? null,
+          minutes: args.clear === true ? null : args.minutes,
           note: args.note ?? null,
           effective_week: args.effective_week,
         });
@@ -3006,7 +3034,8 @@ export function buildTools(
     {
       name: 'lock_week_intent',
       description:
-        "Snapshot the week's per-envelope intent. No-op when already locked unless relock is true.",
+        "Snapshot the week's per-envelope intent. No-op when already locked unless relock is true " +
+        '(an explicit re-lock re-snapshots every envelope). A finished week is refused.',
       inputSchema: {
         type: 'object',
         properties: {

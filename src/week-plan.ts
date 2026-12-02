@@ -16,19 +16,22 @@ import type { DB } from './db/connection.js';
 import {
   assignHours,
   clearWeekAssignment,
+  derivedAsk,
   envelopeWeekRange,
   getEnvelopes,
+  type AssignmentOrigin,
   type EnvelopeRow,
   type EnvelopeType,
 } from './assignments.js';
-import { currentLocalWeekMonday, listCategories } from './categories.js';
-import { now, nowMs } from './clock.js';
-import { addDays, weekRange } from './day-range.js';
+import { currentLocalWeekMonday, listCategories, projectTimezone } from './categories.js';
+import { now, nowDate, nowMs } from './clock.js';
+import { addDays, currentWeekMonday, weekRange } from './day-range.js';
 import { assertMonday, getGoal, updateGoal } from './goals.js';
 import { getHabit, skipHabitInstance } from './habits.js';
 import { getProject } from './projects.js';
 import {
   getStandingProjectMinutes,
+  hasTargetHistory,
   recordTargetChange,
   setStandingMinutes,
   setStandingProjectMinutes,
@@ -114,6 +117,59 @@ function upsertPlanMode(db: DB, weekStart: string, mode: WeekMode, factor: numbe
 }
 
 // ---------------------------------------------------------------------------
+// Week boundaries.
+// ---------------------------------------------------------------------------
+
+/** The instant the week ends in the last category timezone to reach it. */
+function weekEndMs(db: DB, weekStart: string): number {
+  const zones = listCategories(db).map((c) => c.timezone || 'UTC');
+  if (zones.length === 0) zones.push('UTC');
+  return Math.max(...zones.map((tz) => Date.parse(weekRange(weekStart, tz).endIso)));
+}
+
+/** A finished week is a record: its plan can no longer be changed. */
+function assertWeekOpen(db: DB, weekStart: string, action: string): void {
+  if (nowMs() >= weekEndMs(db, weekStart)) {
+    throw new Error(`cannot ${action}: the week of ${weekStart} is over`);
+  }
+}
+
+/** Same, on the envelope's own clock (categories may differ in timezone). */
+function assertEnvelopeWeekOpen(db: DB, key: EnvelopeKey, weekStart: string, action: string): void {
+  const { endIso } = envelopeWeekRange(db, key.envelope_type, key.envelope_id, weekStart);
+  if (nowMs() >= Date.parse(endIso)) {
+    throw new Error(
+      `cannot ${action}: the week of ${weekStart} is over for ${key.envelope_type} ${key.envelope_id}`,
+    );
+  }
+}
+
+/**
+ * "This week" for one envelope: the local Monday on the envelope's own
+ * clock. The shared default (`currentLocalWeekMonday`) is the earliest
+ * Monday across categories, which near a boundary is a week that has
+ * already ended for an envelope in a later timezone.
+ */
+export function currentEnvelopeWeekMonday(db: DB, key: EnvelopeKey): string {
+  let tz: string;
+  if (key.envelope_type === 'project') {
+    if (!getProject(db, key.envelope_id)) throw new Error(`project ${key.envelope_id} not found`);
+    tz = projectTimezone(db, key.envelope_id);
+  } else if (key.envelope_type === 'goal') {
+    const goal = getGoal(db, Number(key.envelope_id));
+    if (!goal) throw new Error(`goal ${key.envelope_id} not found`);
+    tz = projectTimezone(db, goal.project_id);
+  } else if (key.envelope_type === 'habit') {
+    const habit = getHabit(db, Number(key.envelope_id));
+    if (!habit) throw new Error(`habit ${key.envelope_id} not found`);
+    tz = habit.timezone || 'UTC';
+  } else {
+    throw new Error(`invalid envelope_type: ${String(key.envelope_type)}`);
+  }
+  return currentWeekMonday(nowDate(), tz);
+}
+
+// ---------------------------------------------------------------------------
 // Habit instances beyond a reduced target.
 // ---------------------------------------------------------------------------
 
@@ -129,6 +185,10 @@ export interface SurplusInstance {
  * (COMPLETE ones count toward the target first). Latest first, so the
  * earliest sessions survive. With `skip`, the not-yet-started ones are
  * skipped; an instance that has already started is only reported.
+ *
+ * `scheduled_start` is the instance's fixed slot identity: moving a
+ * session moves its time entry, not that column. "Started" and the
+ * ordering therefore follow the linked entry's start when there is one.
  */
 function surplusInstances(
   db: DB,
@@ -140,23 +200,31 @@ function surplusInstances(
   const { startIso, endIso } = envelopeWeekRange(db, 'habit', String(habitId), weekStart);
   const rows = db
     .prepare(
-      `SELECT id, status, scheduled_start FROM habit_instances
-        WHERE habit_id = ? AND scheduled_start >= ? AND scheduled_start < ?
-          AND status IN ('PLANNED', 'COMPLETE')
-        ORDER BY scheduled_start DESC`,
+      `SELECT hi.id, hi.status, hi.scheduled_start,
+              COALESCE(te.start_at, hi.scheduled_start) AS starts_at
+         FROM habit_instances hi
+         LEFT JOIN time_entry te ON te.id = hi.time_entry_id
+        WHERE hi.habit_id = ? AND hi.scheduled_start >= ? AND hi.scheduled_start < ?
+          AND hi.status IN ('PLANNED', 'COMPLETE')
+        ORDER BY starts_at DESC`,
     )
-    .all(habitId, startIso, endIso) as { id: number; status: string; scheduled_start: string }[];
+    .all(habitId, startIso, endIso) as {
+    id: number;
+    status: string;
+    scheduled_start: string;
+    starts_at: string;
+  }[];
   const complete = rows.filter((r) => r.status === 'COMPLETE').length;
   const planned = rows.filter((r) => r.status === 'PLANNED');
   const allowed = Math.max(0, targetCount - complete);
   const extra = planned.slice(0, Math.max(0, planned.length - allowed));
   return extra.map((r) => {
-    const future = Date.parse(r.scheduled_start) > nowMs();
+    const future = Date.parse(r.starts_at) > nowMs();
     if (skip && future) skipHabitInstance(db, r.id);
     return {
       habit_id: habitId,
       instance_id: r.id,
-      scheduled_start: r.scheduled_start,
+      scheduled_start: r.starts_at,
       skipped: skip && future,
     };
   });
@@ -209,12 +277,38 @@ export interface ApplyWeekModeResult {
   relocked: boolean;
 }
 
+/** What a mode asks of one envelope: minutes, and sessions for a habit. */
+function modeTarget(
+  db: DB,
+  row: EnvelopeRow,
+  standing: number,
+  factor: number,
+): { target: number; targetCount: number | null } {
+  // Factor 1 is the standing target itself, whatever its size: no
+  // rounding, so `normal` always restores exactly.
+  if (factor === 1) return { target: standing, targetCount: null };
+  if (row.envelope_type === 'habit') {
+    const per = getHabit(db, Number(row.envelope_id))?.duration_minutes ?? 0;
+    if (per > 0) {
+      const baseCount = Math.round(standing / per);
+      const targetCount = factor === 0 ? 0 : Math.max(1, Math.round(baseCount * factor));
+      return { target: targetCount * per, targetCount };
+    }
+  }
+  return { target: round15(standing * factor), targetCount: null };
+}
+
 /**
  * Apply a week mode in one call. Floors are scaled; ceilings are
- * reported and only scaled when confirmed; hand-set rows and snoozes
- * are left alone. Re-applying a different mode rewrites only the rows
- * a mode wrote. If the week's intent was already locked it is
- * re-locked, keeping the original intent beside the new one.
+ * reported and only scaled when confirmed (an unconfirmed ceiling goes
+ * back to its standing target rather than keeping an earlier mode's
+ * number); hand-set rows and snoozes are left alone, and a snoozed
+ * envelope remembers the mode's number for when it is unsnoozed.
+ * Re-applying a different mode rewrites only the rows a mode wrote. If
+ * the week's intent was already locked, the envelopes this call
+ * changed are re-locked, keeping their original intent beside the new
+ * one; everything else keeps the intent it was locked with. A finished
+ * week is refused.
  */
 export function applyWeekMode(db: DB, input: ApplyWeekModeInput): ApplyWeekModeResult {
   assertMonday(input.week_start);
@@ -225,6 +319,7 @@ export function applyWeekMode(db: DB, input: ApplyWeekModeInput): ApplyWeekModeR
   if (!Number.isFinite(factor) || factor < 0 || factor > 3) {
     throw new Error(`factor must be a number between 0 and 3, got: ${factor}`);
   }
+  assertWeekOpen(db, input.week_start, 'change the week mode');
   const confirmed = new Set(input.confirm_ceilings ?? []);
   const result: ApplyWeekModeResult = {
     week_start: input.week_start,
@@ -239,45 +334,68 @@ export function applyWeekMode(db: DB, input: ApplyWeekModeInput): ApplyWeekModeR
     surplus_instances: [],
     relocked: false,
   };
+  const touched: EnvelopeKey[] = [];
+  const setPrior = db.prepare(
+    `UPDATE assignments SET prior_minutes = ?, prior_origin = ?, prior_note = ?
+      WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+  );
+  const getPrior = db.prepare(
+    `SELECT prior_origin FROM assignments
+      WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+  );
 
   const tx = db.transaction(() => {
     for (const row of getEnvelopes(db, input.week_start)) {
       const key = { envelope_type: row.envelope_type, envelope_id: row.envelope_id };
       const titled = { ...key, title: row.title };
+      const standing = row.standing_minutes;
+      const isCeiling = row.direction === 'ceiling';
+      const mayScale = !isCeiling || confirmed.has(row.envelope_id);
+
       if (row.assignment_origin === 'snooze') {
         result.kept_snoozed.push(titled);
+        // Keep what the snooze remembers in step with the mode, so an
+        // unsnooze lands on this week's number, not an earlier mode's.
+        const prior = getPrior.get(key.envelope_type, key.envelope_id, input.week_start) as
+          | { prior_origin: AssignmentOrigin | null }
+          | undefined;
+        const priorOrigin = prior?.prior_origin ?? null;
+        if (standing === null || (priorOrigin === 'manual' && !input.override_manual)) continue;
+        const { target } = modeTarget(db, row, standing, factor);
+        if (target !== standing && mayScale) {
+          setPrior.run(target, 'mode', `mode:${input.mode}`, key.envelope_type, key.envelope_id, input.week_start);
+        } else if (priorOrigin !== null) {
+          setPrior.run(null, null, null, key.envelope_type, key.envelope_id, input.week_start);
+        }
         continue;
       }
       if (row.assignment_origin === 'manual' && !input.override_manual) {
         result.kept_manual.push({ ...titled, minutes: row.assigned });
         continue;
       }
-      const standing = row.standing_minutes;
       if (standing === null) {
         result.skipped_no_target.push(titled);
         continue;
       }
 
-      let target = round15(standing * factor);
-      let targetCount: number | null = null;
-      if (row.envelope_type === 'habit') {
-        const per = getHabit(db, Number(row.envelope_id))?.duration_minutes ?? 0;
-        if (per > 0) {
-          const baseCount = Math.round(standing / per);
-          targetCount = factor === 0 ? 0 : Math.max(1, Math.round(baseCount * factor));
-          target = targetCount * per;
-        }
-      }
+      const { target, targetCount } = modeTarget(db, row, standing, factor);
       const change: ModeChange = { ...titled, standing_minutes: standing, minutes: target };
 
-      const isCeiling = row.direction === 'ceiling';
       if (target === standing) {
         // Back to standing: drop the row a mode (or, with override, the user) wrote.
         if (row.assignment_origin !== null) {
           clearWeekAssignment(db, row.envelope_type, row.envelope_id, input.week_start);
           result.restored.push(titled);
+          touched.push(key);
         }
-      } else if (isCeiling && !confirmed.has(row.envelope_id)) {
+      } else if (!mayScale) {
+        // An unconfirmed ceiling must not keep an earlier mode's number
+        // while the plan says otherwise: back to standing, and ask.
+        if (row.assignment_origin === 'mode') {
+          clearWeekAssignment(db, row.envelope_type, row.envelope_id, input.week_start);
+          result.restored.push(titled);
+          touched.push(key);
+        }
         result.needs_confirmation.push({ ...change, billable: row.billable });
         continue;
       } else {
@@ -289,6 +407,7 @@ export function applyWeekMode(db: DB, input: ApplyWeekModeInput): ApplyWeekModeR
           origin: 'mode',
         });
         result.changed.push(change);
+        touched.push(key);
       }
       if (targetCount !== null) {
         result.surplus_instances.push(
@@ -303,8 +422,8 @@ export function applyWeekMode(db: DB, input: ApplyWeekModeInput): ApplyWeekModeR
       }
     }
     upsertPlanMode(db, input.week_start, input.mode, factor, input.note ?? null);
-    if (getWeekPlan(db, input.week_start)?.locked_at) {
-      lockWeekIntent(db, input.week_start, { relock: true });
+    if (getWeekPlan(db, input.week_start)?.locked_at && touched.length > 0) {
+      lockWeekIntent(db, input.week_start, { relock: true, only: touched });
       result.relocked = true;
     }
   });
@@ -327,18 +446,29 @@ export interface SnoozeResult {
   relocked: boolean;
 }
 
+/** Goals and habits under a floor project (its activities). */
+function activitiesOf(db: DB, key: EnvelopeKey, weekStart: string): (EnvelopeKey & { title: string })[] {
+  if (key.envelope_type !== 'project') return [];
+  return getEnvelopes(db, weekStart)
+    .filter((r) => r.umbrella_id === key.envelope_id)
+    .map((r) => ({ envelope_type: r.envelope_type, envelope_id: r.envelope_id, title: r.title }));
+}
+
 /**
  * Snooze one envelope for one week: it asks zero and is not counted
  * as missed. The row belongs to that week only, so the snooze ends at
  * the week boundary without anyone undoing it. Snoozing an activity
  * leaves its umbrella's total alone; snoozing a floor umbrella snoozes
- * its activities for the week.
+ * its activities for the week. The row it replaces (a hand-set or mode
+ * number) is remembered and comes back on unsnooze. A week that is
+ * already over for the envelope is refused.
  */
 export function snoozeEnvelope(
   db: DB,
   input: EnvelopeKey & { week_start: string; note?: string | null; skip_surplus?: boolean },
 ): SnoozeResult {
   assertMonday(input.week_start);
+  const key: EnvelopeKey = { envelope_type: input.envelope_type, envelope_id: input.envelope_id };
   let surplus: SurplusInstance[] = [];
   let relocked = false;
   let cascades: SnoozeResult['cascades_to'] = [];
@@ -351,6 +481,8 @@ export function snoozeEnvelope(
       note: input.note ?? null,
       origin: 'snooze',
     });
+    // After assignHours, which has verified the envelope exists.
+    assertEnvelopeWeekOpen(db, key, input.week_start, 'snooze');
     if (input.envelope_type === 'habit') {
       surplus = surplusInstances(
         db,
@@ -360,13 +492,9 @@ export function snoozeEnvelope(
         input.skip_surplus === true,
       );
     }
-    if (input.envelope_type === 'project') {
-      cascades = getEnvelopes(db, input.week_start)
-        .filter((r) => r.umbrella_id === input.envelope_id)
-        .map((r) => ({ envelope_type: r.envelope_type, envelope_id: r.envelope_id, title: r.title }));
-    }
+    cascades = activitiesOf(db, key, input.week_start);
     if (getWeekPlan(db, input.week_start)?.locked_at) {
-      lockWeekIntent(db, input.week_start, { relock: true });
+      lockWeekIntent(db, input.week_start, { relock: true, only: [key, ...cascades] });
       relocked = true;
     }
   })();
@@ -380,36 +508,60 @@ export function snoozeEnvelope(
   };
 }
 
-/** Undo a snooze: the standing target applies again. Refuses a funded row. */
+/**
+ * Undo a snooze. The row the snooze replaced comes back (a light
+ * week's number stays light); with nothing remembered the standing
+ * target applies again. Refuses a funded row.
+ */
 export function unsnoozeEnvelope(
   db: DB,
   input: EnvelopeKey & { week_start: string },
-): { cleared: boolean; relocked: boolean } {
+): { cleared: boolean; relocked: boolean; restored_minutes: number | null } {
   assertMonday(input.week_start);
+  const key: EnvelopeKey = { envelope_type: input.envelope_type, envelope_id: input.envelope_id };
   const row = db
     .prepare(
-      `SELECT minutes FROM assignments
+      `SELECT minutes, prior_minutes, prior_origin, prior_note FROM assignments
         WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
     )
     .get(input.envelope_type, input.envelope_id, input.week_start) as
-    | { minutes: number | null }
+    | {
+        minutes: number | null;
+        prior_minutes: number | null;
+        prior_origin: AssignmentOrigin | null;
+        prior_note: string | null;
+      }
     | undefined;
-  if (row === undefined) return { cleared: false, relocked: false };
+  if (row === undefined) return { cleared: false, relocked: false, restored_minutes: null };
   if (row.minutes !== null) {
     throw new Error(
       `${input.envelope_type} ${input.envelope_id} is not snoozed for ${input.week_start} ` +
         `(it has ${row.minutes}m assigned)`,
     );
   }
+  assertEnvelopeWeekOpen(db, key, input.week_start, 'unsnooze');
   let relocked = false;
+  const restore = row.prior_origin !== null && row.prior_minutes !== null;
   db.transaction(() => {
-    clearWeekAssignment(db, input.envelope_type, input.envelope_id, input.week_start);
+    if (restore) {
+      db.prepare(
+        `UPDATE assignments
+            SET minutes = prior_minutes, origin = prior_origin, note = prior_note,
+                prior_minutes = NULL, prior_origin = NULL, prior_note = NULL, updated_at = ?
+          WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+      ).run(now(), input.envelope_type, input.envelope_id, input.week_start);
+    } else {
+      clearWeekAssignment(db, input.envelope_type, input.envelope_id, input.week_start);
+    }
     if (getWeekPlan(db, input.week_start)?.locked_at) {
-      lockWeekIntent(db, input.week_start, { relock: true });
+      lockWeekIntent(db, input.week_start, {
+        relock: true,
+        only: [key, ...activitiesOf(db, key, input.week_start)],
+      });
       relocked = true;
     }
   })();
-  return { cleared: true, relocked };
+  return { cleared: true, relocked, restored_minutes: restore ? row.prior_minutes : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -437,8 +589,18 @@ export function setStandingTarget(
   if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0)) {
     throw new Error(`minutes must be a non-negative integer or null, got: ${minutes}`);
   }
-  const effective = input.effective_week ?? currentLocalWeekMonday(db);
+  const thisWeek = currentLocalWeekMonday(db);
+  const effective = input.effective_week ?? thisWeek;
   assertMonday(effective, 'effective_week');
+  // The standing row changes now, so the change cannot be dated later
+  // than now: the weeks in between would be judged against the wrong
+  // number. Backdating is allowed.
+  if (effective > thisWeek) {
+    throw new Error(
+      `effective_week ${effective} is in the future; a standing target changes from the ` +
+        `current week (${thisWeek}). For one week only, use assign_hours or set_week_mode.`,
+    );
+  }
   let previous: number | null = null;
   db.transaction(() => {
     if (type === 'project') {
@@ -457,7 +619,8 @@ export function setStandingTarget(
         throw new Error(`a goal needs a positive target; deactivate goal ${id} instead`);
       }
       previous = goal.target_minutes;
-      updateGoal(db, goal.id, { target_minutes: minutes });
+      // updateGoal records the change in target_history.
+      updateGoal(db, goal.id, { target_minutes: minutes }, { note: input.note ?? null, effective_week: effective });
     } else if (type === 'habit') {
       const habit = getHabit(db, Number(id));
       if (!habit) throw new Error(`habit ${id} not found`);
@@ -472,7 +635,9 @@ export function setStandingTarget(
     } else {
       throw new Error(`invalid envelope_type: ${String(type)}`);
     }
-    recordTargetChange(db, type, id, minutes, input.note ?? null, effective);
+    if (type !== 'goal' && previous !== minutes) {
+      recordTargetChange(db, type, id, minutes, input.note ?? null, effective, previous);
+    }
   })();
   return { envelope_type: type, envelope_id: id, previous_minutes: previous, minutes, effective_week: effective };
 }
@@ -504,14 +669,20 @@ export interface LockResult {
 
 /**
  * Snapshot the week's intent: one row per active envelope, after any
- * mode or snooze. A second call is a no-op unless `relock` is set; a
- * re-lock updates the intent, keeps the original, and counts as a
- * revision so the summary can say the plan moved.
+ * mode or snooze. A second call is a no-op unless `relock` is set.
+ *
+ * A re-lock counts as a revision and keeps each envelope's original
+ * intent beside the new one. With `only`, just those envelopes are
+ * revised (what a mode or snooze call actually changed); every other
+ * envelope keeps the intent it was locked with, so an edit made by
+ * hand after the lock is never folded in by an unrelated call.
+ * Envelopes created since the lock get their first intent row. A
+ * finished week cannot be locked or re-locked.
  */
 export function lockWeekIntent(
   db: DB,
   weekStart: string,
-  opts: { relock?: boolean } = {},
+  opts: { relock?: boolean; only?: EnvelopeKey[] } = {},
 ): LockResult {
   assertMonday(weekStart);
   const existing = getWeekPlan(db, weekStart);
@@ -524,6 +695,8 @@ export function lockWeekIntent(
   if (existing?.locked_at && !opts.relock) {
     return { plan: existing, intents: listIntents(), already_locked: true };
   }
+  assertWeekOpen(db, weekStart, existing?.locked_at ? 're-lock the week' : 'lock the week');
+  const only = opts.only ? new Set(opts.only.map((k) => `${k.envelope_type}:${k.envelope_id}`)) : null;
   db.transaction(() => {
     const stamp = now();
     if (!existing) {
@@ -532,18 +705,20 @@ export function lockWeekIntent(
       ).run(weekStart, stamp);
     }
     const firstLock = !existing?.locked_at;
-    const upsert = db.prepare(
-      `INSERT INTO week_intents
-         (week_start, envelope_type, envelope_id, title, direction,
+    const values = `(week_start, envelope_type, envelope_id, title, direction,
           original_minutes, intended_minutes, snoozed)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(week_start, envelope_type, envelope_id) DO UPDATE SET
+       ON CONFLICT(week_start, envelope_type, envelope_id)`;
+    const revise = db.prepare(
+      `INSERT INTO week_intents ${values} DO UPDATE SET
          title = excluded.title, direction = excluded.direction,
          intended_minutes = excluded.intended_minutes, snoozed = excluded.snoozed`,
     );
+    const addIfNew = db.prepare(`INSERT INTO week_intents ${values} DO NOTHING`);
     for (const row of getEnvelopes(db, weekStart)) {
       const intent = intentOf(row);
-      upsert.run(
+      const scoped = firstLock || only === null || only.has(`${row.envelope_type}:${row.envelope_id}`);
+      (scoped ? revise : addIfNew).run(
         weekStart,
         row.envelope_type,
         row.envelope_id,
@@ -570,7 +745,15 @@ export function lockWeekIntent(
   return { plan: getWeekPlan(db, weekStart) as WeekPlan, intents: listIntents(), already_locked: false };
 }
 
-export type KeptStatus = 'kept' | 'missed' | 'over' | 'snoozed' | 'no_target' | 'inactive';
+export type KeptStatus =
+  | 'kept'
+  | 'missed'
+  | 'over'
+  | 'snoozed'
+  | 'no_target'
+  | 'inactive'
+  /** An unlocked past week whose target at the time was never recorded. */
+  | 'no_record';
 
 export interface EnvelopeSummary extends EnvelopeKey {
   title: string;
@@ -603,18 +786,32 @@ function fmtHours(minutes: number): string {
   return `${Number.isInteger(h) ? h : Number(h.toFixed(2))}h`;
 }
 
-function weekEndMs(db: DB, weekStart: string): number {
-  const zones = listCategories(db).map((c) => c.timezone || 'UTC');
-  if (zones.length === 0) zones.push('UTC');
-  return Math.max(...zones.map((tz) => Date.parse(weekRange(weekStart, tz).endIso)));
+/** When an envelope was created, or NaN when unknown. */
+function envelopeCreatedMs(db: DB, key: EnvelopeKey): number {
+  const created =
+    key.envelope_type === 'project'
+      ? getProject(db, key.envelope_id)?.created_at
+      : key.envelope_type === 'goal'
+        ? getGoal(db, Number(key.envelope_id))?.created_at
+        : getHabit(db, Number(key.envelope_id))?.created_at;
+  if (!created) return NaN;
+  // Canonical stamps are ISO with Z; SQL-default ones are 'YYYY-MM-DD HH:MM:SS' UTC.
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(created) ? created : `${created.replace(' ', 'T')}Z`;
+  return Date.parse(iso);
 }
 
 /**
  * "You set out to do X and did Y." Compares the locked intent with
- * confirmed time, per envelope and for the week. A week that was never
- * locked is judged against its week rows, else the standing target in
- * force that week (`target_history`), and reports `locked: false`.
- * Snoozed and untargeted envelopes are excluded from the verdict.
+ * confirmed time, per envelope and for the week.
+ *
+ * A week that was never locked reports `locked: false` and is judged
+ * against its week rows, else the standing target. For a past week
+ * that is the target in force then (`target_history`): an envelope
+ * with no recorded change has had its current target all along; one
+ * whose history starts after that week has no recorded intent for it
+ * (`no_record`, not kept or missed); one that did not exist yet is
+ * left out. Snoozed, untargeted and unrecorded envelopes are excluded
+ * from the verdict.
  */
 export function getWeekSummary(db: DB, weekStart: string): WeekSummary {
   assertMonday(weekStart);
@@ -630,6 +827,7 @@ export function getWeekSummary(db: DB, weekStart: string): WeekSummary {
     intended: number | null;
     original: number | null;
     snoozed: boolean;
+    unrecorded?: boolean;
   };
   let intents: Intent[];
   if (locked) {
@@ -648,24 +846,43 @@ export function getWeekSummary(db: DB, weekStart: string): WeekSummary {
       snoozed: i.snoozed === 1,
     }));
   } else {
-    intents = rows.map((row) => {
+    const past = weekStart < currentLocalWeekMonday(db);
+    intents = [];
+    for (const row of rows) {
+      const key = { envelope_type: row.envelope_type, envelope_id: row.envelope_id };
       const { minutes, snoozed } = intentOf(row);
       let intended = minutes;
-      // No explicit row that week: judge against the standing target
-      // in force then, when history knows it.
-      if (!snoozed && row.assignment_origin === null) {
-        const then = standingTargetAt(db, row.envelope_type, row.envelope_id, weekStart);
-        if (then !== undefined) intended = then;
+      let unrecorded = false;
+      if (past) {
+        // Not created until after that week ended: nothing to judge.
+        const createdMs = envelopeCreatedMs(db, key);
+        const { endIso } = envelopeWeekRange(db, row.envelope_type, row.envelope_id, weekStart);
+        if (!Number.isNaN(createdMs) && createdMs >= Date.parse(endIso)) continue;
+        // No explicit row that week: the standing target in force then.
+        if (!snoozed && row.assignment_origin === null) {
+          const then = standingTargetAt(db, row.envelope_type, row.envelope_id, weekStart);
+          if (then !== undefined) {
+            // NULL: a project had no target; a goal or habit had no
+            // standing row, so its derived ask applied.
+            intended =
+              then !== null || row.envelope_type === 'project'
+                ? then
+                : derivedAsk(db, row.envelope_type, row.envelope_id, weekStart);
+          } else if (hasTargetHistory(db, row.envelope_type, row.envelope_id)) {
+            unrecorded = true;
+          }
+        }
       }
-      return {
-        key: { envelope_type: row.envelope_type, envelope_id: row.envelope_id },
+      intents.push({
+        key,
         title: row.title,
         direction: row.direction,
         intended,
         original: intended,
         snoozed,
-      };
-    });
+        unrecorded,
+      });
+    }
   }
 
   const envelopes: EnvelopeSummary[] = intents.map((intent) => {
@@ -679,6 +896,9 @@ export function getWeekSummary(db: DB, weekStart: string): WeekSummary {
     } else if (did === null) {
       status = 'inactive';
       line = 'No longer active.';
+    } else if (intent.unrecorded) {
+      status = 'no_record';
+      line = `No recorded intent for this week; did ${fmtHours(did)}.`;
     } else if (intent.intended === null || (intent.direction === 'floor' && intent.intended === 0)) {
       status = 'no_target';
       line = `No target; did ${fmtHours(did)}.`;
