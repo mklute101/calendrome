@@ -190,6 +190,11 @@ CREATE TABLE IF NOT EXISTS assignments (
   -- Who wrote the row: 'manual' | 'mode' | 'snooze'. A week mode only
   -- rewrites its own rows. Added by migrate() on existing databases.
   origin         TEXT NOT NULL DEFAULT 'manual',
+  -- What a snooze replaced (minutes, origin, note), so unsnooze can
+  -- restore it. NULL when the snooze replaced nothing.
+  prior_minutes  INTEGER,
+  prior_origin   TEXT,
+  prior_note     TEXT,
   PRIMARY KEY (envelope_type, envelope_id, week_start)
 );
 

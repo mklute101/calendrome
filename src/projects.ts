@@ -145,7 +145,7 @@ export function updateProject(
       const before = getProject(db, id)?.weekly_budget_minutes ?? null;
       setStandingProjectMinutes(db, id, weekly_budget_minutes);
       if (before !== weekly_budget_minutes) {
-        recordTargetChange(db, 'project', id, weekly_budget_minutes, null);
+        recordTargetChange(db, 'project', id, weekly_budget_minutes, null, undefined, before);
       }
     }
   })();

@@ -173,11 +173,19 @@ export interface TargetHistoryRow {
   created_at: string;
 }
 
+/** The effective_week of a baseline target_history row: "always". */
+export const BASELINE_WEEK = '1970-01-05';
+
 /**
  * Append one standing-target change. `effectiveWeek` defaults to the
  * local Monday of the week the change is made in, so the current week
  * and every later one are judged against the new number while earlier
  * weeks keep the old one.
+ *
+ * `previous` is the value in force before this change. When the
+ * envelope has no history yet, it is written first as a baseline row,
+ * so earlier weeks are judged against what the target was then and not
+ * against the new number. Pass `undefined` for a brand-new envelope.
  */
 export function recordTargetChange(
   db: DB,
@@ -186,12 +194,29 @@ export function recordTargetChange(
   minutes: number | null,
   note: string | null,
   effectiveWeek: string = currentLocalWeekMonday(db),
+  previous?: number | null,
 ): void {
-  db.prepare(
+  const insert = db.prepare(
     `INSERT INTO target_history
        (envelope_type, envelope_id, minutes, effective_week, note, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(type, id, minutes, effectiveWeek, note, now());
+  );
+  if (previous !== undefined) {
+    const any = db
+      .prepare('SELECT 1 FROM target_history WHERE envelope_type = ? AND envelope_id = ? LIMIT 1')
+      .get(type, id);
+    if (!any) insert.run(type, id, previous, BASELINE_WEEK, 'baseline', now());
+  }
+  insert.run(type, id, minutes, effectiveWeek, note, now());
+}
+
+/** True when the envelope has any recorded standing change. */
+export function hasTargetHistory(db: DB, type: string, id: string): boolean {
+  return (
+    db
+      .prepare('SELECT 1 FROM target_history WHERE envelope_type = ? AND envelope_id = ? LIMIT 1')
+      .get(type, id) !== undefined
+  );
 }
 
 /** Standing changes for one envelope (or all), oldest first. */

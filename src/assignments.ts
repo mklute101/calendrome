@@ -52,6 +52,10 @@ export interface Assignment {
   note: string | null;
   updated_at: string;
   origin: AssignmentOrigin;
+  /** What a snooze replaced; restored by unsnooze. */
+  prior_minutes: number | null;
+  prior_origin: AssignmentOrigin | null;
+  prior_note: string | null;
 }
 
 /** Who wrote a week row; a week mode only rewrites its own. */
@@ -174,6 +178,20 @@ export function standingDefault(
     )
     .get(type, id) as { minutes: number | null } | undefined;
   if (standing?.minutes != null) return standing.minutes;
+  return derivedAsk(db, type, id, weekStart);
+}
+
+/**
+ * A goal's or habit's ask when no standing row replaces it: the goal's
+ * weekly ask, or the habit's instances-per-week x duration (0 once
+ * retired).
+ */
+export function derivedAsk(
+  db: DB,
+  type: 'goal' | 'habit',
+  id: string,
+  weekStart: string,
+): number {
   if (type === 'goal') {
     return goalProgress(db, Number(id), weekStart).weekly_ask;
   }
@@ -252,10 +270,21 @@ export function assignHours(db: DB, input: AssignHoursInput): Assignment {
     `INSERT INTO assignments (envelope_type, envelope_id, week_start, minutes, note, updated_at, origin)
      VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(envelope_type, envelope_id, week_start)
-     DO UPDATE SET minutes = excluded.minutes,
-                   note = excluded.note,
-                   updated_at = excluded.updated_at,
-                   origin = excluded.origin`,
+     DO UPDATE SET
+       -- A snooze remembers the funded row it replaces (a second snooze
+       -- keeps what the first one remembered); any funded write forgets it.
+       prior_minutes = CASE WHEN excluded.minutes IS NULL
+                            THEN COALESCE(assignments.minutes, assignments.prior_minutes) END,
+       prior_origin  = CASE WHEN excluded.minutes IS NULL
+                            THEN CASE WHEN assignments.minutes IS NOT NULL
+                                      THEN assignments.origin ELSE assignments.prior_origin END END,
+       prior_note    = CASE WHEN excluded.minutes IS NULL
+                            THEN CASE WHEN assignments.minutes IS NOT NULL
+                                      THEN assignments.note ELSE assignments.prior_note END END,
+       minutes = excluded.minutes,
+       note = excluded.note,
+       updated_at = excluded.updated_at,
+       origin = excluded.origin`,
   ).run(
     input.envelope_type,
     input.envelope_id,
@@ -316,7 +345,8 @@ export function pullHours(db: DB, input: PullHoursInput): EnvelopeMove {
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(envelope_type, envelope_id, week_start)
      DO UPDATE SET minutes = excluded.minutes, updated_at = excluded.updated_at,
-                   origin = 'manual'`,
+                   origin = 'manual',
+                   prior_minutes = NULL, prior_origin = NULL, prior_note = NULL`,
   );
 
   // Current assigned minutes through the one resolution (#173): the

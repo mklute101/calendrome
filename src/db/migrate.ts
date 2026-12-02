@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DB } from './connection.js';
 import { now } from '../clock.js';
-import { STANDING_WEEK } from '../standing-assignments.js';
+import { currentLocalWeekMonday } from '../categories.js';
+import { BASELINE_WEEK, STANDING_WEEK } from '../standing-assignments.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -275,14 +276,16 @@ export function foldWeeklyBudgetColumn(db: DB): void {
   }).immediate();
 }
 
-/** The effective_week of a baseline target_history row: "always". */
-export const BASELINE_WEEK = '1970-01-05';
+export { BASELINE_WEEK };
 
 /**
  * Unified envelope migration (docs/unified-envelope.md). Additive and
  * idempotent: new columns with defaults, plus one baseline
- * `target_history` row per standing target. No existing row is
- * rewritten or deleted, so every time total is unchanged.
+ * `target_history` row per standing target. No minutes are rewritten
+ * or deleted, so every time total is unchanged. The only existing
+ * value it touches is the new `origin` label on week rows that were
+ * already snoozes (NULL minutes): they are marked 'snooze' so a week
+ * mode leaves them alone.
  *
  * `billable` is seeded from the invoicing link exactly once, when the
  * column is first added, so a later manual `billable = 0` survives
@@ -302,6 +305,22 @@ export function migrateUnifiedEnvelope(db: DB): void {
     if (!hasColumn(db, 'assignments', 'origin')) {
       db.exec("ALTER TABLE assignments ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'");
     }
+    // What a snooze replaced, so unsnooze can put it back.
+    for (const [column, type] of [
+      ['prior_minutes', 'INTEGER'],
+      ['prior_origin', 'TEXT'],
+      ['prior_note', 'TEXT'],
+    ]) {
+      if (!hasColumn(db, 'assignments', column)) {
+        db.exec(`ALTER TABLE assignments ADD COLUMN ${column} ${type}`);
+      }
+    }
+    // A week row with NULL minutes is a snooze whoever wrote it; rows
+    // that predate `origin` took the 'manual' default.
+    db.prepare(
+      `UPDATE assignments SET origin = 'snooze'
+        WHERE minutes IS NULL AND week_start <> ? AND origin <> 'snooze'`,
+    ).run(STANDING_WEEK);
     // Baseline history for standing rows that predate the table.
     db.prepare(
       `INSERT INTO target_history
@@ -313,5 +332,50 @@ export function migrateUnifiedEnvelope(db: DB): void {
                            WHERE h.envelope_type = a.envelope_type
                              AND h.envelope_id = a.envelope_id)`,
     ).run(BASELINE_WEEK, now(), STANDING_WEEK);
+    reconcileTargetHistory(db);
   }).immediate();
+}
+
+/**
+ * Keep `target_history` in step with the live standing rows. A build
+ * that predates the history table can still write a standing row
+ * (branch switching); its change would otherwise never be recorded and
+ * past weeks would be judged against a number that is no longer true.
+ * The correction is dated to the current week: the real date of the
+ * change is unknown, and earlier weeks keep the last recorded value.
+ */
+function reconcileTargetHistory(db: DB): void {
+  const latest = db.prepare(
+    `SELECT minutes FROM target_history
+      WHERE envelope_type = ? AND envelope_id = ?
+      ORDER BY effective_week DESC, id DESC LIMIT 1`,
+  );
+  const envelopes = db
+    .prepare(
+      `SELECT DISTINCT envelope_type, envelope_id FROM target_history
+        WHERE envelope_type IN ('project', 'habit')`,
+    )
+    .all() as { envelope_type: string; envelope_id: string }[];
+  if (envelopes.length === 0) return;
+  const standing = db.prepare(
+    `SELECT minutes FROM assignments
+      WHERE envelope_type = ? AND envelope_id = ? AND week_start = ?`,
+  );
+  const insert = db.prepare(
+    `INSERT INTO target_history
+       (envelope_type, envelope_id, minutes, effective_week, note, created_at)
+     VALUES (?, ?, ?, ?, 'reconciled', ?)`,
+  );
+  let week: string | null = null;
+  for (const e of envelopes) {
+    const live =
+      (standing.get(e.envelope_type, e.envelope_id, STANDING_WEEK) as
+        | { minutes: number | null }
+        | undefined)?.minutes ?? null;
+    const recorded = (latest.get(e.envelope_type, e.envelope_id) as { minutes: number | null })
+      .minutes;
+    if (live === recorded) continue;
+    week ??= currentLocalWeekMonday(db);
+    insert.run(e.envelope_type, e.envelope_id, live, week, now());
+  }
 }
