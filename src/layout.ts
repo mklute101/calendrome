@@ -8,6 +8,9 @@
  * when the week is in progress. The fill is greedy and deterministic:
  * largest need first, one block per envelope per pass, each pass
  * choosing the day that envelope has the least on, earliest free slot.
+ * A proposed block is taken out of every category's free time, so two
+ * envelopes are never proposed for the same hour. A ceiling is filled
+ * up to its cap: the cap is the hours the week plans for it.
  *
  * It is a proposal generator, not an optimiser, and it never writes
  * unless `apply` is set. Habits are left out: their instances already
@@ -223,11 +226,12 @@ export function proposeWeekLayout(
           minutes = roomMin;
         }
         const end = start + minutes * 60_000;
-        // Carve the block out of the free list.
-        const rest: Interval[] = [];
-        if (start > slot.start) rest.push({ start: slot.start, end: start });
-        if (end < slot.end) rest.push({ start: end, end: slot.end });
-        slots.splice(i, 1, ...rest);
+        // Carve the block out of every category's free list, not just
+        // this one: a person is in one place at a time, so an hour that
+        // is free in two categories can only be proposed once.
+        for (const [categoryId, list] of free) {
+          free.set(categoryId, subtractIntervals(list, [{ start, end }]));
+        }
         blocks.push({
           envelope_type: c.type,
           envelope_id: c.row.envelope_id,
