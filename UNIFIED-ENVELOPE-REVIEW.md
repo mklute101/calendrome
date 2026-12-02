@@ -61,8 +61,10 @@ Not built:
 
 ## Migration
 
-`migrateUnifiedEnvelope` runs inside `migrate()`. It only adds columns
-and tables and writes baseline history rows; it rewrites nothing. An
+`migrateUnifiedEnvelope` runs inside `migrate()`. It adds columns and
+tables, writes baseline history rows, and relabels week rows that were
+already snoozes (`minutes NULL`) as `origin = 'snooze'`; it rewrites no
+minutes. An
 older build fails against a migrated database only if it selects columns
 by position; restart every MCP server and the GUI after switching
 branches, as with #173.
@@ -86,10 +88,60 @@ not point it at a real database until the branch is reviewed.
 
 ## Verification
 
+After the second pass:
+
 - `npx tsc --noEmit`: clean
-- `npx vitest run`: 671 passed, 60 files (26 new tests)
+- `npx vitest run`: 708 passed, 61 files (63 tests for this work: 26 in
+  `tests/unified-envelope.test.ts`, 37 in
+  `tests/unified-envelope-regressions.test.ts`)
 - `npm run build`: clean
 - `npm run test:e2e`: 19 passed
+
+## Second pass
+
+An independent review found ten defects in the first build. All ten are
+fixed; each has a regression test that fails on the first build. The
+list, with what changed, is in `docs/unified-envelope.md` under "Second
+pass". In short:
+
+| # | Defect | Fix |
+|---|---|---|
+| 1 | Unlocked past weeks judged against today's target | History keeps the replaced value; `update_goal` records; weeks before an envelope existed are left out; unknowable reads `no_record` |
+| 2 | `normal` rounded targets to 15 minutes | Factor 1 is exact |
+| 3 | Any mode or snooze re-snapshotted the whole lock; finished weeks could be re-locked | Re-lock scoped to what the call changed; finished weeks refused |
+| 4 | Cleared habit target read "no target" in the summary | Falls back to the frequency ask |
+| 5 | Unconfirmed ceiling kept the previous mode's row | Reverts to standing, reported under `needs_confirmation` |
+| 6 | Snoozes from before the migration labelled manual | Migration labels them `snooze` |
+| 7 | Layout proposed one hour to two categories | A block comes out of every category's free time |
+| 8 | `set_standing_target` without `minutes` removed the target | Error; removal needs `minutes: null` or `clear: true` |
+| 9 | `set_week_mode` saved factors before validating | One transaction |
+| 10 | Snooze discarded the row it replaced | Remembered on the row, restored by unsnooze |
+
+Reviewer concerns that turned out real and are fixed: surplus habit
+sessions used the fixed slot time of a session that had been moved; a
+future-dated standing change took effect immediately; a standing row
+written outside the history (an older build) was never recorded. With
+mixed category timezones, snooze now defaults to the envelope's own week.
+
+Kept as intended: the layout fills a ceiling up to its cap; activities
+of a snoozed umbrella take the week's mode.
+
+New in the schema: `assignments.prior_minutes`, `prior_origin`,
+`prior_note`. New behaviour to know about: a mode, lock or snooze on a
+week that is already over is an error, and `set_standing_target` with a
+future `effective_week` is an error.
+
+Coverage added with categories on America/Chicago: Sunday evening and
+Monday early morning, an evening entry whose UTC day is in the next
+week, mixed category timezones, and the spring-forward and fall-back
+weeks including the transition day (167 and 169 hour weeks, 11 and 13
+hour mornings in the layout). The migration test starts from the schema
+as it was before this work (`tests/fixtures/`).
+
+Not addressed: the migration still takes a short write transaction on
+every boot (covered by the 5s busy timeout). `get_project_budget` and
+`get_envelopes` still disagree for a floor project (listed under "Where
+it stops").
 
 ## Look at these first
 
