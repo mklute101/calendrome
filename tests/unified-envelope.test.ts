@@ -365,12 +365,15 @@ describe('kept week', () => {
   });
 
   it('history counts kept weeks and the modes chosen', () => {
+    // The clock walks forward: a mode and a lock belong to the week they are made in.
+    process.env.CALENDROME_NOW = '2026-06-29T08:00:00Z';
     const db = freshDb();
     createProject(db, { id: 'fit', name: 'Fitness', prefix: 'FIT', weekly_budget_minutes: 120, target_direction: 'floor', category_id: 'personal' });
     confirm(db, { project_id: 'fit', start: '2026-07-01T23:00:00Z', minutes: 120 }); // week of 06-29: kept
-    confirm(db, { project_id: 'fit', start: '2026-07-08T23:00:00Z', minutes: 60 }); //  week of 07-06: light, kept
+    process.env.CALENDROME_NOW = '2026-07-06T08:00:00Z';
     applyWeekMode(db, { week_start: '2026-07-06', mode: 'light' });
     lockWeekIntent(db, '2026-07-06');
+    confirm(db, { project_id: 'fit', start: '2026-07-08T23:00:00Z', minutes: 60 }); //  week of 07-06: light, kept
     process.env.CALENDROME_NOW = '2026-07-21T08:00:00Z'; // week of 07-13: nothing done
     const history = getKeptWeeks(db, { weeks: 3 });
     expect(history.weeks.map((w) => [w.week_start, w.kept])).toEqual([
