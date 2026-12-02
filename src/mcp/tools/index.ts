@@ -93,6 +93,7 @@ import {
 } from '../../categories.js';
 import { computeWeekSupply, notePlacedEntry } from '../../supply.js';
 import { buildWeekInsights } from '../../insights.js';
+import { buildWrapped, defaultWrappedYear } from '../../wrapped.js';
 import {
   createAvailabilityOverride,
   listAvailabilityOverrides,
@@ -3382,6 +3383,48 @@ export function buildTools(
       async handler(args) {
         const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
         return buildWeekInsights(db, weekStart, { weeks: args?.weeks });
+      },
+    },
+
+    /**
+     * Calendrome Wrapped: one calendar year of confirmed time as a
+     * fixed-order deck of review cards — totals, top projects, a
+     * four-letter planning archetype (planning P/I, chronotype L/O,
+     * estimate D/R, focus M/J), the shape of the year by week, the
+     * deep-work hour, the task with the most sessions, habit streaks,
+     * goal hours, kept weeks, agent runs and one roast. A card whose
+     * data is empty is `null` and absent from `deck`. Numbers and
+     * letters only; the GUI's `#/wrapped` view adds the copy.
+     *
+     * @example
+     * get_wrapped({ year: 2026 })
+     *
+     * @see get_week_insights, get_kept_weeks, get_timesheet_summary
+     */
+    {
+      name: 'get_wrapped',
+      description:
+        'Read-only year in review (Spotify Wrapped style): totals, top 5 ' +
+        'projects by confirmed work, a four-letter planning archetype with ' +
+        'the ratios behind each letter, minutes per week (shape), minutes ' +
+        'per local hour (deep_hour), the completed task with the most ' +
+        'sessions (got_away), habit completions and streaks, goal hours, ' +
+        'kept weeks, agent runs and one roast fact. `deck` lists the cards ' +
+        'that have data, in order. year defaults to the current local year; ' +
+        'category_id limits projects to one category.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          year: { type: 'integer', description: 'Calendar year (default: the current local year).' },
+          category_id: {
+            type: 'string',
+            description: 'Only projects in this category (e.g. work). Default: all.',
+          },
+        },
+      },
+      async handler(args) {
+        const year = args?.year ?? defaultWrappedYear(db);
+        return buildWrapped(db, year, { category_id: args?.category_id ?? null });
       },
     },
 

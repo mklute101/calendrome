@@ -76,6 +76,7 @@ describe('MCP tools layer', () => {
       'get_kept_weeks',
       'get_supply',
       'get_week_insights',
+      'get_wrapped',
       'get_project_budget',
       'get_all_budgets',
       'get_week_layout',
