@@ -21,6 +21,7 @@ import {
   placeTask,
   unplaceTask,
   placeGoalBlock,
+  placeEnvelopeBlock,
   type PlaceTaskResult,
   type UnplaceTaskResult,
 } from '../placement.js';
@@ -52,6 +53,22 @@ import {
   type EnvelopeMove,
   type PullHoursInput,
 } from '../assignments.js';
+import {
+  applyWeekMode,
+  getModeFactors,
+  getWeekPlan,
+  getWeekSummary,
+  lockWeekIntent,
+  snoozeEnvelope,
+  unsnoozeEnvelope,
+  WEEK_MODES,
+  type ApplyWeekModeResult,
+  type EnvelopeKey,
+  type LockResult,
+  type SnoozeResult,
+  type WeekMode,
+  type WeekSummary,
+} from '../week-plan.js';
 
 function getEntry(db: DB, id: number): TimeEntryRow {
   const row = db
@@ -335,4 +352,110 @@ export function guiAssign(db: DB, args: AssignHoursInput): { assignment: Assignm
  */
 export function guiPull(db: DB, args: PullHoursInput): { move: EnvelopeMove } {
   return { move: pullHours(db, args) };
+}
+
+// ---------------------------------------------------------------------------
+// Unified envelope controls (docs/unified-envelope.md): week mode,
+// one-week snooze, task-less blocks and the kept-week line. Thin
+// wrappers over `src/week-plan.ts` and `placeEnvelopeBlock`, the same
+// functions behind `set_week_mode`, `snooze_envelope`,
+// `unsnooze_envelope`, `lock_week_intent`, `get_week_summary` and
+// `place_block`.
+// ---------------------------------------------------------------------------
+
+export interface WeekPlanPayload {
+  week: string;
+  mode: WeekMode;
+  factor: number;
+  /** The configured factor per mode, for the switch's labels. */
+  factors: Record<WeekMode, number>;
+  locked_at: string | null;
+  revisions: number;
+  /** The week is over in every category: its plan is a record now. */
+  finished: boolean;
+  summary: WeekSummary;
+}
+
+/**
+ * The week's plan state for the mode switch and the kept-week line:
+ * mode, lock state and the "set out to do X, did Y" summary. A week
+ * nobody planned reads as `normal`, unlocked.
+ */
+export function buildWeekPlanPayload(db: DB, week: string): WeekPlanPayload {
+  const summary = getWeekSummary(db, week);
+  const plan = getWeekPlan(db, week);
+  const factors = getModeFactors(db);
+  const mode = plan?.mode ?? 'normal';
+  return {
+    week,
+    mode,
+    factor: plan?.factor ?? factors[mode],
+    factors,
+    locked_at: plan?.locked_at ?? null,
+    revisions: plan?.revisions ?? 0,
+    finished: !summary.in_progress,
+    summary,
+  };
+}
+
+/**
+ * Apply a week mode (same as the `set_week_mode` MCP tool). Ceilings
+ * the mode would scale come back under `needs_confirmation` with
+ * nothing written for them; the client asks, then calls again with
+ * their ids in `confirm_ceilings`. A finished week throws.
+ */
+export function guiWeekMode(
+  db: DB,
+  args: {
+    week_start: string;
+    mode: WeekMode;
+    confirm_ceilings?: string[];
+    override_manual?: boolean;
+  },
+): ApplyWeekModeResult {
+  if (!WEEK_MODES.includes(args.mode)) {
+    throw new Error(`mode must be one of ${WEEK_MODES.join(', ')}, got: ${String(args.mode)}`);
+  }
+  return applyWeekMode(db, args);
+}
+
+/** Lock the week's intent (same as `lock_week_intent`); a second call is a no-op. */
+export function guiWeekLock(db: DB, week: string): LockResult {
+  return lockWeekIntent(db, week);
+}
+
+/** One-week snooze of an envelope or activity (same as `snooze_envelope`). */
+export function guiEnvelopeSnooze(
+  db: DB,
+  args: EnvelopeKey & { week_start: string },
+): SnoozeResult {
+  return snoozeEnvelope(db, args);
+}
+
+/** Undo a snooze (same as `unsnooze_envelope`); the replaced row comes back. */
+export function guiEnvelopeUnsnooze(
+  db: DB,
+  args: EnvelopeKey & { week_start: string },
+): { cleared: boolean; relocked: boolean; restored_minutes: number | null } {
+  return unsnoozeEnvelope(db, args);
+}
+
+/**
+ * Place a task-less block against a project or goal (same as the
+ * `place_block` MCP tool). No calendar event; the block is named after
+ * its envelope.
+ */
+export function guiPlaceBlock(
+  db: DB,
+  args: {
+    envelope_type: 'project' | 'goal' | 'habit';
+    envelope_id: string;
+    start: string;
+    duration_minutes?: number;
+    end?: string;
+  },
+): { entry: TimeEntryRow; note?: string } {
+  const result = placeEnvelopeBlock(db, args);
+  const note = notePlacedEntry(db, result.entry.id);
+  return note ? { ...result, note } : result;
 }

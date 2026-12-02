@@ -36,6 +36,15 @@ export type DragSource =
   | { kind: 'place'; task: Task; color: string }
   | { kind: 'place-goal'; goal: Goal; color: string }
   | { kind: 'place-habit'; habit: HabitScore; color: string }
+  /** A task-less block dragged from an envelope rail row (place_block). */
+  | {
+      kind: 'place-block';
+      envelope_type: 'project' | 'goal';
+      envelope_id: string;
+      title: string;
+      durationMinutes: number;
+      color: string;
+    }
   | { kind: 'move-habit'; habit: HabitInstance; color: string };
 
 export interface DragGhost {
@@ -90,6 +99,8 @@ export function useTimelineDrag(opts: {
             ? source.goal.title
             : source.kind === 'place-habit'
               ? source.habit.title
+              : source.kind === 'place-block'
+                ? source.title
               : source.kind === 'move-habit'
                 ? source.habit.habit_title
                 : placementLabel(source.placement);
@@ -100,6 +111,8 @@ export function useTimelineDrag(opts: {
             ? (source.goal.min_chunk_minutes ?? 60)
             : source.kind === 'place-habit'
               ? source.habit.duration_minutes
+              : source.kind === 'place-block'
+                ? source.durationMinutes
               : source.kind === 'move-habit'
                 ? source.habit.habit_duration
                 : source.placement.duration_minutes;
@@ -107,7 +120,10 @@ export function useTimelineDrag(opts: {
       // Panel-origin drags have no origin block on the grid to
       // measure a grab offset against.
       const fromPanel =
-        source.kind === 'place' || source.kind === 'place-goal' || source.kind === 'place-habit';
+        source.kind === 'place' ||
+        source.kind === 'place-goal' ||
+        source.kind === 'place-habit' ||
+        source.kind === 'place-block';
       const blockRect =
         !fromPanel
           ? (e.currentTarget.closest('.timeline-block') ?? e.currentTarget).getBoundingClientRect()

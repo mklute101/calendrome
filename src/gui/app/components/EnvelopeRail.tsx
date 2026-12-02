@@ -10,8 +10,11 @@ import { groupEnvelopes, rowState, STATE_LABEL } from '../lib/envelope-state';
  * every envelope under the active category view grouped category ->
  * project, with goals and habits nested under their project. Bars and
  * fractions are colored by state (on track / underfunded / overspent /
- * snoozed), never by project — the project is the dot. Read-only; the
- * writes (assign, pull) live in `#/budget`, one click away.
+ * snoozed), never by project — the project is the dot. Assign and pull
+ * live in `#/budget`, one click away; the rail itself carries the
+ * one-week snooze (an envelope or activity asks 0 this week and is not
+ * counted as missed) and, in the timeline view, a project or goal row
+ * drags onto the grid as a task-less block.
  *
  * Collapses to a narrow strip (localStorage pref) so a small window
  * keeps seven usable day columns.
@@ -23,6 +26,10 @@ export function EnvelopeRail({
   collapsed,
   onToggle,
   budgetHref,
+  onSnooze,
+  onUnsnooze,
+  onBlockDragStart,
+  readOnly = false,
 }: {
   /** Already filtered to the active category view. */
   envelopes: BudgetEnvelope[];
@@ -31,6 +38,12 @@ export function EnvelopeRail({
   collapsed: boolean;
   onToggle: () => void;
   budgetHref: string;
+  onSnooze?: (row: BudgetEnvelope) => void;
+  onUnsnooze?: (row: BudgetEnvelope) => void;
+  /** Timeline view only: drag a project or goal row to place a block. */
+  onBlockDragStart?: (e: React.PointerEvent, row: BudgetEnvelope) => void;
+  /** A finished week: no snooze controls. */
+  readOnly?: boolean;
 }) {
   const tba = supply?.to_be_assigned_minutes ?? null;
   const over = tba !== null && tba < 0;
@@ -88,7 +101,14 @@ export function EnvelopeRail({
           <section className="rail-group" key={g.category}>
             <h3 className="rail-group-head">{g.category}</h3>
             {g.rows.map((row) => (
-              <RailRow key={`${row.envelope_type}:${row.envelope_id}`} row={row} color={colorOf(meta, row.project_id)} />
+              <RailRow
+                key={`${row.envelope_type}:${row.envelope_id}`}
+                row={row}
+                color={colorOf(meta, row.project_id)}
+                onSnooze={readOnly ? undefined : onSnooze}
+                onUnsnooze={readOnly ? undefined : onUnsnooze}
+                onBlockDragStart={row.envelope_type === 'habit' ? undefined : onBlockDragStart}
+              />
             ))}
           </section>
         ))}
@@ -97,8 +117,28 @@ export function EnvelopeRail({
   );
 }
 
-function RailRow({ row, color }: { row: BudgetEnvelope; color: string }) {
+function RailRow({
+  row,
+  color,
+  onSnooze,
+  onUnsnooze,
+  onBlockDragStart,
+}: {
+  row: BudgetEnvelope;
+  color: string;
+  onSnooze?: (row: BudgetEnvelope) => void;
+  onUnsnooze?: (row: BudgetEnvelope) => void;
+  onBlockDragStart?: (e: React.PointerEvent, row: BudgetEnvelope) => void;
+}) {
   const state = rowState(row);
+  const snoozed = row.funding === 'snoozed';
+  // Whole-row drag, same contract as the panel rows (#138): buttons
+  // and links inside the row keep their clicks.
+  const startRowDrag = (e: React.PointerEvent) => {
+    if (!onBlockDragStart) return;
+    if ((e.target as HTMLElement).closest('button, a, input')) return;
+    onBlockDragStart(e, row);
+  };
   const activity = row.activity.confirmed_minutes + row.activity.scheduled_minutes;
   const sub = row.envelope_type !== 'project';
   // Caps overflow (red past the assignment line); floors never do — a
@@ -120,17 +160,20 @@ function RailRow({ row, color }: { row: BudgetEnvelope; color: string }) {
         : `${fmtHours(activity)}/${fmtHours(row.assigned)}`;
   // Floors (goal/habit) explain themselves only when something is
   // owed; caps only when blown. "On track" is silence.
-  const note =
-    row.funding === 'overspent'
+  const note = snoozed
+    ? 'asks 0 this week'
+    : row.funding === 'overspent'
       ? `over by ${fmtHours(activity - (row.assigned ?? 0))}`
       : row.funding === 'underfunded'
         ? `${fmtHours(row.needed_minutes)} more needed`
         : null;
   return (
     <div
-      className={`rail-row st-${state}${sub ? ' rail-sub' : ''} rail-${row.envelope_type}`}
+      className={`rail-row st-${state}${sub ? ' rail-sub' : ''} rail-${row.envelope_type}${snoozed ? ' rail-snoozed' : ''}${onBlockDragStart ? ' rail-draggable' : ''}`}
       style={{ '--c': color } as React.CSSProperties}
       title={`${row.title}: ${row.status_line} (${STATE_LABEL[state]})`}
+      data-envelope={`${row.envelope_type}:${row.envelope_id}`}
+      onPointerDown={startRowDrag}
     >
       <div className="rail-row-main">
         {sub ? (
@@ -149,9 +192,33 @@ function RailRow({ row, color }: { row: BudgetEnvelope; color: string }) {
               {row.week_score.done}/{row.week_score.target}
             </span>
           </span>
-        ) : (
+        ) : snoozed && onUnsnooze ? null : (
+          // A snoozed row with its Unsnooze button drops the fraction:
+          // the note below already says "asks 0 this week", and the
+          // name needs the room.
           <span className="num rail-frac">{fraction}</span>
         )}
+        {snoozed
+          ? onUnsnooze && (
+              <button
+                className="rail-action"
+                onClick={() => onUnsnooze(row)}
+                title="Bring it back for this week"
+                aria-label={`Unsnooze ${row.title}`}
+              >
+                Unsnooze
+              </button>
+            )
+          : onSnooze && (
+              <button
+                className="rail-action"
+                onClick={() => onSnooze(row)}
+                title="Skip this one for this week only: it asks 0 and is not counted as missed"
+                aria-label={`Snooze ${row.title} this week`}
+              >
+                Snooze
+              </button>
+            )}
       </div>
       {!row.week_score && (
         <div className="rail-bar">

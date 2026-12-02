@@ -79,8 +79,14 @@ test('keyboard-only: ArrowDown moves the highlight (wrapping), Enter places it',
   await openPickerOn(page, 2, 180); // Wed 10:00
   await expect(page.locator('.place-picker-row.highlight')).toContainText('Filler task 01');
   await page.keyboard.press('ArrowUp'); // wraps to the last row
-  // Zeta was placed by the previous test, so the last placeable row is Filler 44.
+  // The list ends with the task-less project block rows (place_block),
+  // so the wrap lands on the project's own row.
+  await expect(page.locator('.place-picker-row.highlight')).toContainText('Acme');
+  await expect(page.locator('.place-picker-row.highlight')).not.toContainText('Filler');
+  await page.keyboard.press('ArrowUp');
+  // Zeta was placed by the previous test, so the last task row is Filler 44.
   await expect(page.locator('.place-picker-row.highlight')).toContainText('Filler task 44');
+  await page.keyboard.press('ArrowDown'); // back onto the block row
   await page.keyboard.press('ArrowDown'); // wraps back to the first
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.place-picker-row.highlight')).toContainText('Filler task 02');

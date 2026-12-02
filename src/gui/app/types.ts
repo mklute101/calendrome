@@ -218,6 +218,86 @@ export interface BudgetEnvelope {
   week_score?: { done: number; target: number };
   /** Owning project — the grouping key. */
   project_id: string;
+  /** A ceiling nags down, a floor nags up (docs/unified-envelope.md). */
+  direction?: 'ceiling' | 'floor';
+  billable?: boolean;
+  /** The floor project this goal/habit is an activity of, else null. */
+  umbrella_id?: string | null;
+  /** Who wrote this week's row; null when the standing target applies. */
+  assignment_origin?: 'manual' | 'mode' | 'snooze' | null;
+  standing_minutes?: number | null;
+}
+
+/* ---- Week plan (docs/unified-envelope.md) — mirrors src/week-plan.ts ---- */
+
+export type WeekMode = 'light' | 'perfect' | 'normal' | 'ambitious';
+
+export type KeptStatus =
+  | 'kept'
+  | 'missed'
+  | 'over'
+  | 'snoozed'
+  | 'no_target'
+  | 'inactive'
+  | 'no_record';
+
+export interface KeptEnvelopeSummary {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  title: string;
+  direction: 'ceiling' | 'floor';
+  intended_minutes: number | null;
+  original_minutes: number | null;
+  did_minutes: number | null;
+  status: KeptStatus;
+  line: string;
+}
+
+export interface WeekSummary {
+  week_start: string;
+  mode: WeekMode;
+  locked: boolean;
+  revisions: number;
+  in_progress: boolean;
+  kept: boolean | null;
+  counted: number;
+  kept_count: number;
+  envelopes: KeptEnvelopeSummary[];
+  line: string;
+}
+
+/** GET /api/week-plan. */
+export interface WeekPlanPayload {
+  week: string;
+  mode: WeekMode;
+  factor: number;
+  factors: Record<WeekMode, number>;
+  locked_at: string | null;
+  revisions: number;
+  finished: boolean;
+  summary: WeekSummary;
+}
+
+export interface ModeCeiling {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  title: string;
+  standing_minutes: number;
+  minutes: number;
+  billable: boolean;
+}
+
+/** POST /api/week-mode — mirrors ApplyWeekModeResult. */
+export interface WeekModeResult {
+  week_start: string;
+  mode: WeekMode;
+  factor: number;
+  changed: { envelope_type: EnvelopeType; envelope_id: string; title: string; minutes: number }[];
+  restored: { title: string }[];
+  needs_confirmation: ModeCeiling[];
+  kept_manual: { title: string; minutes: number | null }[];
+  kept_snoozed: { title: string }[];
+  relocked: boolean;
 }
 
 export interface EnvelopeMove {

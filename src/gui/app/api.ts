@@ -16,7 +16,10 @@ import type {
   Project,
   Task,
   TasksPayload,
+  WeekModeResult,
+  WeekMode,
   WeekPayload,
+  WeekPlanPayload,
 } from './types';
 
 export class ApiError extends Error {
@@ -169,3 +172,42 @@ export const pullEnvelope = (args: {
   minutes: number;
   note?: string;
 }) => post<{ move: EnvelopeMove }>('/api/pull', args);
+
+// ---- week plan: mode, lock, snooze, task-less blocks ----
+
+export const fetchWeekPlan = (week: string) =>
+  request<WeekPlanPayload>(`/api/week-plan?week=${week}`);
+
+export const setWeekMode = (args: {
+  week: string;
+  mode: WeekMode;
+  confirm_ceilings?: string[];
+}) => post<WeekModeResult>('/api/week-mode', args);
+
+export const lockWeek = (week: string) =>
+  post<{ already_locked: boolean }>('/api/week-lock', { week });
+
+export const snoozeEnvelope = (args: {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  week: string;
+}) => post<{ cascades_to: { title: string }[] }>('/api/envelope-snooze', args);
+
+export const unsnoozeEnvelope = (args: {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  week: string;
+}) =>
+  post<{ cleared: boolean; restored_minutes: number | null }>('/api/envelope-unsnooze', args);
+
+export const placeBlock = (args: {
+  envelope_type: 'project' | 'goal';
+  envelope_id: string;
+  start: string;
+  duration_minutes?: number;
+  end?: string;
+}) =>
+  post<{ entry: { id: number; start_at: string; end_at: string }; note?: string }>(
+    '/api/blocks',
+    args,
+  );
