@@ -33,9 +33,18 @@ import {
   type CreateTaskInput,
 } from '../../tasks.js';
 import { completeTask, logTime } from '../../time-log.js';
+import { listDueAgentTasks } from '../../agent-tasks.js';
+import {
+  recordAgentRun,
+  finishAgentRun,
+  handBackAgentRun,
+  listAgentRuns,
+  type AgentRunStatus,
+} from '../../agent-runs.js';
 import {
   confirmTimeEntry,
   skipTimeEntry,
+  habitInstanceIdOf,
   listPendingReview,
   insertTimeEntry,
   deleteTimeEntry,
@@ -83,6 +92,8 @@ import {
   type CategoryWindow,
 } from '../../categories.js';
 import { computeWeekSupply, notePlacedEntry } from '../../supply.js';
+import { buildWeekInsights } from '../../insights.js';
+import { buildWrapped, defaultWrappedYear } from '../../wrapped.js';
 import {
   createAvailabilityOverride,
   listAvailabilityOverrides,
@@ -95,7 +106,38 @@ import {
   listMeetingProjectMappings,
   deleteMeetingProjectMapping,
 } from '../../meeting-mappings.js';
-import { placeTask, unplaceTask, placeGoalBlock } from '../../placement.js';
+import {
+  placeTask,
+  unplaceTask,
+  placeGoalBlock,
+  placeEnvelopeBlock,
+} from '../../placement.js';
+import { proposeWeekLayout } from '../../layout.js';
+import {
+  getDayShape,
+  getLayoutConfig,
+  getLayoutPreferences,
+  listDayShapes,
+  listLayoutPreferences,
+  setDayShape,
+  setLayoutConfig,
+  setLayoutPreferences,
+} from '../../layout-prefs.js';
+import {
+  applyWeekMode,
+  currentEnvelopeWeekMonday,
+  getKeptWeeks,
+  getModeFactors,
+  getWeekPlan,
+  getWeekSummary,
+  lockWeekIntent,
+  setModeFactors,
+  setStandingTarget,
+  snoozeEnvelope,
+  unsnoozeEnvelope,
+  type WeekMode,
+} from '../../week-plan.js';
+import { listTargetHistory } from '../../standing-assignments.js';
 import { harvestPushTimesheet } from '../../harvest/push.js';
 import {
   exportTimesheet,
@@ -163,10 +205,20 @@ export function buildTools(
           harvest_project_id: { type: ['integer', 'null'] },
           harvest_task_id: { type: ['integer', 'null'] },
           category_id: { type: ['string', 'null'] },
+          target_direction: {
+            type: 'string',
+            enum: ['ceiling', 'floor'],
+            description:
+              "'ceiling' (default) is a cap; 'floor' is an umbrella target that " +
+              "rolls up its goals' and habits' time.",
+          },
+          billable: { type: 'boolean' },
         },
       },
       async handler(args) {
         const project = createProject(db, {
+          target_direction: args.target_direction ?? undefined,
+          billable: args.billable ?? undefined,
           id: requireString(args, 'id'),
           name: requireString(args, 'name'),
           prefix: requireString(args, 'prefix'),
@@ -225,6 +277,8 @@ export function buildTools(
           harvest_task_id: { type: ['integer', 'null'] },
           category_id: { type: ['string', 'null'] },
           active: { type: 'integer' },
+          target_direction: { type: 'string', enum: ['ceiling', 'floor'] },
+          billable: { type: 'boolean' },
         },
       },
       async handler(args) {
@@ -268,6 +322,11 @@ export function buildTools(
           duration_minutes: { type: 'integer' },
           due: { type: ['string', 'null'] },
           snooze_until: { type: ['string', 'null'] },
+          actor: {
+            type: 'string',
+            enum: ['human', 'agent'],
+            description: "Who executes it (#36 prototype): 'human' (default) or 'agent'.",
+          },
         },
       },
       async handler(args) {
@@ -279,6 +338,7 @@ export function buildTools(
           duration_minutes: args.duration_minutes,
           due: args.due ?? null,
           snooze_until: args.snooze_until ?? null,
+          actor: args.actor,
         };
         return { task: createTask(db, input) };
       },
@@ -310,6 +370,7 @@ export function buildTools(
           duration_minutes: { type: 'integer' },
           due: { type: ['string', 'null'] },
           snooze_until: { type: ['string', 'null'] },
+          actor: { type: 'string', enum: ['human', 'agent'] },
         },
       },
       async handler(args) {
@@ -326,10 +387,252 @@ export function buildTools(
           project_id: { type: 'string' },
           status: { type: 'string' },
           due_before: { type: 'string' },
+          actor: { type: 'string', enum: ['human', 'agent'] },
         },
       },
       async handler(args) {
         return { tasks: listTasks(db, args ?? {}) };
+      },
+    },
+    /**
+     * Agent tasks that are due: `actor = 'agent'`, still live, with an
+     * UNCONFIRMED placement starting in the window (#36, #43
+     * prototype). The read a runtime polls — a `/loop` tick, a
+     * SessionStart backfill, or a scheduler — to learn what to run.
+     * Calendrome never executes anything itself; confirming or
+     * skipping the placement is what takes a task off the next poll.
+     *
+     * @example
+     * list_due_agent_tasks({})                         // due up to now
+     * list_due_agent_tasks({ since: '2026-07-13T00:00:00Z' })
+     *
+     * @see create_task, place_task, confirm_placement, skip_placement
+     */
+    {
+      name: 'list_due_agent_tasks',
+      description:
+        "Agent tasks (actor = 'agent', status NEW/SCHEDULED/IN_PROGRESS) whose " +
+        'UNCONFIRMED placement starts at or before `until` (default now) and, ' +
+        'when given, at or after `since`. Oldest first, each with its ' +
+        'placement time_entry_id/start_at/end_at. Read-only; the caller ' +
+        'runs the work and confirms the placement.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          since: { type: 'string', description: 'ISO timestamp, inclusive lower bound on placement start.' },
+          until: { type: 'string', description: 'ISO timestamp, inclusive upper bound on placement start. Default: now.' },
+        },
+      },
+      async handler(args) {
+        return { tasks: listDueAgentTasks(db, { since: args?.since, until: args?.until }) };
+      },
+    },
+    // -------- agent runs (prototype, docs/ai-track.md) --------
+    /**
+     * Record an agent run against an agent-runnable task (#36, #43
+     * prototype). Either a live run (`status: 'running'`; close it with
+     * `finish_agent_run`) or a finished one recorded after the fact
+     * (`finished_at` given, status defaults to `succeeded`). Agent
+     * wall-clock stays on the run row — it never becomes a time_entry,
+     * so it cannot consume the human's hours. A terminal run appends
+     * its block (summary, outputs, notes) to the task's notes and to
+     * the UNCONFIRMED placement that triggered it, so results read
+     * from the task and the placed block themselves.
+     *
+     * @example
+     * record_agent_run({
+     *   task_id: 42, agent: 'overnight/bugs',
+     *   started_at: '2026-07-14T02:00:00Z', finished_at: '2026-07-14T03:10:00Z',
+     *   summary: 'Fixed 3 of 4 reported bugs; the 4th needs a product call.',
+     *   outputs: [{ kind: 'branch', ref: 'overnight/bugs' }, { kind: 'file', ref: 'REVIEW.md' }]
+     * })
+     *
+     * @see finish_agent_run, hand_back_agent_run, list_agent_runs, list_due_agent_tasks
+     */
+    {
+      name: 'record_agent_run',
+      description:
+        "Record an agent run on an agent-runnable task (actor = 'agent'): " +
+        'status running|succeeded|failed|cancelled (default succeeded when ' +
+        'finished_at is given, else running), wall-clock, summary, outputs ' +
+        '[{kind, ref, label?}] and notes. A terminal run appends its block to ' +
+        'the task notes and the triggering placement. Agent time is recorded ' +
+        'on the run only, never as a time_entry.',
+      inputSchema: {
+        type: 'object',
+        required: ['task_id'],
+        properties: {
+          task_id: { type: 'integer' },
+          agent: { type: ['string', 'null'], description: "Which runtime ran it, e.g. 'claude-code', 'overnight/bugs'." },
+          status: { type: 'string', enum: ['running', 'succeeded', 'failed', 'cancelled'] },
+          started_at: { type: 'string', description: 'ISO timestamp; default now.' },
+          finished_at: { type: ['string', 'null'], description: 'ISO timestamp; default now for a terminal status.' },
+          time_entry_id: {
+            type: ['integer', 'null'],
+            description: "The placement that triggered the run; default: the task's latest placement.",
+          },
+          summary: { type: ['string', 'null'] },
+          outputs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['kind', 'ref'],
+              properties: {
+                kind: { type: 'string', description: 'branch | file | url | pr | ...' },
+                ref: { type: 'string' },
+                label: { type: 'string' },
+              },
+            },
+          },
+          notes: { type: ['string', 'null'] },
+          review_needed: { type: 'boolean', description: 'Default true.' },
+        },
+      },
+      async handler(args) {
+        return {
+          run: recordAgentRun(db, {
+            task_id: requireNumber(args, 'task_id'),
+            agent: args.agent ?? null,
+            status: args.status as AgentRunStatus | undefined,
+            started_at: args.started_at,
+            finished_at: args.finished_at ?? undefined,
+            time_entry_id: args.time_entry_id,
+            summary: args.summary ?? null,
+            outputs: args.outputs,
+            notes: args.notes ?? null,
+            review_needed: args.review_needed,
+          }),
+        };
+      },
+    },
+    /**
+     * Close a running agent run with its result. Outputs replace the
+     * recorded list; notes are appended. Appends the run block to the
+     * task notes and the triggering placement.
+     *
+     * @example
+     * finish_agent_run({ id: 7, status: 'succeeded', summary: 'Tests green, PR drafted.',
+     *                    outputs: [{ kind: 'pr', ref: 'https://example.invalid/pr/1' }] })
+     *
+     * @see record_agent_run, hand_back_agent_run
+     */
+    {
+      name: 'finish_agent_run',
+      description:
+        'Finish a running agent run: status succeeded|failed|cancelled, ' +
+        'finished_at (default now), summary, outputs (replace), notes (append).',
+      inputSchema: {
+        type: 'object',
+        required: ['id', 'status'],
+        properties: {
+          id: { type: 'integer' },
+          status: { type: 'string', enum: ['succeeded', 'failed', 'cancelled'] },
+          finished_at: { type: 'string' },
+          summary: { type: ['string', 'null'] },
+          outputs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['kind', 'ref'],
+              properties: { kind: { type: 'string' }, ref: { type: 'string' }, label: { type: 'string' } },
+            },
+          },
+          notes: { type: ['string', 'null'] },
+          review_needed: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return {
+          run: finishAgentRun(db, requireNumber(args, 'id'), {
+            status: requireString(args, 'status') as Exclude<AgentRunStatus, 'running'>,
+            finished_at: args.finished_at,
+            summary: args.summary,
+            outputs: args.outputs,
+            notes: args.notes,
+            review_needed: args.review_needed,
+          }),
+        };
+      },
+    },
+    /**
+     * Hand a finished run back to the human: creates a review task
+     * (actor human, same project, depends_on the agent task, notes =
+     * the run block), places it at `review_at` when given — through
+     * `place_task`, so it lands in the week and in the human's budget
+     * like any other block — and by default completes the agent task.
+     * One hand-back per run; completing the review task closes the
+     * loop (`review_open` goes false in list_agent_runs).
+     *
+     * @example
+     * hand_back_agent_run({ run_id: 7, review_at: '2026-07-14T09:00:00Z', review_minutes: 45 })
+     *
+     * @see record_agent_run, finish_agent_run, list_agent_runs, complete_task
+     */
+    {
+      name: 'hand_back_agent_run',
+      description:
+        'Hand a finished agent run back to the human: create the review task ' +
+        '(same project, actor human, depends_on the agent task, notes carry the ' +
+        'results), optionally place it at review_at (review_minutes, default ' +
+        '30), and complete the agent task (complete_agent_task, default true).',
+      inputSchema: {
+        type: 'object',
+        required: ['run_id'],
+        properties: {
+          run_id: { type: 'integer' },
+          review_title: { type: 'string' },
+          review_minutes: { type: 'integer' },
+          review_at: { type: 'string', description: 'ISO start for the review placement.' },
+          review_priority: { type: 'string' },
+          complete_agent_task: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return handBackAgentRun(db, calendar, {
+          run_id: requireNumber(args, 'run_id'),
+          review_title: args.review_title,
+          review_minutes: args.review_minutes,
+          review_at: args.review_at,
+          review_priority: args.review_priority,
+          complete_agent_task: args.complete_agent_task,
+        });
+      },
+    },
+    /**
+     * Agent runs with their task, project and review state, newest
+     * first. `review_open: true` is the morning-brief read: finished
+     * runs the human still owes a look (handed back or not, review
+     * task not yet COMPLETE). Same read as `GET /api/agent-runs`.
+     *
+     * @example
+     * list_agent_runs({ review_open: true })
+     *
+     * @see record_agent_run, hand_back_agent_run, list_due_agent_tasks
+     */
+    {
+      name: 'list_agent_runs',
+      description:
+        'List agent runs newest first with task title, project, review task ' +
+        'status and review placement. Filters: task_id, status, review_open ' +
+        '(true = finished runs the human still has to look at), limit (50).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          task_id: { type: 'integer' },
+          status: { type: 'string', enum: ['running', 'succeeded', 'failed', 'cancelled'] },
+          review_open: { type: 'boolean' },
+          limit: { type: 'integer' },
+        },
+      },
+      async handler(args) {
+        return {
+          runs: listAgentRuns(db, {
+            task_id: args?.task_id,
+            status: args?.status,
+            review_open: args?.review_open,
+            limit: args?.limit,
+          }),
+        };
       },
     },
     {
@@ -1058,16 +1361,23 @@ export function buildTools(
      * refuses to delete entries from the `gcal-sync` source (those
      * are mirrored from Google Calendar — delete the event there).
      *
+     * A habit-sourced entry (one `list_pending_review` reports with
+     * `source: "habit"`) is skipped as its habit instance (#178): the
+     * instance flips to SKIPPED, the miss stays counted in the weekly
+     * meter, and the response names the instance id. One verb
+     * reconciles everything the review sweep surfaces.
+     *
      * @example
      * skip_placement({ time_entry_id: 91 })
      *
-     * @see confirm_placement, list_pending_review, unplace_task
+     * @see confirm_placement, list_pending_review, unplace_task, skip_habit_instance
      */
     {
       name: 'skip_placement',
       description:
         'Delete an UNCONFIRMED time_entry (it did not happen). Rejects ' +
-        'CONFIRMED entries and gcal-sync sourced entries.',
+        'CONFIRMED entries and gcal-sync sourced entries. A habit entry ' +
+        'is skipped as its instance (status SKIPPED).',
       inputSchema: {
         type: 'object',
         required: ['time_entry_id'],
@@ -1077,8 +1387,13 @@ export function buildTools(
       },
       async handler(args) {
         const timeEntryId = requireNumber(args, 'time_entry_id');
+        const habitInstanceId = habitInstanceIdOf(db, timeEntryId);
         skipTimeEntry(db, timeEntryId);
-        return { skipped: true, time_entry_id: timeEntryId };
+        return {
+          skipped: true,
+          time_entry_id: timeEntryId,
+          ...(habitInstanceId !== null ? { habit_instance_id: habitInstanceId } : {}),
+        };
       },
     },
     /**
@@ -2401,6 +2716,574 @@ export function buildTools(
       },
     },
 
+    // -------- unified envelope (prototype, docs/unified-envelope.md) --------
+    /**
+     * Place a task-less block against an envelope.
+     *
+     * Reserves time for a project before the work is chosen ("Friday
+     * 9 to 12, client work"), or for a goal (same as
+     * `place_goal_block`). Inserts an UNCONFIRMED `time_entry`; confirm
+     * it with `confirm_placement`, or `skip_placement` if it did not
+     * happen. No calendar event is created. A habit block goes through
+     * `place_habit_instance`.
+     *
+     * @example
+     * place_block({ envelope_type: 'project', envelope_id: 'acme',
+     *               start: '2026-07-17T14:00:00Z', duration_minutes: 180 })
+     *
+     * @see propose_week_layout, place_goal_block, confirm_placement
+     */
+    {
+      name: 'place_block',
+      description:
+        'Place a task-less UNCONFIRMED block against a project or goal envelope. ' +
+        'Pass end or duration_minutes. Confirm via confirm_placement.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id', 'start'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal'] },
+          envelope_id: { type: 'string' },
+          start: { type: 'string' },
+          end: { type: 'string' },
+          duration_minutes: { type: 'integer' },
+          notes: { type: ['string', 'null'] },
+        },
+      },
+      async handler(args) {
+        const result = placeEnvelopeBlock(db, {
+          envelope_type: requireString(args, 'envelope_type') as 'project' | 'goal',
+          envelope_id: String(args.envelope_id ?? ''),
+          start: requireString(args, 'start'),
+          end: typeof args.end === 'string' ? args.end : undefined,
+          duration_minutes:
+            typeof args.end === 'string' ? undefined : requireNumber(args, 'duration_minutes'),
+          notes: (args.notes as string | null | undefined) ?? undefined,
+        });
+        const note = notePlacedEntry(db, result.entry.id);
+        return note ? { ...result, note } : result;
+      },
+    },
+    /**
+     * Propose blocks for a week from assignments alone.
+     *
+     * For every targeted project and goal with hours still unplaced,
+     * proposes task-less blocks in free time inside its category
+     * window (existing entries and `block_time` are respected; an
+     * in-progress week starts from now). Deterministic and scored:
+     * each block goes to the free slot that best fits the envelope's
+     * layout preferences and the category day shape, spread across
+     * days; hard constraints are never broken. Each block carries a
+     * `reason`; need with no acceptable slot comes back under
+     * `unplaced` with why. With no preferences stored it is the
+     * lightest day, earliest slot. Returns a proposal; nothing is
+     * written unless `apply` is true.
+     *
+     * @example
+     * propose_week_layout({ week_start: '2026-07-13' })
+     *
+     * @see place_block, get_envelopes, set_week_mode, set_layout_preferences
+     */
+    {
+      name: 'propose_week_layout',
+      description:
+        'Propose task-less blocks for a week from envelope assignments (projects and goals; ' +
+        'habits excluded). Proposal only unless apply is true.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          apply: { type: 'boolean' },
+          min_block_minutes: { type: 'integer' },
+          max_block_minutes: { type: 'integer' },
+          from: { type: 'string', description: 'Only propose at or after this instant.' },
+          only: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Limit to these envelopes, as "type:id".',
+          },
+          ignore_preferences: {
+            type: 'boolean',
+            description: 'Lay out as if no layout preferences or day shapes were stored.',
+          },
+        },
+      },
+      async handler(args) {
+        const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
+        return proposeWeekLayout(db, weekStart, {
+          apply: args?.apply === true,
+          min_block_minutes: args?.min_block_minutes,
+          max_block_minutes: args?.max_block_minutes,
+          from: args?.from,
+          only: args?.only,
+          ignore_preferences: args?.ignore_preferences === true,
+        });
+      },
+    },
+    /**
+     * Read layout preferences: where blocks should land in the day.
+     *
+     * With `envelope_type` and `envelope_id`, returns that envelope's
+     * preferences (null when none) and its category's day shape.
+     * Without, returns everything stored: the layout config (day part
+     * bounds, the monthly daylight table, scoring weights), every
+     * category day shape and every envelope's preferences.
+     *
+     * @example
+     * get_layout_preferences({ envelope_type: 'goal', envelope_id: '3' })
+     *
+     * @see set_layout_preferences, set_day_shape, set_layout_config, propose_week_layout
+     */
+    {
+      name: 'get_layout_preferences',
+      description:
+        'Read layout preferences for one envelope (project or goal), or everything stored: ' +
+        'config, category day shapes and all envelope preferences.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal'] },
+          envelope_id: { type: 'string' },
+        },
+      },
+      async handler(args) {
+        if (args?.envelope_type !== undefined || args?.envelope_id !== undefined) {
+          const type = requireString(args, 'envelope_type') as 'project' | 'goal';
+          const id = String(args.envelope_id ?? '');
+          return { envelope_type: type, envelope_id: id, preferences: getLayoutPreferences(db, type, id) };
+        }
+        return {
+          config: getLayoutConfig(db),
+          day_shapes: listDayShapes(db),
+          envelopes: listLayoutPreferences(db),
+        };
+      },
+    },
+    /**
+     * Say when an envelope's blocks should land: one sentence, one call.
+     *
+     * `preferences` merges over what is stored; a key set to null is
+     * removed, and `preferences: null` clears the envelope. Soft keys:
+     * `day_parts` (weight -1..1 per day part; negative = avoid),
+     * `preferred_days`, `energy` (deep / light / passive, matched
+     * against the category day shape). Hard keys: `never` windows,
+     * `only_days`, `daylight_only`, `max_blocks_per_day`,
+     * `min_gap_minutes` (space between its blocks). Block size:
+     * `min_block_minutes`, `max_block_minutes`. `window: 'any'` lets
+     * the envelope use free time outside its category window.
+     *
+     * @example
+     * set_layout_preferences({ envelope_type: 'goal', envelope_id: '3',
+     *   preferences: { day_parts: { early_morning: 1, morning: 0.5 },
+     *                  daylight_only: true, window: 'any' } })
+     *
+     * @see get_layout_preferences, set_day_shape, propose_week_layout
+     */
+    {
+      name: 'set_layout_preferences',
+      description:
+        'Set where a project or goal should land in the day and week (day-part weights, never ' +
+        'windows, block length, preferred days, energy tag, daylight only). Merges; null clears.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id', 'preferences'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal'] },
+          envelope_id: { type: 'string' },
+          preferences: {
+            type: ['object', 'null'],
+            description:
+              'day_parts {part: -1..1}, never [{days?, start, end}], min_block_minutes, ' +
+              'max_block_minutes, max_blocks_per_day, min_gap_minutes, preferred_days, only_days (0=Sun..6=Sat), ' +
+              "energy (deep|light|passive), daylight_only, window ('category'|'any'). " +
+              'A key set to null is removed; null clears all.',
+          },
+        },
+      },
+      async handler(args) {
+        if (args?.preferences === undefined) throw new Error('preferences is required (null clears)');
+        const type = requireString(args, 'envelope_type') as 'project' | 'goal';
+        const id = String(args.envelope_id ?? '');
+        return {
+          envelope_type: type,
+          envelope_id: id,
+          preferences: setLayoutPreferences(db, type, id, args.preferences),
+        };
+      },
+    },
+    /**
+     * Give a category's day a shape: which kind of work each part of
+     * the day suits.
+     *
+     * `shape` maps a day part to weights per energy tag, -1..1. An
+     * envelope tagged with that energy is pulled toward the positive
+     * parts and kept out of the negative ones. Replaces the stored
+     * shape; null clears it.
+     *
+     * @example
+     * set_day_shape({ category_id: 'work', shape: {
+     *   morning: { deep: 1 }, afternoon: { light: 1 }, evening: { passive: 1, deep: -1 } } })
+     *
+     * @see set_layout_preferences, get_layout_preferences
+     */
+    {
+      name: 'set_day_shape',
+      description:
+        'Set which kind of work (deep / light / passive) each part of the day suits for a category. ' +
+        'Replaces the stored shape; null clears.',
+      inputSchema: {
+        type: 'object',
+        required: ['category_id', 'shape'],
+        properties: {
+          category_id: { type: 'string' },
+          shape: { type: ['object', 'null'], description: '{ day_part: { deep|light|passive: -1..1 } }' },
+        },
+      },
+      async handler(args) {
+        if (args?.shape === undefined) throw new Error('shape is required (null clears)');
+        const categoryId = requireString(args, 'category_id');
+        setDayShape(db, categoryId, args.shape);
+        return { category_id: categoryId, shape: getDayShape(db, categoryId) };
+      },
+    },
+    /**
+     * Change the layout config: day part bounds, the daylight table,
+     * scoring weights.
+     *
+     * `day_parts` replaces the whole set of named parts (wall-clock
+     * 'HH:MM' bounds, no overlaps). `daylight` merges per month
+     * ('1'..'12') with wall-clock sunrise and sunset, used by
+     * `daylight_only` envelopes. `spread_scale_minutes` is how many
+     * minutes already on a day cost one point of score.
+     *
+     * @example
+     * set_layout_config({ daylight: { '12': { sunrise: '07:20', sunset: '16:50' } } })
+     *
+     * @see get_layout_preferences, set_layout_preferences
+     */
+    {
+      name: 'set_layout_config',
+      description:
+        'Change layout scoring config: named day parts, monthly sunrise/sunset table, ' +
+        'spread_scale_minutes, preferred_day_bonus. Validated before saving.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          day_parts: { type: 'object', description: '{ name: { start: "HH:MM", end: "HH:MM" } }; replaces all parts.' },
+          daylight: { type: 'object', description: '{ "1".."12": { sunrise: "HH:MM", sunset: "HH:MM" } }; merges.' },
+          spread_scale_minutes: { type: 'number' },
+          preferred_day_bonus: { type: 'number' },
+        },
+      },
+      async handler(args) {
+        return { config: setLayoutConfig(db, args ?? {}) };
+      },
+    },
+    /**
+     * Set the whole week in one sentence: light, perfect, normal or
+     * ambitious.
+     *
+     * Scales every floor envelope (goals, habits, floor projects) by
+     * the mode's factor for that week only. Ceilings are never scaled
+     * silently: they come back under `needs_confirmation` with the
+     * minutes the mode would propose; pass their ids in
+     * `confirm_ceilings` to apply. Rows set by hand and snoozes are
+     * left alone. `normal` restores the standing targets. Pass
+     * `factors` to change the configured factors.
+     *
+     * @example
+     * set_week_mode({ week_start: '2026-07-13', mode: 'light' })
+     *
+     * @see snooze_envelope, get_envelopes, get_week_summary
+     */
+    {
+      name: 'set_week_mode',
+      description:
+        'Apply a week mode (light | perfect | normal | ambitious) to every flexible envelope ' +
+        'in one call. Ceilings are reported under needs_confirmation, not scaled, unless ' +
+        'listed in confirm_ceilings.',
+      inputSchema: {
+        type: 'object',
+        required: ['mode'],
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          mode: { type: 'string', enum: ['light', 'perfect', 'normal', 'ambitious'] },
+          factor: { type: 'number', description: 'Override the factor for this call.' },
+          confirm_ceilings: { type: 'array', items: { type: 'string' } },
+          override_manual: { type: 'boolean' },
+          skip_surplus: {
+            type: 'boolean',
+            description: 'Skip not-yet-started habit instances beyond the new target.',
+          },
+          note: { type: ['string', 'null'] },
+          factors: {
+            type: 'object',
+            description: 'Persistently change mode factors, e.g. { "light": 0.4 }.',
+          },
+        },
+      },
+      async handler(args) {
+        // One transaction: a call that fails validation (unknown mode,
+        // bad week, finished week) must not leave new factors behind.
+        const result = db.transaction(() => {
+          if (args.factors) setModeFactors(db, args.factors);
+          return applyWeekMode(db, {
+            week_start: args.week_start ?? currentLocalWeekMonday(db),
+            mode: requireString(args, 'mode') as WeekMode,
+            factor: typeof args.factor === 'number' ? args.factor : undefined,
+            confirm_ceilings: args.confirm_ceilings,
+            override_manual: args.override_manual === true,
+            skip_surplus: args.skip_surplus === true,
+            note: args.note ?? null,
+          });
+        })();
+        return { ...result, factors: getModeFactors(db) };
+      },
+    },
+    /**
+     * Skip one envelope for one week.
+     *
+     * The envelope asks zero that week and is not counted as missed.
+     * The snooze ends at the week boundary on its own. Snoozing an
+     * activity leaves its umbrella's total alone; snoozing a floor
+     * project snoozes its goals and habits for the week.
+     *
+     * @example
+     * snooze_envelope({ envelope_type: 'habit', envelope_id: '3', week_start: '2026-07-13' })
+     *
+     * @see unsnooze_envelope, set_week_mode
+     */
+    {
+      name: 'snooze_envelope',
+      description:
+        'Snooze one envelope (project | goal | habit) for one week: asks zero, not counted as ' +
+        'missed, expires at the week boundary.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          note: { type: ['string', 'null'] },
+          skip_surplus: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        const key = {
+          envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
+          envelope_id: String(args.envelope_id ?? ''),
+        };
+        return snoozeEnvelope(db, {
+          ...key,
+          // "This week" on the envelope's own clock.
+          week_start: args.week_start ?? currentEnvelopeWeekMonday(db, key),
+          note: args.note ?? null,
+          skip_surplus: args.skip_surplus === true,
+        });
+      },
+    },
+    /**
+     * Undo a snooze: the standing target applies again.
+     *
+     * @example
+     * unsnooze_envelope({ envelope_type: 'habit', envelope_id: '3', week_start: '2026-07-13' })
+     *
+     * @see snooze_envelope
+     */
+    {
+      name: 'unsnooze_envelope',
+      description: 'Remove a snooze for a week. Refuses a row that has minutes assigned.',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+          week_start: { type: 'string' },
+        },
+      },
+      async handler(args) {
+        const key = {
+          envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
+          envelope_id: String(args.envelope_id ?? ''),
+        };
+        return unsnoozeEnvelope(db, {
+          ...key,
+          week_start: args.week_start ?? currentEnvelopeWeekMonday(db, key),
+        });
+      },
+    },
+    /**
+     * Change an envelope's standing target, with history.
+     *
+     * One sentence in, one call: "drop it to zero for now", and later
+     * the same call to put it back. Each change is recorded with the
+     * week it applies from, so earlier weeks are still judged against
+     * the old number. Project: null removes the target. Habit: null
+     * restores the frequency ask. A by-date goal is refused (use
+     * `update_goal`).
+     *
+     * @example
+     * set_standing_target({ envelope_type: 'project', envelope_id: 'hobby', minutes: 180 })
+     *
+     * @see list_target_history, assign_hours
+     */
+    {
+      name: 'set_standing_target',
+      description:
+        "Set an envelope's standing weekly target in minutes and record the change " +
+        '(effective from the current week unless effective_week is given).',
+      inputSchema: {
+        type: 'object',
+        required: ['envelope_type', 'envelope_id', 'minutes'],
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+          minutes: {
+            type: ['integer', 'null'],
+            description: 'Required. An explicit null removes the target.',
+          },
+          clear: { type: 'boolean', description: 'Remove the target (same as minutes: null).' },
+          note: { type: ['string', 'null'] },
+          effective_week: {
+            type: 'string',
+            description: 'Monday ISO date, this week or earlier. Default: this week.',
+          },
+        },
+      },
+      async handler(args) {
+        // A call that leaves `minutes` out must not remove the target.
+        if (args.minutes === undefined && args.clear !== true) {
+          throw new Error(
+            'minutes is required; to remove the target pass minutes: null or clear: true',
+          );
+        }
+        if (args.clear === true && args.minutes != null) {
+          throw new Error('pass either minutes or clear: true, not both');
+        }
+        return setStandingTarget(db, {
+          envelope_type: requireString(args, 'envelope_type') as EnvelopeType,
+          envelope_id: String(args.envelope_id ?? ''),
+          minutes: args.clear === true ? null : args.minutes,
+          note: args.note ?? null,
+          effective_week: args.effective_week,
+        });
+      },
+    },
+    /**
+     * Dated history of standing target changes.
+     *
+     * @example
+     * list_target_history({ envelope_type: 'project', envelope_id: 'hobby' })
+     *
+     * @see set_standing_target
+     */
+    {
+      name: 'list_target_history',
+      description: 'List standing target changes, oldest first; filter by envelope.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          envelope_type: { type: 'string', enum: ['project', 'goal', 'habit'] },
+          envelope_id: { type: 'string' },
+        },
+      },
+      async handler(args) {
+        return {
+          history: listTargetHistory(db, {
+            envelope_type: args?.envelope_type,
+            envelope_id: args?.envelope_id === undefined ? undefined : String(args.envelope_id),
+          }),
+        };
+      },
+    },
+    /**
+     * Lock the week's intent.
+     *
+     * Snapshots every envelope's target for the week after any mode or
+     * snooze: the promise `get_week_summary` is judged against. Calling
+     * again is a no-op unless `relock` is true; a re-lock keeps the
+     * original intent and counts as a revision.
+     *
+     * @example
+     * lock_week_intent({ week_start: '2026-07-13' })
+     *
+     * @see get_week_summary, set_week_mode
+     */
+    {
+      name: 'lock_week_intent',
+      description:
+        "Snapshot the week's per-envelope intent. No-op when already locked unless relock is true " +
+        '(an explicit re-lock re-snapshots every envelope). A finished week is refused.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+          relock: { type: 'boolean' },
+        },
+      },
+      async handler(args) {
+        return lockWeekIntent(db, args?.week_start ?? currentLocalWeekMonday(db), {
+          relock: args?.relock === true,
+        });
+      },
+    },
+    /**
+     * "You set out to do X and did Y."
+     *
+     * Per envelope and for the week: the intent, the confirmed time,
+     * and whether it was kept. A floor is kept when confirmed time
+     * reaches the intent; a ceiling when it is not exceeded. Snoozed
+     * and untargeted envelopes are left out of the verdict. A week
+     * that was never locked is judged against the targets in force
+     * then and says `locked: false`.
+     *
+     * @example
+     * get_week_summary({ week_start: '2026-07-13' })
+     *
+     * @see lock_week_intent, get_kept_weeks
+     */
+    {
+      name: 'get_week_summary',
+      description:
+        "Kept-week summary: each envelope's intent versus confirmed minutes, and whether the " +
+        'week was kept. Also returns the week plan (mode, lock).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+        },
+      },
+      async handler(args) {
+        const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
+        return { summary: getWeekSummary(db, weekStart), plan: getWeekPlan(db, weekStart) };
+      },
+    },
+    /**
+     * Kept-week history: "kept 9 of the last 12; 3 light by choice".
+     *
+     * @example
+     * get_kept_weeks({ weeks: 12 })
+     *
+     * @see get_week_summary
+     */
+    {
+      name: 'get_kept_weeks',
+      description:
+        'Kept-week history over the last N completed weeks (default 12), with counts by mode.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          weeks: { type: 'integer' },
+          until: { type: 'string', description: 'Monday ISO date of the last week to include.' },
+        },
+      },
+      async handler(args) {
+        return getKeptWeeks(db, { weeks: args?.weeks, until: args?.until });
+      },
+    },
+
     // -------- supply --------
     /**
      * Compute the week's hour supply (#106, M4) — the "income" side of
@@ -2456,6 +3339,92 @@ export function buildTools(
       async handler(args) {
         const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
         return { supply: computeWeekSupply(db, weekStart) };
+      },
+    },
+
+    /**
+     * One read for "how is my week going": this week's envelope rows
+     * and supply, every active goal's progress toward its target, each
+     * habit's meter and streak, a per-project trend over recent weeks
+     * (assigned vs confirmed vs scheduled) and a look-ahead — the
+     * UNCONFIRMED blocks still ahead this week against the supply the
+     * week still holds (`headroom_minutes`, negative = overbooked).
+     * Composed from `get_envelopes`, `get_supply`, goal progress and
+     * habit scores; the GUI's Insights view renders the same payload.
+     *
+     * @example
+     * get_week_insights({ week_start: '2026-07-13', weeks: 6 })
+     *
+     * @see get_envelopes, get_supply, list_goals, list_habits
+     */
+    {
+      name: 'get_week_insights',
+      description:
+        "Read-only week review: envelopes + supply for the week, goal progress " +
+        'toward targets with pace (complete|funded|on_pace|behind) and recent ' +
+        'weeks, habit meters, streaks and recent weeks, a per-project trend ' +
+        'over recent weeks, and a rest-of-week look-ahead: per remaining day ' +
+        'the open capacity from now vs the blocks still planned on it ' +
+        '(overbooked_minutes), the review backlog (awaiting_review), tasks ' +
+        'due with nothing placed (due_unplaced), uncovered goal/habit asks ' +
+        '(asks) and at_risk (overbooked_days, ask_shortfall_minutes). ' +
+        'week_start defaults to the current local Monday; weeks = history ' +
+        'length (default 6, max 26).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: {
+            type: 'string',
+            description: 'Monday ISO date in category local time. Default: the current local Monday.',
+          },
+          weeks: { type: 'integer', description: 'Weeks of history including week_start (default 6, max 26).' },
+        },
+      },
+      async handler(args) {
+        const weekStart = args?.week_start ?? currentLocalWeekMonday(db);
+        return buildWeekInsights(db, weekStart, { weeks: args?.weeks });
+      },
+    },
+
+    /**
+     * Calendrome Wrapped: one calendar year of confirmed time as a
+     * fixed-order deck of review cards — totals, top projects, a
+     * four-letter planning archetype (planning P/I, chronotype L/O,
+     * estimate D/R, focus M/J), the shape of the year by week, the
+     * deep-work hour, the task with the most sessions, habit streaks,
+     * goal hours, kept weeks, agent runs and one roast. A card whose
+     * data is empty is `null` and absent from `deck`. Numbers and
+     * letters only; the GUI's `#/wrapped` view adds the copy.
+     *
+     * @example
+     * get_wrapped({ year: 2026 })
+     *
+     * @see get_week_insights, get_kept_weeks, get_timesheet_summary
+     */
+    {
+      name: 'get_wrapped',
+      description:
+        'Read-only year in review (Spotify Wrapped style): totals, top 5 ' +
+        'projects by confirmed work, a four-letter planning archetype with ' +
+        'the ratios behind each letter, minutes per week (shape), minutes ' +
+        'per local hour (deep_hour), the completed task with the most ' +
+        'sessions (got_away), habit completions and streaks, goal hours, ' +
+        'kept weeks, agent runs and one roast fact. `deck` lists the cards ' +
+        'that have data, in order. year defaults to the current local year; ' +
+        'category_id limits projects to one category.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          year: { type: 'integer', description: 'Calendar year (default: the current local year).' },
+          category_id: {
+            type: 'string',
+            description: 'Only projects in this category (e.g. work). Default: all.',
+          },
+        },
+      },
+      async handler(args) {
+        const year = args?.year ?? defaultWrappedYear(db);
+        return buildWrapped(db, year, { category_id: args?.category_id ?? null });
       },
     },
 

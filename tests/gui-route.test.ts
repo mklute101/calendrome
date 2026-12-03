@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hashWithWeek, parseWeekFromHash } from '../src/gui/app/lib/route.js';
+import { hashWithWeek, normalizeWeek, parseWeekFromHash } from '../src/gui/app/lib/route.js';
 
 /**
  * Week-in-the-hash helpers (#120): the selected week rides the hash
@@ -21,6 +21,20 @@ describe('parseWeekFromHash', () => {
     expect(parseWeekFromHash('#/?other=x')).toBeNull();
     expect(parseWeekFromHash('#/?week=next-week')).toBeNull();
     expect(parseWeekFromHash('#/?week=2026-7-13')).toBeNull();
+  });
+});
+
+describe('normalizeWeek', () => {
+  it('snaps any day to the Monday of its week; Mondays pass through', () => {
+    expect(normalizeWeek('2026-10-26')).toBe('2026-10-26');
+    expect(normalizeWeek('2026-10-28')).toBe('2026-10-26');
+    expect(normalizeWeek('2026-11-01')).toBe('2026-10-26'); // Sunday belongs to the week before
+    expect(normalizeWeek('2026-11-02')).toBe('2026-11-02');
+  });
+
+  it('passes null through and rejects an impossible date', () => {
+    expect(normalizeWeek(null)).toBeNull();
+    expect(normalizeWeek('2026-13-45')).toBeNull();
   });
 });
 

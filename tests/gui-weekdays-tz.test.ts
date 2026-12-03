@@ -64,4 +64,21 @@ describe('buildDays local-day bucketing (#82 regression guard)', () => {
     const days = buildDays(data as never, '2026-07-13');
     expect(days.find((d) => d.date === '2026-07-15')!.placed.map((p) => p.time_entry_id)).toContain(2);
   });
+
+  it('files a deadline on the due date as written, not the local day of UTC midnight', () => {
+    // `task.due` is a date, not an instant: skills and tests write plain
+    // dates ('2026-07-16') or UTC-midnight stamps ('2026-07-16T00:00:00Z').
+    // Parsing either through `new Date()` lands on 7pm CT the evening
+    // before, so the marker showed under Wednesday while reading "due Jul 16".
+    const task = (id: number, due: string) => ({
+      id, project_id: 'acme', title: `due ${due}`, notes: null, priority: 'HIGH',
+      status: 'NEW', duration_minutes: 30, due, snooze_until: null,
+    });
+    const data = payload({
+      tasks: [task(20, '2026-07-16'), task(21, '2026-07-16T00:00:00Z')],
+    });
+    const days = buildDays(data as never, '2026-07-13');
+    expect(days.find((d) => d.date === '2026-07-16')!.deadlines.map((t) => t.id)).toEqual([20, 21]);
+    expect(days.find((d) => d.date === '2026-07-15')!.deadlines).toHaveLength(0);
+  });
 });

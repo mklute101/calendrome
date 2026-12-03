@@ -2,25 +2,45 @@ import { useEffect, useState } from 'react';
 import { WeekView } from './components/WeekView';
 import { TasksPage } from './components/TasksPage';
 import { BudgetView } from './components/BudgetView';
+import { InsightsView } from './components/InsightsView';
+import { WrappedView } from './components/WrappedView';
 import { ToastProvider } from './components/Toasts';
+import { TopBar } from './components/TopBar';
+import { routeWeek, weekHref } from './lib/route';
+import { getMonday } from './lib/dates';
 
-type Route = 'week' | 'tasks' | 'budget';
+type Route = 'week' | 'tasks' | 'budget' | 'insights' | 'wrapped';
 type ViewMode = 'compact' | 'timeline';
 
-function useHashRoute(): Route {
-  const read = (): Route =>
-    window.location.hash.startsWith('#/tasks')
+/**
+ * The route plus the hash's `week` param. The week is read only on
+ * `hashchange` (an edited URL, a bookmark, a nav link); the views'
+ * own navigation writes the week through replaceState, which fires
+ * no event, so their state is not clobbered mid-session. Keying the
+ * mounted view on this week remounts it when the URL's week changes
+ * on the same route — otherwise `#/budget?week=…` edited in place
+ * kept showing the old week.
+ */
+function useHashRoute(): { route: Route; hashWeek: string | null } {
+  const read = () => ({
+    route: (window.location.hash.startsWith('#/tasks')
       ? 'tasks'
       : window.location.hash.startsWith('#/budget')
         ? 'budget'
-        : 'week';
-  const [route, setRoute] = useState<Route>(read);
+        : window.location.hash.startsWith('#/insights')
+          ? 'insights'
+          : window.location.hash.startsWith('#/wrapped')
+            ? 'wrapped'
+            : 'week') as Route,
+    hashWeek: routeWeek(),
+  });
+  const [state, setState] = useState(read);
   useEffect(() => {
-    const onHash = () => setRoute(read());
+    const onHash = () => setState(read());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  return route;
+  return state;
 }
 
 /** localStorage-backed preference — keys preserved from the legacy dashboard. */
@@ -38,7 +58,8 @@ function usePref<T extends string>(key: string, fallback: T): [T, (v: T) => void
 }
 
 export default function App() {
-  const route = useHashRoute();
+  const { route, hashWeek } = useHashRoute();
+  const viewKey = hashWeek ?? 'current';
   // Timeline is the interactive default (#138) — compact is a
   // read-only overview with no way to place or drag anything, so
   // landing there hid the entire placement feature. A stored
@@ -54,35 +75,24 @@ export default function App() {
     <ToastProvider>
       {route === 'tasks' ? (
         <>
-          <header>
-            <h1>Calendrome</h1>
-            <div className="nav-group">
-              <a className="nav-btn" href="#/">
-                ← Week
-              </a>
-              <span className="nav-sep" />
-              <button
-                className={`nav-btn${categoryView === 'work' ? ' active' : ''}`}
-                onClick={() => setCategoryView('work')}
-                title="Show only work projects (screen-share safe)"
-              >
-                Work
-              </button>
-              <button
-                className={`nav-btn${categoryView === 'all' ? ' active' : ''}`}
-                onClick={() => setCategoryView('all')}
-                title="Show every category"
-              >
-                All
-              </button>
-            </div>
-          </header>
+          <TopBar
+            route="tasks"
+            weekHrefFor={(path) => weekHref(path, routeWeek() ?? getMonday(new Date()))}
+            categoryView={categoryView}
+            setCategoryView={setCategoryView}
+            center={<span className="week-label">Pending tasks</span>}
+          />
           <TasksPage categoryView={categoryView} />
         </>
       ) : route === 'budget' ? (
-        <BudgetView categoryView={categoryView} setCategoryView={setCategoryView} />
+        <BudgetView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
+      ) : route === 'insights' ? (
+        <InsightsView key={viewKey} categoryView={categoryView} setCategoryView={setCategoryView} />
+      ) : route === 'wrapped' ? (
+        <WrappedView key={window.location.hash} categoryView={categoryView} setCategoryView={setCategoryView} />
       ) : (
         <WeekView
+          key={viewKey}
           viewMode={viewMode}
           setViewMode={setViewMode}
           categoryView={categoryView}

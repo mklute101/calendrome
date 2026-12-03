@@ -331,6 +331,33 @@ describe('buildWeekPayload commitments (M1 — watchable)', () => {
     });
   });
 
+  it('carries the envelope rows and the week supply so the rail cannot drift from #/budget', async () => {
+    const { db, tools } = setup();
+    assignHours(db, {
+      envelope_type: 'project',
+      envelope_id: 'acme',
+      week_start: WEEK,
+      minutes: 600,
+    });
+    await getTool(tools, 'create_goal').handler({
+      project_id: 'acme',
+      title: 'Prospecting',
+      target_minutes: 180,
+      refill_period: 'week',
+    });
+    const payload = buildWeekPayload(db, WEEK);
+    expect(payload.envelopes.map((e) => `${e.envelope_type}:${e.envelope_id}:${e.project_id}`)).toEqual([
+      'project:acme:acme',
+      `goal:${payload.goals[0].id}:acme`,
+    ]);
+    expect(payload.envelopes[1].funding).toBe('underfunded');
+    expect(payload.supply.week_start).toBe(WEEK);
+    expect(payload.supply.assigned_minutes).toBe(600 + 180);
+    expect(payload.supply.to_be_assigned_minutes).toBe(
+      payload.supply.total_supply_minutes - payload.supply.assigned_minutes,
+    );
+  });
+
   it('a mid-week start answers for its own Monday instead of throwing', async () => {
     const { db, tools } = setup();
     await getTool(tools, 'create_goal').handler({

@@ -9,13 +9,18 @@ import type {
   EnvelopeType,
   EnvelopesPayload,
   HabitInstance,
+  InsightsPayload,
   SupplyPayload,
   MovesPayload,
   Placement,
   Project,
   Task,
   TasksPayload,
+  WeekModeResult,
+  WeekMode,
   WeekPayload,
+  WeekPlanPayload,
+  WrappedPayload,
 } from './types';
 
 export class ApiError extends Error {
@@ -145,6 +150,20 @@ export const fetchMoves = (week: string) =>
 export const fetchSupply = (week: string) =>
   request<SupplyPayload>(`/api/supply?week=${week}`);
 
+// ---- insights view (read-only) ----
+
+export const fetchInsights = (week: string, weeks = 6) =>
+  request<InsightsPayload>(`/api/insights?week=${week}&weeks=${weeks}`);
+
+/** One calendar year as a deck of review cards; `category` null = every category. */
+export const fetchWrapped = (year: number | null, category: string | null) => {
+  const params = new URLSearchParams();
+  if (year !== null) params.set('year', String(year));
+  if (category !== null) params.set('category', category);
+  const qs = params.toString();
+  return request<WrappedPayload>(`/api/wrapped${qs ? `?${qs}` : ''}`);
+};
+
 // The GUI API says `week` everywhere — GETs and POSTs alike (#120).
 // (The MCP surface keeps its `week_start` convention.)
 
@@ -163,3 +182,42 @@ export const pullEnvelope = (args: {
   minutes: number;
   note?: string;
 }) => post<{ move: EnvelopeMove }>('/api/pull', args);
+
+// ---- week plan: mode, lock, snooze, task-less blocks ----
+
+export const fetchWeekPlan = (week: string) =>
+  request<WeekPlanPayload>(`/api/week-plan?week=${week}`);
+
+export const setWeekMode = (args: {
+  week: string;
+  mode: WeekMode;
+  confirm_ceilings?: string[];
+}) => post<WeekModeResult>('/api/week-mode', args);
+
+export const lockWeek = (week: string) =>
+  post<{ already_locked: boolean }>('/api/week-lock', { week });
+
+export const snoozeEnvelope = (args: {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  week: string;
+}) => post<{ cascades_to: { title: string }[] }>('/api/envelope-snooze', args);
+
+export const unsnoozeEnvelope = (args: {
+  envelope_type: EnvelopeType;
+  envelope_id: string;
+  week: string;
+}) =>
+  post<{ cleared: boolean; restored_minutes: number | null }>('/api/envelope-unsnooze', args);
+
+export const placeBlock = (args: {
+  envelope_type: 'project' | 'goal';
+  envelope_id: string;
+  start: string;
+  duration_minutes?: number;
+  end?: string;
+}) =>
+  post<{ entry: { id: number; start_at: string; end_at: string }; note?: string }>(
+    '/api/blocks',
+    args,
+  );

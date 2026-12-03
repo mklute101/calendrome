@@ -33,10 +33,14 @@ import { migrate } from '../db/migrate.js';
 import { runHealthChecks } from '../health/checks.js';
 import { listProjects } from '../projects.js';
 import { listCategories } from '../categories.js';
+import { listDueAgentTasks } from '../agent-tasks.js';
+import { buildAgentRunsPayload, type AgentRunStatus } from '../agent-runs.js';
 import { buildWeekPayload } from './week-data.js';
 import { buildTasksPayload } from './tasks-data.js';
 import { buildEnvelopesPayload, buildMovesPayload } from './budget-data.js';
 import { computeWeekSupply } from '../supply.js';
+import { buildWeekInsights } from '../insights.js';
+import { buildWrapped, defaultWrappedYear } from '../wrapped.js';
 import {
   GoogleCalendarClient,
   LocalCalendarClient,
@@ -60,6 +64,12 @@ import {
   guiPlaceHabit,
   guiUnplaceHabit,
   reopenHabitInstance,
+  buildWeekPlanPayload,
+  guiWeekMode,
+  guiWeekLock,
+  guiEnvelopeSnooze,
+  guiEnvelopeUnsnooze,
+  guiPlaceBlock,
 } from './mutations.js';
 import type { EnvelopeRef, EnvelopeType } from '../assignments.js';
 
@@ -544,6 +554,62 @@ export function createApp(
   });
 
   /**
+   * Week insights for `#/insights` (read-only): this week's envelopes
+   * and supply, goal progress + pace, habit meters + streaks, a trend
+   * over recent weeks and the rest-of-week look-ahead (per-day open
+   * capacity vs planned blocks, review backlog, due-but-unplaced tasks,
+   * uncovered asks, at-risk summary). Same builder as the
+   * `get_week_insights` MCP tool — see `src/insights.ts` for the
+   * shape. `?week=` Monday, `?weeks=` history length (default 6).
+   */
+  app.get('/api/insights', (req, res) => {
+    const week = weekParam(req, res);
+    if (!week) return;
+    const weeks = req.query.weeks === undefined ? undefined : Number(req.query.weeks);
+    if (weeks !== undefined && !Number.isInteger(weeks)) {
+      res.status(400).json({ error: 'weeks must be an integer' });
+      return;
+    }
+    const db = getDb();
+    try {
+      res.json(buildWeekInsights(db, week, { weeks }));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
+   * Calendrome Wrapped for `#/wrapped` (read-only): one calendar year
+   * as a deck of review cards. Same builder as the `get_wrapped` MCP
+   * tool — see `src/wrapped.ts` for the shape and the per-card skip
+   * rules. `?year=` (default: current local year), `?category=`
+   * limits projects to one category.
+   */
+  app.get('/api/wrapped', (req, res) => {
+    const db = getDb();
+    try {
+      let year: number;
+      if (req.query.year === undefined || req.query.year === '') {
+        year = defaultWrappedYear(db);
+      } else {
+        year = Number(req.query.year);
+        if (!Number.isInteger(year)) {
+          res.status(400).json({ error: 'year must be an integer' });
+          return;
+        }
+      }
+      const category = typeof req.query.category === 'string' && req.query.category !== '' ? req.query.category : null;
+      res.json(buildWrapped(db, year, { category_id: category }));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
    * Set an envelope's weekly assignment (inline-assign in the budget
    * view; same core as the `assign_hours` MCP tool). Body:
    * `{envelope_type, envelope_id, week, minutes, note?}` —
@@ -604,6 +670,193 @@ export function createApp(
     mutate(res, () =>
       guiPull(db, { week_start: week, from: refs.from, to: refs.to, minutes, note }),
     ).finally(() => db.close());
+  });
+
+  // ---- Unified envelope controls (docs/unified-envelope.md) ----
+
+  /** `{envelope_type, envelope_id, week}` from a write body, or null after a 400. */
+  const envelopeWeekBody = (
+    req: express.Request,
+    res: express.Response,
+  ): { envelope_type: EnvelopeType; envelope_id: string; week_start: string } | null => {
+    const { envelope_type, envelope_id, week } = req.body ?? {};
+    if (
+      !ENVELOPE_TYPES.includes(envelope_type) ||
+      (typeof envelope_id !== 'string' && typeof envelope_id !== 'number') ||
+      typeof week !== 'string'
+    ) {
+      res.status(400).json({
+        error: 'body requires envelope_type (project|goal|habit), envelope_id, week (string)',
+      });
+      return null;
+    }
+    return { envelope_type, envelope_id: String(envelope_id), week_start: week };
+  };
+
+  /**
+   * The week's plan: mode, lock state and the kept-week summary ("set
+   * out to do X, did Y" per envelope). Same reads as `get_week_summary`.
+   * `?week=` is a Monday ISO date. `finished` is true once the week is
+   * over, when the mode switch and snooze refuse.
+   */
+  app.get('/api/week-plan', (req, res) => {
+    const week = weekParam(req, res);
+    if (!week) return;
+    const db = getDb();
+    try {
+      res.json(buildWeekPlanPayload(db, week));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
+   * Apply a week mode (same core as the `set_week_mode` MCP tool).
+   * Body: `{week, mode, confirm_ceilings?, override_manual?}`. Floors
+   * are scaled; a ceiling the mode would scale is returned under
+   * `needs_confirmation` and left at its standing target until a
+   * second call names it in `confirm_ceilings`. 409 on a finished week.
+   */
+  app.post('/api/week-mode', (req, res) => {
+    const { week, mode, confirm_ceilings, override_manual } = req.body ?? {};
+    if (
+      typeof week !== 'string' ||
+      typeof mode !== 'string' ||
+      (confirm_ceilings !== undefined &&
+        !(Array.isArray(confirm_ceilings) && confirm_ceilings.every((c) => typeof c === 'string'))) ||
+      (override_manual !== undefined && typeof override_manual !== 'boolean')
+    ) {
+      res.status(400).json({
+        error:
+          'body requires week (string) and mode (light|perfect|normal|ambitious); confirm_ceilings is a string array',
+      });
+      return;
+    }
+    const db = getDb();
+    mutate(res, () =>
+      guiWeekMode(db, {
+        week_start: week,
+        mode: mode as Parameters<typeof guiWeekMode>[1]['mode'],
+        confirm_ceilings,
+        override_manual,
+      }),
+    ).finally(() => db.close());
+  });
+
+  /**
+   * Lock the week's intent (same core as `lock_week_intent`). Body:
+   * `{week}`. Idempotent: an already-locked week returns
+   * `already_locked: true` and changes nothing. 409 on a finished week.
+   */
+  app.post('/api/week-lock', (req, res) => {
+    const { week } = req.body ?? {};
+    if (typeof week !== 'string') {
+      res.status(400).json({ error: 'body requires week (string)' });
+      return;
+    }
+    const db = getDb();
+    mutate(res, () => guiWeekLock(db, week)).finally(() => db.close());
+  });
+
+  /**
+   * Snooze one envelope or activity for one week (same core as
+   * `snooze_envelope`): it asks zero and is not counted as missed.
+   * Body: `{envelope_type, envelope_id, week}`.
+   */
+  app.post('/api/envelope-snooze', (req, res) => {
+    const body = envelopeWeekBody(req, res);
+    if (!body) return;
+    const db = getDb();
+    mutate(res, () => guiEnvelopeSnooze(db, body)).finally(() => db.close());
+  });
+
+  /**
+   * Undo a snooze (same core as `unsnooze_envelope`); the row the
+   * snooze replaced comes back. Body: `{envelope_type, envelope_id, week}`.
+   */
+  app.post('/api/envelope-unsnooze', (req, res) => {
+    const body = envelopeWeekBody(req, res);
+    if (!body) return;
+    const db = getDb();
+    mutate(res, () => guiEnvelopeUnsnooze(db, body)).finally(() => db.close());
+  });
+
+  /**
+   * Place a task-less block against a project or goal (same core as
+   * the `place_block` MCP tool; no calendar event). Body:
+   * `{envelope_type, envelope_id, start, duration_minutes?, end?}`;
+   * one of `duration_minutes` / `end` is required. A habit is refused:
+   * its instances go through `/api/habit-instances`.
+   */
+  app.post('/api/blocks', (req, res) => {
+    const { envelope_type, envelope_id, start, duration_minutes, end } = req.body ?? {};
+    if (
+      !ENVELOPE_TYPES.includes(envelope_type) ||
+      (typeof envelope_id !== 'string' && typeof envelope_id !== 'number') ||
+      typeof start !== 'string' ||
+      (typeof end !== 'string' && typeof duration_minutes !== 'number')
+    ) {
+      res.status(400).json({
+        error:
+          'body requires envelope_type (project|goal), envelope_id, start (string), and duration_minutes (number) or end (string)',
+      });
+      return;
+    }
+    const db = getDb();
+    mutate(res, () =>
+      guiPlaceBlock(db, {
+        envelope_type,
+        envelope_id: String(envelope_id),
+        start,
+        duration_minutes,
+        end,
+      }),
+    ).finally(() => db.close());
+  });
+
+  /**
+   * Due agent tasks (#36, #43 prototype) — the same read as the
+   * `list_due_agent_tasks` MCP tool. `?until=` / `?since=` ISO bounds
+   * on the placement start; `until` defaults to now.
+   */
+  app.get('/api/agent-tasks', (req, res) => {
+    const since = req.query.since === undefined ? undefined : String(req.query.since);
+    const until = req.query.until === undefined ? undefined : String(req.query.until);
+    const db = getDb();
+    try {
+      res.json({ tasks: listDueAgentTasks(db, { since, until }) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
+  });
+
+  /**
+   * Agent runs (#36, #43 prototype; docs/ai-track.md) — the same read
+   * as the `list_agent_runs` MCP tool plus `counts` for a panel badge.
+   * `?review_open=1` narrows to finished runs the human still has to
+   * look at; `?task_id=`, `?status=`, `?limit=` as on the tool.
+   */
+  app.get('/api/agent-runs', (req, res) => {
+    const q = req.query;
+    const opts = {
+      task_id: q.task_id === undefined ? undefined : Number(q.task_id),
+      status: q.status === undefined ? undefined : (String(q.status) as AgentRunStatus),
+      review_open:
+        q.review_open === undefined ? undefined : ['1', 'true'].includes(String(q.review_open)),
+      limit: q.limit === undefined ? undefined : Number(q.limit),
+    };
+    const db = getDb();
+    try {
+      res.json(buildAgentRunsPayload(db, opts));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      db.close();
+    }
   });
 
   /**

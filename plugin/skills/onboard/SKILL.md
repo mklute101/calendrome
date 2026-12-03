@@ -194,7 +194,7 @@ If yes, call `mcp__calendrome__update_category` with the new `default_window` JS
 
 Branch on detected integrations:
 
-- **Jira detected**: Call `mcp__atlassian__getVisibleJiraProjects` (or have user supply a JQL). Show the list, ask which projects to bring into calendrome. For each chosen project: ask for weekly budget (hours), call `mcp__calendrome__create_project` with `id` (lowercase prefix), `name`, `prefix` (uppercase), `weekly_budget_minutes`, `category_id: "work"`.
+- **Jira detected**: Call `mcp__atlassian__getVisibleJiraProjects` (or have user supply a JQL). Show the list, ask which projects to bring into calendrome. For each chosen project: ask for weekly budget (hours), call `mcp__calendrome__create_project` with `id` (lowercase prefix), `name`, `prefix` (uppercase), `weekly_budget_minutes`, `category_id: "work"`. Client work is a **ceiling** (the default `target_direction`); pass `billable: true` when the hours are invoiced. For something the user wants to reach rather than cap (an umbrella such as "Fitness" that will hold goals and habits), pass `target_direction: "floor"`.
 - **Harvest detected**: List Harvest projects (use Harvest MCP if available; otherwise ask user to paste). Same import flow.
 - **Neither**: Ask the user: "What client/area do you want to track? (id, name, weekly hours, prefix)" Repeat until done.
 

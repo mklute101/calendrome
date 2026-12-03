@@ -33,6 +33,17 @@ export function pxToMinutes(px: number): number {
   return (px / HOUR_PX) * 60;
 }
 
+/**
+ * End timestamp for a resized block (#181): the block's own start
+ * instant plus the new duration. Never derive the day from
+ * `start_at.slice(0, 10)` — that is the UTC date, and reading it as a
+ * local date pushes an evening block's end onto the next day west of
+ * UTC (early mornings east of it).
+ */
+export function resizeEndIso(startAt: string, durationMinutes: number): string {
+  return new Date(Date.parse(startAt) + durationMinutes * 60_000).toISOString();
+}
+
 /** Build an ISO timestamp for local `dateStr` (YYYY-MM-DD) at `minutes` since midnight. */
 export function localDateTimeIso(dateStr: string, minutes: number): string {
   const [y, m, d] = dateStr.split('-').map(Number);
