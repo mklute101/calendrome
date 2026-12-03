@@ -172,6 +172,14 @@ sentence — never a click path.
   shifts every server clock read (#149)
 - Tests use in-memory SQLite (`freshDb()`) — isolated, no cleanup
 - No PII in the repo — fictional names, `<FILL IN>` markers in skills
+- **Everything reaches `main` through a GitHub PR.** Never merge a
+  branch into local `main`, overnight/agent branches included: push
+  the branch and open a PR against `origin/main`. To combine several
+  branches, merge them into one integration branch and PR that. The
+  plugin installs from GitHub, so work merged only locally never
+  reaches the installed skills. Local `main` drifted 49 commits
+  ahead of origin between 2026-10-27 and 2026-12-02 this way, and a
+  planning session ran the stale 0.2.1 skills against the new server
 
 ## What Claude should know
 
