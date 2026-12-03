@@ -35,3 +35,29 @@ export function shareSpec(card: WrappedCard, payload: WrappedPayload): ShareSpec
   };
 }
 
+
+/** A run of text, flagged when it is a number the share card should blur. */
+export interface Token {
+  text: string;
+  numeric: boolean;
+}
+
+const NUMBER_RE = /\d[\d.,:]*[a-z%]*/gi;
+
+/**
+ * Split copy into numeric and plain tokens: "744 hours, 13%" ->
+ * ["744"], [" hours, "], ["13%"]. A figure keeps its unit suffix
+ * ("420h", "10.5x", "11:15") so the blur covers the whole number.
+ */
+export function splitNumbers(text: string): Token[] {
+  const out: Token[] = [];
+  let last = 0;
+  for (const m of text.matchAll(NUMBER_RE)) {
+    const i = m.index ?? 0;
+    if (i > last) out.push({ text: text.slice(last, i), numeric: false });
+    out.push({ text: m[0], numeric: true });
+    last = i + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), numeric: false });
+  return out;
+}

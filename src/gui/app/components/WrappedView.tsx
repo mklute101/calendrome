@@ -188,7 +188,7 @@ export function WrappedView({
           <button className="nav-btn" onClick={() => go(1)} disabled={index >= count - 1} aria-label="Next card">
             Next
           </button>
-          <button className="nav-btn wr-download" onClick={download} disabled={!card || busy} title="Save this card as a PNG">
+          <button className="nav-btn wr-download" onClick={download} disabled={!card || busy} title="Save this card as a PNG with the numbers blurred, for sharing">
             {busy ? 'Saving…' : 'Download PNG'}
           </button>
         </div>

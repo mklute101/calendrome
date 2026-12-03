@@ -3,8 +3,13 @@
  * Canvas 2D and handed to the browser as a download. No library, no
  * network, nothing leaves the machine. `shareSpec` (in
  * `wrapped-share-spec.ts`) is the pure half; this file is the DOM half.
+ *
+ * The card is for sharing, so every number in the headline, body and
+ * footnote is blurred (a solid pill where the canvas has no `filter`),
+ * while the on-screen deck keeps the real figures. The year in the
+ * kicker stays crisp; the bars show shape, not scale.
  */
-import type { ShareSpec } from './wrapped-share-spec';
+import { splitNumbers, type ShareSpec } from './wrapped-share-spec';
 
 export interface ShareColors {
   bg: string;
@@ -29,6 +34,42 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   }
   if (line) lines.push(line);
   return lines;
+}
+
+/**
+ * Draw one line, blurring its numeric tokens. Falls back to a solid
+ * pill the width of the number where the context has no `filter`.
+ */
+function drawLine(ctx: CanvasRenderingContext2D, line: string, x: number, y: number, size: number, muted: string): void {
+  const canBlur = typeof (ctx as { filter?: unknown }).filter === 'string';
+  let cx = x;
+  for (const t of splitNumbers(line)) {
+    const w = ctx.measureText(t.text).width;
+    if (!t.numeric) {
+      ctx.fillText(t.text, cx, y);
+    } else if (canBlur) {
+      ctx.save();
+      ctx.filter = `blur(${Math.max(8, Math.round(size * 0.4))}px)`;
+      ctx.fillText(t.text, cx, y);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.fillStyle = muted;
+      ctx.globalAlpha = 0.45;
+      const h = size * 0.78;
+      const r = h / 2;
+      const top = y - size * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(cx + r, top);
+      ctx.arcTo(cx + w, top, cx + w, top + h, r);
+      ctx.arcTo(cx + w, top + h, cx, top + h, r);
+      ctx.arcTo(cx, top + h, cx, top, r);
+      ctx.arcTo(cx, top, cx + w, top, r);
+      ctx.fill();
+      ctx.restore();
+    }
+    cx += w;
+  }
 }
 
 export async function renderSharePng(spec: ShareSpec, colors: ShareColors): Promise<Blob> {
@@ -74,7 +115,7 @@ export async function renderSharePng(spec: ShareSpec, colors: ShareColors): Prom
   } while (lines.length > 3 && size > 56);
   for (const l of lines) {
     y += size * 1.12;
-    ctx.fillText(l, pad, y);
+    drawLine(ctx, l, pad, y, size, colors.muted);
   }
   y += 70;
 
@@ -95,7 +136,7 @@ export async function renderSharePng(spec: ShareSpec, colors: ShareColors): Prom
   ctx.font = `500 42px ${sans}`;
   for (const l of wrap(ctx, spec.body, W - pad * 2)) {
     y += 58;
-    ctx.fillText(l, pad, y);
+    drawLine(ctx, l, pad, y, 42, colors.muted);
   }
   if (spec.footnote) {
     y += 40;
@@ -103,7 +144,7 @@ export async function renderSharePng(spec: ShareSpec, colors: ShareColors): Prom
     ctx.font = `400 32px ${sans}`;
     for (const l of wrap(ctx, spec.footnote, W - pad * 2)) {
       y += 44;
-      ctx.fillText(l, pad, y);
+      drawLine(ctx, l, pad, y, 32, colors.muted);
     }
   }
 

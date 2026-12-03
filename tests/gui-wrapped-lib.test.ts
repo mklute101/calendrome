@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseYearFromHash } from '../src/gui/app/lib/route.js';
 import { buildDeck, wrappedHref } from '../src/gui/app/lib/wrapped-deck.js';
 import { ARCHETYPE_NAMES, archetypeName, clockWord, copyFor, hoursWord } from '../src/gui/app/lib/wrapped-copy.js';
-import { shareSpec } from '../src/gui/app/lib/wrapped-share-spec.js';
+import { shareSpec, splitNumbers } from '../src/gui/app/lib/wrapped-share-spec.js';
 import type { WrappedCardId, WrappedPayload } from '../src/gui/app/types.js';
 
 /**
@@ -113,6 +113,19 @@ describe('copy', () => {
     const kinds = ['skipped_habit', 'snoozed_envelope', 'review_backlog', 'estimate_miss'] as const;
     const heads = kinds.map((kind) => copyFor('roast', { ...FULL, roast: { kind, title: 'Thing', count: 3, minutes: 120, project_id: null } }).headline);
     expect(new Set(heads).size).toBe(4);
+  });
+});
+
+describe('splitNumbers', () => {
+  it('flags every figure with its unit so the share card can blur it', () => {
+    expect(splitNumbers('744 hours on the record.')).toEqual([
+      { text: '744', numeric: true },
+      { text: ' hours on the record.', numeric: false },
+    ]);
+    expect(splitNumbers('420h, 56% of your work, 10.5x, 11:15 am').filter((t) => t.numeric).map((t) => t.text))
+      .toEqual(['420h', '56%', '10.5x', '11:15']);
+    expect(splitNumbers('No numbers here')).toEqual([{ text: 'No numbers here', numeric: false }]);
+    expect(splitNumbers('')).toEqual([]);
   });
 });
 
