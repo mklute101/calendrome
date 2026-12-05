@@ -65,6 +65,10 @@ export function migrate(db: DB): void {
       'ALTER TABLE agent_runs ADD COLUMN feeds_time_entry_id INTEGER REFERENCES time_entry(id) ON DELETE SET NULL',
     );
   }
+  if (!hasColumn(db, 'agent_runs', 'handed_back_at')) {
+    db.exec('ALTER TABLE agent_runs ADD COLUMN handed_back_at TEXT');
+    db.exec('UPDATE agent_runs SET handed_back_at = updated_at WHERE review_task_id IS NOT NULL');
+  }
 
   if (!hasColumn(db, 'habits', 'times_per_week')) {
     db.exec('ALTER TABLE habits ADD COLUMN times_per_week INTEGER');

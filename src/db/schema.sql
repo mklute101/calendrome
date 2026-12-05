@@ -317,6 +317,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   review_needed   INTEGER NOT NULL DEFAULT 1,
   review_task_id  INTEGER REFERENCES tasks(id),
   feeds_time_entry_id INTEGER REFERENCES time_entry(id) ON DELETE SET NULL, -- copied from the placement at record time
+  handed_back_at  TEXT,                       -- set by the hand-back (a fed run may have no review task)
   created_at      TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
   CHECK (finished_at IS NULL OR finished_at >= started_at),

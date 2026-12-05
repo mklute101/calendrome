@@ -35,7 +35,7 @@ import { now } from './clock.js';
 import { toCanonicalUtc } from './day-range.js';
 import { getTask, createTask, setTaskStatus, updateTask, type Task } from './tasks.js';
 import { completeTask } from './time-log.js';
-import { placeTask } from './placement.js';
+import { placeTask, assertFeedsTarget } from './placement.js';
 import { recordEntityWrite } from './observability/spans.js';
 import { TASK_PLACEMENT_SOURCES_SQL } from './time-entry-sources.js';
 
@@ -63,6 +63,10 @@ export interface AgentRun {
   notes: string | null;
   review_needed: boolean;
   review_task_id: number | null;
+  /** The human block this run prepares for (copied from its placement at record time). */
+  feeds_time_entry_id: number | null;
+  /** When the run was handed back; a run that feeds a block may have no review task. */
+  handed_back_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -89,6 +93,8 @@ export interface RecordAgentRunInput {
   notes?: string | null;
   /** Default true: a finished run waits for the human until handed back and reviewed. */
   review_needed?: boolean;
+  /** The human block the run prepares for; default: the triggering placement's link. */
+  feeds_time_entry_id?: number | null;
 }
 
 export interface FinishAgentRunInput {
@@ -203,14 +209,29 @@ export function recordAgentRun(db: DB, input: RecordAgentRunInput): AgentRun {
     timeEntryId = input.time_entry_id;
   }
 
+  let feedsId: number | null;
+  if (input.feeds_time_entry_id === undefined) {
+    feedsId =
+      timeEntryId === null
+        ? null
+        : ((db
+            .prepare('SELECT feeds_time_entry_id FROM time_entry WHERE id = ?')
+            .get(timeEntryId) as { feeds_time_entry_id: number | null }).feeds_time_entry_id);
+  } else if (input.feeds_time_entry_id === null) {
+    feedsId = null;
+  } else {
+    assertFeedsTarget(db, task, input.feeds_time_entry_id);
+    feedsId = input.feeds_time_entry_id;
+  }
+
   const stamp = now();
   const id = db.transaction(() => {
     const result = db
       .prepare(
         `INSERT INTO agent_runs
            (task_id, agent, status, started_at, finished_at, time_entry_id,
-            summary, outputs, notes, review_needed, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            summary, outputs, notes, review_needed, feeds_time_entry_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         task.id,
@@ -223,6 +244,7 @@ export function recordAgentRun(db: DB, input: RecordAgentRunInput): AgentRun {
         JSON.stringify(outputs),
         input.notes ?? null,
         (input.review_needed ?? true) ? 1 : 0,
+        feedsId,
         stamp,
         stamp,
       );
@@ -351,15 +373,63 @@ export interface HandBackInput {
 export interface HandBackResult {
   run: AgentRun;
   agent_task: Task;
-  review_task: Task;
+  /** Null when the run feeds a block and no review_at was given: the fed block is the review. */
+  review_task: Task | null;
   review_placement: { time_entry_id: number; start_at: string; end_at: string } | null;
+  /** The human block the results were attached to, when the run feeds one. */
+  fed_block: { time_entry_id: number; start_at: string; end_at: string } | null;
+  /** Plain-language note on where the review landed (or that it did not). */
+  note: string | null;
+}
+
+interface FedBlock {
+  id: number;
+  start_at: string;
+  end_at: string;
+  status: string;
+  notes: string | null;
+}
+
+/** The run's fed block, while it still exists and is pending. */
+function liveFedBlock(db: DB, run: AgentRun): FedBlock | null {
+  if (run.feeds_time_entry_id === null) return null;
+  const row = db
+    .prepare('SELECT id, start_at, end_at, status, notes FROM time_entry WHERE id = ?')
+    .get(run.feeds_time_entry_id) as FedBlock | undefined;
+  return row && row.status === 'UNCONFIRMED' ? row : null;
+}
+
+/** Append (or replace) the run block in a fed block's notes. */
+function attachRunToFedBlock(db: DB, block: FedBlock, run: AgentRun, taskTitle: string): void {
+  const marker = `--- Agent run #${run.id}:`;
+  const text = `Prepared by agent task: ${taskTitle}\n${renderRunBlock(run)}`;
+  const existing = block.notes ?? '';
+  // One hand-back per run, so this appends exactly once; the guard only
+  // protects against a replayed write.
+  if (existing.includes(marker)) return;
+  const notes = existing ? `${existing}\n\n${text}` : text;
+  db.prepare('UPDATE time_entry SET notes = ?, updated_at = ? WHERE id = ?').run(
+    notes,
+    now(),
+    block.id,
+  );
+  recordEntityWrite({ entity_type: 'time_entry', entity_id: block.id });
 }
 
 /**
- * Hand a finished run back to the human: create the review task in
- * the same project (actor `human`, `depends_on` the agent task, notes
- * = the run block), optionally place it, and by default complete the
- * agent task so it leaves the board. One hand-back per run.
+ * Hand a finished run back to the human. One hand-back per run.
+ *
+ * - **The run feeds a block** (its placement named the human block it
+ *   prepares for): the run block is appended to that block's notes and
+ *   the block *is* the review. No review task is created unless
+ *   `review_at` is given; confirming the fed block closes `review_open`.
+ * - **Otherwise** (or with `review_at`): a review task is created in
+ *   the same project (actor `human`, `depends_on` the agent task, notes
+ *   = the run block) and placed at `review_at` when given. With neither
+ *   a fed block nor `review_at` the review task is left unplaced, and
+ *   the result's `note` says so (D12: calendrome never picks the slot).
+ *
+ * By default the agent task is completed so it leaves the board.
  */
 export async function handBackAgentRun(
   db: DB,
@@ -371,34 +441,44 @@ export async function handBackAgentRun(
   if (run.status === 'running') {
     throw new Error(`agent run ${run.id} is still running; finish it before handing back`);
   }
-  if (run.review_task_id !== null) {
-    throw new Error(`agent run ${run.id} already handed back (review task ${run.review_task_id})`);
+  if (run.review_task_id !== null || run.handed_back_at !== null) {
+    throw new Error(
+      `agent run ${run.id} already handed back` +
+        (run.review_task_id !== null ? ` (review task ${run.review_task_id})` : ''),
+    );
   }
   const agentTask = getTask(db, run.task_id)!;
   const minutes = input.review_minutes ?? 30;
   if (!Number.isInteger(minutes) || minutes <= 0) {
     throw new Error('review_minutes must be a positive integer');
   }
+  const fed = liveFedBlock(db, run);
+  const wantReviewTask = fed === null || input.review_at !== undefined;
 
   const reviewTask = db.transaction(() => {
-    const review = createTask(db, {
-      project_id: agentTask.project_id,
-      title: input.review_title ?? `Review: ${agentTask.title}`,
-      notes: `Hand-back from agent run #${run.id} on task #${agentTask.id} (${agentTask.title}).\n\n${renderRunBlock(run)}`,
-      priority: input.review_priority ?? agentTask.priority,
-      duration_minutes: minutes,
-      depends_on: agentTask.id,
-      actor: 'human',
-    });
+    let review: Task | null = null;
+    if (wantReviewTask) {
+      review = createTask(db, {
+        project_id: agentTask.project_id,
+        title: input.review_title ?? `Review: ${agentTask.title}`,
+        notes: `Hand-back from agent run #${run.id} on task #${agentTask.id} (${agentTask.title}).\n\n${renderRunBlock(run)}`,
+        priority: input.review_priority ?? agentTask.priority,
+        duration_minutes: minutes,
+        depends_on: agentTask.id,
+        actor: 'human',
+      });
+    }
+    if (fed !== null) attachRunToFedBlock(db, fed, run, agentTask.title);
     db.prepare(
-      'UPDATE agent_runs SET review_task_id = ?, review_needed = 1, updated_at = ? WHERE id = ?',
-    ).run(review.id, now(), run.id);
+      `UPDATE agent_runs SET review_task_id = ?, review_needed = 1, handed_back_at = ?,
+         updated_at = ? WHERE id = ?`,
+    ).run(review?.id ?? null, now(), now(), run.id);
     return review;
   })();
   recordEntityWrite({ entity_type: 'agent_run', entity_id: run.id });
 
   let placement: HandBackResult['review_placement'] = null;
-  if (input.review_at !== undefined) {
+  if (reviewTask !== null && input.review_at !== undefined) {
     const placed = await placeTask(db, calendar, {
       task_id: reviewTask.id,
       start: input.review_at,
@@ -416,11 +496,22 @@ export async function handBackAgentRun(
     }
   }
 
+  let note: string | null = null;
+  if (fed !== null && reviewTask === null) {
+    note = `Results attached to the block it feeds (time_entry ${fed.id}, ${fed.start_at}); that block is the review.`;
+  } else if (fed === null && run.feeds_time_entry_id !== null && placement === null) {
+    note = `The block this run fed (time_entry ${run.feeds_time_entry_id}) is no longer pending; review task #${reviewTask!.id} is unplaced. Place it with place_task.`;
+  } else if (placement === null && reviewTask !== null) {
+    note = `Review task #${reviewTask.id} is unplaced; place it with place_task or it waits in the task panel.`;
+  }
+
   return {
     run: getAgentRun(db, run.id)!,
     agent_task: getTask(db, agentTask.id)!,
-    review_task: getTask(db, reviewTask.id)!,
+    review_task: reviewTask === null ? null : getTask(db, reviewTask.id)!,
     review_placement: placement,
+    fed_block: fed === null ? null : { time_entry_id: fed.id, start_at: fed.start_at, end_at: fed.end_at },
+    note,
   };
 }
 
@@ -441,12 +532,26 @@ export interface AgentRunListRow extends AgentRun {
   review_task_status: string | null;
   review_start_at: string | null;
   review_end_at: string | null;
+  /** The run's own (agent) placement span, while it exists. */
+  placement_start_at: string | null;
+  placement_end_at: string | null;
+  /** The fed human block, while it exists. */
+  feeds_start_at: string | null;
+  feeds_end_at: string | null;
+  feeds_status: string | null;
+  feeds_title: string | null;
   /** Derived: the human still has to look at this. */
   review_open: boolean;
 }
 
+/**
+ * Expects `r` (run), `rt` (review task) and `fb` (fed block) aliases.
+ * Open: finished, needs review, and neither the review task is done nor
+ * (for a run with no review task) its fed block confirmed.
+ */
 const REVIEW_OPEN_SQL = `(r.status != 'running' AND r.review_needed = 1
-  AND (rt.id IS NULL OR rt.status NOT IN ('COMPLETE', 'ARCHIVED')))`;
+  AND (rt.id IS NULL OR rt.status NOT IN ('COMPLETE', 'ARCHIVED'))
+  AND NOT (rt.id IS NULL AND fb.status IS NOT NULL AND fb.status = 'CONFIRMED'))`;
 
 /**
  * Runs with their task, project, and review state — the read behind
@@ -475,10 +580,18 @@ export function listAgentRuns(db: DB, opts: ListAgentRunsOptions = {}): AgentRun
               t.title AS task_title, t.project_id AS project_id, t.status AS task_status,
               rt.title AS review_task_title, rt.status AS review_task_status,
               rp.start_at AS review_start_at, rp.end_at AS review_end_at,
+              ap.start_at AS placement_start_at, ap.end_at AS placement_end_at,
+              fb.start_at AS feeds_start_at, fb.end_at AS feeds_end_at,
+              fb.status AS feeds_status,
+              COALESCE(ft.title, fg.title, fb.notes) AS feeds_title,
               ${REVIEW_OPEN_SQL} AS review_open
          FROM agent_runs r
          JOIN tasks t ON t.id = r.task_id
          LEFT JOIN tasks rt ON rt.id = r.review_task_id
+         LEFT JOIN time_entry ap ON ap.id = r.time_entry_id
+         LEFT JOIN time_entry fb ON fb.id = r.feeds_time_entry_id
+         LEFT JOIN tasks ft ON ft.id = fb.task_id
+         LEFT JOIN goals fg ON fg.id = fb.goal_id
          LEFT JOIN time_entry rp ON rp.id = (
            SELECT id FROM time_entry
             WHERE task_id = r.review_task_id AND source = 'placement'
@@ -497,6 +610,12 @@ export function listAgentRuns(db: DB, opts: ListAgentRunsOptions = {}): AgentRun
     review_task_status: row.review_task_status,
     review_start_at: row.review_start_at,
     review_end_at: row.review_end_at,
+    placement_start_at: row.placement_start_at,
+    placement_end_at: row.placement_end_at,
+    feeds_start_at: row.feeds_start_at,
+    feeds_end_at: row.feeds_end_at,
+    feeds_status: row.feeds_status,
+    feeds_title: row.feeds_title,
     review_open: row.review_open === 1,
   }));
 }
@@ -509,7 +628,9 @@ export function buildAgentRunsPayload(db: DB, opts: ListAgentRunsOptions = {}) {
       `SELECT
          SUM(r.status = 'running') AS running,
          SUM(${REVIEW_OPEN_SQL}) AS review_open
-       FROM agent_runs r LEFT JOIN tasks rt ON rt.id = r.review_task_id`,
+       FROM agent_runs r
+       LEFT JOIN tasks rt ON rt.id = r.review_task_id
+       LEFT JOIN time_entry fb ON fb.id = r.feeds_time_entry_id`,
     )
     .get() as { running: number | null; review_open: number | null };
   return {

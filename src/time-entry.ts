@@ -23,6 +23,8 @@ export interface TimeEntryInput {
   synced_at?: string | null;
   harvest_entry_id?: number | null;
   notes?: string | null;
+  /** Agent placements only: the human block this run prepares for. */
+  feeds_time_entry_id?: number | null;
 }
 
 export function insertTimeEntry(db: DB, input: TimeEntryInput): number {
@@ -32,8 +34,8 @@ export function insertTimeEntry(db: DB, input: TimeEntryInput): number {
     INSERT INTO time_entry (
       task_id, project_id, goal_id, start_at, end_at, actual_minutes,
       status, confirmed_at, source, external_id, is_meeting,
-      synced_at, harvest_entry_id, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      synced_at, harvest_entry_id, notes, feeds_time_entry_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const result = stmt.run(
     input.task_id ?? null,
@@ -50,6 +52,7 @@ export function insertTimeEntry(db: DB, input: TimeEntryInput): number {
     input.synced_at != null ? toCanonicalUtc(input.synced_at, 'synced_at') : null,
     input.harvest_entry_id ?? null,
     input.notes ?? null,
+    input.feeds_time_entry_id ?? null,
     stamp,
     stamp,
   );
@@ -241,6 +244,7 @@ export interface TimeEntryRow {
   synced_at: string | null;
   harvest_entry_id: number | null;
   notes: string | null;
+  feeds_time_entry_id: number | null;
   created_at: string;
   updated_at: string;
 }
