@@ -26,6 +26,7 @@ import { listAvailabilityOverrides } from '../availability.js';
 import { listGoals, goalProgress } from '../goals.js';
 import { buildEnvelopesPayload } from './budget-data.js';
 import { computeWeekSupply } from '../supply.js';
+import { buildAgentLane } from './agent-lane.js';
 
 // Effective minutes of a time_entry: explicit actual_minutes wins,
 // otherwise derive from the start/end span.
@@ -223,6 +224,9 @@ export function buildWeekPayload(db: DB, start: string) {
     // To-Be-Assigned for the rail header (#106 M4), same core as
     // `/api/supply` and the `get_supply` MCP tool.
     supply: computeWeekSupply(db, monday),
+    // Agent placements and runs (docs/ai-track.md): their own lane,
+    // never part of the human placements or hours above.
+    agent_lane: buildAgentLane(db, fetchStart, fetchEnd),
     last_sync: getLastSync(db, start, end),
   };
 }

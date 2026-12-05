@@ -1117,3 +1117,96 @@ body.dragging * { cursor: grabbing !important; }
 .rail-row.rail-snoozed .rail-note { color: var(--text-muted); font-style: italic; }
 .rail-draggable { cursor: grab; }
 body.dragging .rail-draggable { cursor: grabbing; }
+
+/* ===== AGENT LANE (docs/ai-track.md, read-only) =====
+   A narrow lane on the right of each day for agent placements and
+   runs. Agent time is never the human's hours: the day header shows it
+   after the dot, and the lane never takes drops or clicks. */
+.has-agent-lane .timeline-body > .timeline-block,
+.has-agent-lane .timeline-body > .slot-highlight {
+  right: calc(var(--agent-lane-w) + 3px);
+}
+.has-agent-lane .timeline-day-header { padding-right: 0; gap: 6px; }
+.has-agent-lane .timeline-day-header .hours { margin-left: auto; }
+/* Agent time sits above the agent lane, never beside the human total. */
+.timeline-day-header .agent-hours {
+  flex: none;
+  align-self: stretch;
+  width: var(--agent-lane-w);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-muted);
+  background-color: var(--lane);
+  background-image: repeating-linear-gradient(135deg, var(--lane-hatch) 0 5px, transparent 5px 10px);
+  border-left: 1px dashed var(--border);
+}
+.agent-lane {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--agent-lane-w);
+  background-color: var(--lane);
+  background-image: repeating-linear-gradient(135deg, var(--lane-hatch) 0 5px, transparent 5px 10px);
+  border-left: 1px dashed var(--border);
+  z-index: 1;
+}
+.agent-run {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  min-height: 18px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--st-neutral);
+  background: var(--surface);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 12px;
+  cursor: default;
+}
+.agent-run .g { font-weight: 700; }
+.agent-run .feeds { color: var(--link); font-weight: 700; }
+.agent-run.chip { justify-content: center; padding-top: 0; }
+.agent-run.queued { border-style: dashed; background: transparent; color: var(--text-muted); }
+.agent-run.running { border-color: var(--accent); background: var(--accent-soft); }
+.agent-run.running .g { color: var(--accent); }
+.agent-run.running::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 10px);
+  background-size: 20px 3px;
+}
+.agent-run.review { border-color: var(--st-underfunded); border-left-width: 3px; }
+.agent-run.review .g { color: var(--st-underfunded); }
+.agent-run.reviewed { border-color: var(--border); background: var(--surface-2); color: var(--text-muted); }
+.agent-run.reviewed .g { color: var(--st-done); }
+.agent-run.failed { border-color: var(--st-overspent); border-left-width: 3px; }
+.agent-run.failed .g { color: var(--st-overspent); }
+@media (prefers-reduced-motion: no-preference) {
+  .agent-run.running::after { animation: agent-crawl 1.1s linear infinite; }
+  @keyframes agent-crawl { to { background-position: 20px 0; } }
+}
+/* A human block an agent run prepares for. */
+.timeline-block.fed {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent), var(--shadow-card);
+}
+.timeline-block.fed .meta-text { font-weight: 650; color: var(--link); }
+.timeline-block.fed-waiting .meta-text { color: var(--text-muted); }
+.timeline-block.fed-failed .meta-text { color: var(--st-overspent); }

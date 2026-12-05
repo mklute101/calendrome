@@ -549,7 +549,7 @@ export interface AgentRunListRow extends AgentRun {
  * Open: finished, needs review, and neither the review task is done nor
  * (for a run with no review task) its fed block confirmed.
  */
-const REVIEW_OPEN_SQL = `(r.status != 'running' AND r.review_needed = 1
+export const REVIEW_OPEN_SQL = `(r.status != 'running' AND r.review_needed = 1
   AND (rt.id IS NULL OR rt.status NOT IN ('COMPLETE', 'ARCHIVED'))
   AND NOT (rt.id IS NULL AND fb.status IS NOT NULL AND fb.status = 'CONFIRMED'))`;
 

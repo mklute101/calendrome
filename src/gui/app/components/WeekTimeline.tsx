@@ -22,6 +22,8 @@ import {
   timeToOffset,
 } from '../lib/geometry';
 import type { DragGhost, DragSource } from '../hooks/useTimelineDrag';
+import { fedStates, fedTag, laneLabel, layoutLane, LANE_STATE } from '../lib/agent-lane';
+import type { AgentLaneState } from '../types';
 import { useNow } from '../hooks/useNow';
 
 /** Block geometry + the two color channels: project dot (`--c`) and state stripe (`--s`). */
@@ -138,6 +140,13 @@ export function WeekTimeline({
   const deadlines = days.flatMap((d) => d.deadlines);
   const nowHours = now.getHours() + now.getMinutes() / 60;
   const inRange = (top: number) => top >= 0 && top < TIMELINE_HEIGHT;
+  // Agent lane (docs/ai-track.md): shown only when the week has agent
+  // work, so a human-only week keeps its full column width.
+  const agentItems = days.flatMap((d) => d.agent);
+  const showLane = agentItems.length > 0;
+  const fed = fedStates(agentItems);
+  const fedClass = (state: AgentLaneState | undefined) =>
+    state === undefined ? '' : ` fed fed-${fedTag(state).tone}`;
 
   return (
     <>
@@ -156,7 +165,7 @@ export function WeekTimeline({
           </div>
         ))}
       </div>
-      <div className="timeline-container" ref={gridRef}>
+      <div className={`timeline-container${showLane ? ' has-agent-lane' : ''}`} ref={gridRef}>
         <div className="timeline-hours">
           {Array.from({ length: HOUR_COUNT }, (_, i) => (
             <div className="timeline-hour-label" key={i}>
@@ -173,7 +182,17 @@ export function WeekTimeline({
                 <span>
                   {DAYS[i]} {fmtDate(d.date)}
                 </span>
-                <span className="hours">{fmtHours(d.totalMin)}</span>
+                <span className="hours" title={showLane ? 'Your hours' : undefined}>
+                  {fmtHours(d.totalMin)}
+                </span>
+                {showLane && (
+                  <span
+                    className="agent-hours"
+                    title={`Agent time ${fmtHours(d.agentMin)}: never counted as your hours`}
+                  >
+                    {d.agentMin > 0 ? fmtHours(d.agentMin) : ''}
+                  </span>
+                )}
               </div>
               <div
                 className="timeline-body"
@@ -183,7 +202,7 @@ export function WeekTimeline({
                     ? (e) => {
                         // Blocks handle their own clicks/drags; only
                         // genuinely empty space opens the picker.
-                        if ((e.target as HTMLElement).closest('.timeline-block')) return;
+                        if ((e.target as HTMLElement).closest('.timeline-block, .agent-lane')) return;
                         const y =
                           e.clientY - e.currentTarget.getBoundingClientRect().top;
                         onEmptyClick(i, offsetToMinutes(y), {
@@ -266,16 +285,18 @@ export function WeekTimeline({
                   if (!inRange(top)) return null;
                   const height = durationToPx(ce.duration_minutes);
                   const c = ce.project_id ? colorOf(meta, ce.project_id) : UNASSIGNED_COLOR;
+                  const fedBy = ce.time_entry_id != null ? fed.get(ce.time_entry_id) : undefined;
                   return (
                     <div
                       key={`m-${ce.id}`}
-                      className={`timeline-block meeting${isOverdueEvent(ce) ? ' overdue-review' : ''}`}
+                      className={`timeline-block meeting${isOverdueEvent(ce) ? ' overdue-review' : ''}${fedClass(fedBy)}`}
                       style={cssBlock(c, 'neutral', top, height)}
+                      data-time-entry-id={ce.time_entry_id}
                     >
                       <BlockBody
                         height={height}
                         title={ce.summary}
-                        meta={`${fmtTime(ce.start)} – ${fmtTime(ce.end)}`}
+                        meta={fedBy ? fedTag(fedBy).text : `${fmtTime(ce.start)} – ${fmtTime(ce.end)}`}
                         projectColor={ce.project_id ? c : undefined}
                       />
                     </div>
@@ -297,11 +318,13 @@ export function WeekTimeline({
                     ghost &&
                     (ghost.kind === 'move' || ghost.kind === 'resize') &&
                     isDraggedPlacement(ghost, p);
+                  const fedBy = fed.get(p.time_entry_id);
                   return (
                     <div
                       key={`p-${p.time_entry_id}`}
-                      className={`timeline-block placement${p.goal_id != null ? ' goal' : ''}${isOverduePlacement(p) ? ' overdue-review' : ''}${beingDragged ? ' drag-origin' : ''}`}
+                      className={`timeline-block placement${p.goal_id != null ? ' goal' : ''}${isOverduePlacement(p) ? ' overdue-review' : ''}${beingDragged ? ' drag-origin' : ''}${fedClass(fedBy)}`}
                       style={cssBlock(color, state, top, height)}
+                      data-time-entry-id={p.time_entry_id}
                       onPointerDown={(e) =>
                         onStartDrag(e, { kind: 'move', placement: p, color })
                       }
@@ -309,7 +332,7 @@ export function WeekTimeline({
                       <BlockBody
                         height={height}
                         title={placementLabel(p)}
-                        meta={`${fmtHours(p.duration_minutes)} · ${p.project_id ?? ''}`}
+                        meta={fedBy ? fedTag(fedBy).text : `${fmtHours(p.duration_minutes)} · ${p.project_id ?? ''}`}
                         projectColor={color}
                         chip={goal ? goalChip(goal.progress) : null}
                       />
@@ -389,6 +412,32 @@ export function WeekTimeline({
                         {fmtGhostTime(ghost.startMinutes)} · {ghost.durationMinutes}m
                       </span>
                     </div>
+                  </div>
+                )}
+                {showLane && (
+                  <div className="agent-lane" aria-label={`Agent lane, ${DAYS[i]}`}>
+                    {layoutLane(d.agent).map(({ item, top, height, chip }) => {
+                      const label = laneLabel(item, fmtTime);
+                      return (
+                        <div
+                          key={item.key}
+                          className={`agent-run ${item.state}${chip ? ' chip' : ''}`}
+                          style={{ top, height } as React.CSSProperties}
+                          title={label}
+                          aria-label={label}
+                          role="img"
+                          data-state={item.state}
+                          data-feeds={item.feeds_time_entry_id ?? undefined}
+                        >
+                          <span className="g">{LANE_STATE[item.state].glyph}</span>
+                          {item.feeds_time_entry_id !== null && !chip && height >= 40 && (
+                            <span className="feeds" aria-hidden="true">
+                              →
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
                 {isToday && nowHours >= HOUR_START && nowHours < HOUR_END && (

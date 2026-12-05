@@ -8,6 +8,7 @@
  * markers only.
  */
 import type {
+  AgentLaneItem,
   CalendarEvent,
   GoalProgress,
   HabitInstance,
@@ -50,7 +51,12 @@ export interface DayBucket {
   habits: HabitInstance[];
   logs: TimeLog[];
   meetings: CalendarEvent[];
+  /** Human hours: placements, habits, meetings. Never agent time (D1). */
   totalMin: number;
+  /** Agent placements and runs for the agent lane. */
+  agent: AgentLaneItem[];
+  /** Agent wall-clock, shown beside (never added to) the human total. */
+  agentMin: number;
 }
 
 export function buildDays(data: WeekPayload, weekStart: string): DayBucket[] {
@@ -64,6 +70,8 @@ export function buildDays(data: WeekPayload, weekStart: string): DayBucket[] {
       logs: [],
       meetings: [],
       totalMin: 0,
+      agent: [],
+      agentMin: 0,
     });
   }
   // Only placements that bucket into THIS week suppress a deadline
@@ -107,6 +115,13 @@ export function buildDays(data: WeekPayload, weekStart: string): DayBucket[] {
       day.totalMin += ce.duration_minutes || 0;
     }
   }
+  for (const it of data.agent_lane ?? []) {
+    const day = days.find((d) => d.date === localDay(it.start_at));
+    if (day) {
+      day.agent.push(it);
+      day.agentMin += it.minutes || 0;
+    }
+  }
   return days;
 }
 
@@ -136,6 +151,7 @@ export function filterWeekData(
     budgets: data.budgets.filter((b) => visible(b.project_id)),
     goals: (data.goals ?? []).filter((g) => visible(g.project_id)),
     habit_scores: (data.habit_scores ?? []).filter((h) => visible(h.project_id)),
+    agent_lane: (data.agent_lane ?? []).filter((a) => visible(a.project_id)),
   };
 }
 
