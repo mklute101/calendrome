@@ -1,5 +1,6 @@
 import type { DB } from './db/connection.js';
 import { toDayRange } from './day-range.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 interface QueryRow {
   date: string;
@@ -120,6 +121,7 @@ function query(
        LEFT JOIN tasks    t ON t.id = te.task_id
        INNER JOIN projects p ON p.id = te.project_id
       WHERE te.status = ?
+        AND ${humanTimeSql('te')}
         AND DATE(te.start_at) >= ?
         AND DATE(te.start_at) <= ?
         AND p.category_id IN (${placeholders})

@@ -69,6 +69,7 @@ import {
   type WeekMode,
   type WeekSummary,
 } from '../week-plan.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from '../time-entry-sources.js';
 
 function getEntry(db: DB, id: number): TimeEntryRow {
   const row = db
@@ -179,7 +180,7 @@ export function reopenTask(
   if (to === 'SCHEDULED') {
     const remaining = db
       .prepare(
-        `SELECT COUNT(*) AS n FROM time_entry WHERE task_id = ? AND source = 'placement'`,
+        `SELECT COUNT(*) AS n FROM time_entry WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}`,
       )
       .get(taskId) as { n: number };
     if (remaining.n === 0) status = 'NEW';

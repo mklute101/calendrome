@@ -60,6 +60,7 @@ import {
   windowIntervals,
   type Interval,
 } from './supply.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 export interface ProposedBlock {
   envelope_type: 'project' | 'goal';
@@ -333,7 +334,10 @@ export function proposeWeekLayout(
     const busy = mergeIntervals(
       (
         db
-          .prepare('SELECT start_at, end_at FROM time_entry WHERE start_at < ? AND end_at > ?')
+          .prepare(
+            `SELECT start_at, end_at FROM time_entry
+              WHERE start_at < ? AND end_at > ? AND ${humanTimeSql('')}`,
+          )
           .all(range.endIso, range.startIso) as { start_at: string; end_at: string }[]
       ).map((r) => ({ start: Date.parse(r.start_at), end: Date.parse(r.end_at) })),
     );

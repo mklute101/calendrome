@@ -54,6 +54,12 @@
   --radius-lg: 8px;
   --rail-w: 232px;
   --gutter-w: 44px;
+
+  /* agent lane (docs/ai-track.md): form before hue — dash, hatch, glyph */
+  --agent-lane-w: 30px;
+  --lane: #e6e9f3;
+  --lane-hatch: rgba(76, 95, 213, 0.07);
+  --link: #4c5fd5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -79,6 +85,9 @@
     --now: #e0674f;
     --shadow-card: 0 1px 1.5px rgba(0, 0, 0, 0.45);
     --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.6);
+    --lane: #1a1d26;
+    --lane-hatch: rgba(142, 154, 240, 0.08);
+    --link: #8e9af0;
   }
 }
 :root[data-theme='dark'] {
@@ -103,4 +112,7 @@
   --now: #e0674f;
   --shadow-card: 0 1px 1.5px rgba(0, 0, 0, 0.45);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --lane: #1a1d26;
+  --lane-hatch: rgba(142, 154, 240, 0.08);
+  --link: #8e9af0;
 }

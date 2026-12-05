@@ -45,6 +45,7 @@
 import { resolve } from 'node:path';
 import { assertValidTimezone, currentWeekMonday } from '../day-range.js';
 import type { DB } from '../db/connection.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from '../time-entry-sources.js';
 
 export interface HealthCheck {
   name: string;
@@ -137,7 +138,7 @@ export function checkTaskDueNotPlacementWritten(db: DB): HealthCheck {
   const rows = db
     .prepare(
       `SELECT DISTINCT t.id FROM tasks t
-       JOIN time_entry te ON te.task_id = t.id AND te.source = 'placement'
+       JOIN time_entry te ON te.task_id = t.id AND te.source IN ${TASK_PLACEMENT_SOURCES_SQL}
        WHERE t.due IS NOT NULL
          AND instr(t.due, 'T') > 0
          AND strftime('%Y-%m-%dT%H:%M:%SZ', t.due) = te.start_at
@@ -166,7 +167,7 @@ export function checkPlacementBackingCommitment(db: DB): HealthCheck {
       `SELECT te.id FROM time_entry te
        LEFT JOIN tasks t ON t.id = te.task_id
        LEFT JOIN goals g ON g.id = te.goal_id
-       WHERE te.source = 'placement'
+       WHERE te.source IN ${TASK_PLACEMENT_SOURCES_SQL}
          AND ((te.task_id IS NULL AND te.goal_id IS NULL)
            OR (te.task_id IS NOT NULL AND t.id IS NULL)
            OR (te.goal_id IS NOT NULL AND g.id IS NULL))

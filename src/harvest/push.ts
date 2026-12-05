@@ -3,6 +3,7 @@ import { toDayRange } from '../day-range.js';
 import { listProjects, type Project } from '../projects.js';
 import { listPendingReview } from '../time-entry.js';
 import { HarvestClient } from './client.js';
+import { humanTimeSql } from '../time-entry-sources.js';
 
 interface TimeEntryRow {
   id: number;
@@ -96,6 +97,7 @@ export async function harvestPushTimesheet(
        INNER JOIN projects p ON p.id = te.project_id
        LEFT  JOIN tasks    t ON t.id = te.task_id
        WHERE te.status = 'CONFIRMED'
+         AND ${humanTimeSql('te')}
          AND DATE(te.start_at) >= ?
          AND DATE(te.start_at) <= ?
          AND p.category_id IN (${placeholders})

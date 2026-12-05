@@ -1,8 +1,8 @@
 # AI track: calendrome as a shared human + agent schedule
 
-**Status:** design draft plus a working prototype. Nothing in this
-document is ratified; every product choice the prototype had to make
-is listed under "Decision needed" and can be reversed.
+**Status:** design draft plus a working prototype. D1 is decided
+(option a, see section 4); every other product choice the prototype
+had to make is listed under "Decision needed" and can be reversed.
 **Issues:** #36 (data model), #43 (runtime). Touches #127 (consent
 shape), #137 (planner coverage), #13 (forecast).
 **Supersedes:** `docs/superpowers/specs/2026-10-27-agent-schedule-design.md`,
@@ -63,6 +63,11 @@ Point 3 is the hinge of this design: the prototype answers "does agent
 time consume the human's hours" by **never writing agent wall-clock as
 a time_entry**. It is recorded on the run row. The budget system
 cannot see it, so it cannot spend it.
+
+The one time_entry an agent task does get is its *placement* (the
+block that says when the agent is scheduled to work). Since D1 was
+decided, that row carries its own source, `agent_placement`, and every
+reader of the human's hours leaves it out (section 4).
 
 ## 3. Data model
 
@@ -173,42 +178,80 @@ not drift on without a decision:
 
 Mechanically:
 
-- An agent run writes **no** `time_entry`. `get_project_budget`,
-  `get_supply`, `get_envelopes`, timesheets and the Harvest push are
-  all sums over `time_entry`, so they are unaffected by any number of
-  agent runs. (Test: `records a finished run after the fact and never
-  writes a time_entry`.)
-- The hand-back creates the review as a **human task in the same
-  project** and, when `review_at` is given, places it through
-  `placeTask`. From that moment it is a normal UNCONFIRMED placement:
-  it counts as `scheduled_minutes` against the project envelope, it
-  shows in `list_pending_review`, it is confirmed with actual minutes
-  in the morning brief, and it pushes to Harvest like any other block.
-  (Test: `scheduled_minutes` goes up by exactly the review duration.)
-- The agent task's own placement is a human-visible block on the grid
-  (that is the point: you can see when the agent is scheduled to
-  work). When the hand-back completes the agent task, `completeTask`
-  clears still-upcoming placements and leaves started ones for
-  review. In the morning that placement is still UNCONFIRMED with the
-  run block as its notes.
+- An agent run writes **no** `time_entry`. Wall-clock lives on the run
+  row.
+- **An agent placement is scheduling intent, not human time (D1,
+  decided: option a).** `place_task` on a task with `actor = 'agent'`
+  writes the placement with source `agent_placement`
+  (`src/time-entry-sources.ts`). `humanTimeSql` filters it out of every
+  sum over the human's hours: project budgets and envelopes (so kept
+  weeks too), supply (including `scheduled_outside_minutes`),
+  `list_pending_review`, the timesheet summary and export, the Harvest
+  push and its unconfirmed-entry guard, week insights, wrapped, and the
+  free time `propose_week_layout` works from. Reads that ask "is this
+  task placed" (unplace, skip, complete, `list_due_agent_tasks`, the
+  health checks) accept both placement sources, so an agent placement
+  still queues work for the runtime and still moves, skips and clears
+  like any placement. Confirming one is allowed but changes nothing in
+  the human's numbers; it is not offered in pending review.
+- Changing a task's `actor` re-sources its pending placements;
+  confirmed history keeps the source it was confirmed under (it may
+  already be in a timesheet or Harvest).
+- The hand-back's review is human time. Either it is the human block
+  the run **feeds** (see below), which was already in the budget, or it
+  is a review task placed through `placeTask` like any other block: it
+  counts as `scheduled_minutes` against the project envelope, shows in
+  `list_pending_review`, is confirmed in the morning brief, and pushes
+  to Harvest. (Test: `scheduled_minutes` goes up by exactly the review
+  duration, and not by the agent block.)
+- Tests: `tests/agent-placement-hours.test.ts` adds pending and
+  confirmed agent placements to a week and asserts every reader above
+  returns exactly what it returned before.
 
-**Decision needed (D1, from the first draft, now sharper): what
-happens to the agent task's placement at review time?** It is on the
-board as UNCONFIRMED. The human's choices in the brief are confirm
-(agent wall-clock becomes CONFIRMED project time, inside the cap) or
-skip (deleted; the run row keeps the record). Options:
-(a) always skip: agent placements are scheduling intent only, the
-run row is the record (consistent with the rule above);
-(b) confirm into a per-project `agent` sub-envelope so the cap on
-*your* attention is untouched but agent minutes are still visible in
-the envelope rail ("ACME 12h · 3h agent");
-(c) confirm into the project cap, the budget is the budget.
-The first draft recommended (b). The prototype implements neither: it
-leaves the placement for the human and makes no new envelope type.
-Recommendation: decide (a) vs (b) before the morning brief skill
-learns to auto-resolve agent placements, because once a skill
-auto-confirms, (c) happens silently and "the consequence is named"
-(#127) is violated.
+**Migration.** SQLite cannot alter a CHECK in place, so the first boot
+of this build rebuilds `time_entry` once (`rebuildTimeEntryForAgentPlacements`
+in `src/db/migrate.ts`): new table from `schema.sql`, rows copied by
+column name with ids preserved, old table dropped, renamed, indexes and
+the view recreated, foreign keys checked for new violations before
+commit. A file database is first copied to
+`<db>.pre-agent-placement.bak`. Pending placements of agent tasks are
+moved to the new source on every boot (an older build still writes
+`placement`); confirmed ones are left alone.
+
+**Decided (D1): option (a).** An agent placement never becomes human
+time, whether it is skipped, left pending or confirmed. Agent minutes
+are visible (the run row, the week view's agent lane and its per-day
+agent total) but never summed into an envelope. Option (b), a
+per-project agent sub-envelope, stays possible later because the
+source makes agent rows trivially selectable; nothing reads them for
+budgeting today (D2 remains open).
+
+### 4.1 Feeds: the block a run prepares for
+
+An agent placement can name the human block it prepares for:
+`place_task { task_id, start, feeds_time_entry_id }` (agent tasks only;
+the target must exist, be pending, and not be an agent placement).
+The link lives on the placement because each placement of a split or
+recurring agent task can prepare a different block; `record_agent_run`
+copies it onto the run (`agent_runs.feeds_time_entry_id`) so it
+survives the agent placement being skipped or cleared on completion.
+
+`hand_back_agent_run` then:
+
+- **feeds a live block, no `review_at`:** appends the run block to the
+  fed block's notes ("Prepared by agent task: ..."), creates no review
+  task, and returns `fed_block` plus a `note`. The fed block *is* the
+  review: confirming it closes `review_open`. No new human time is
+  placed.
+- **feeds a block and `review_at` is given:** both: results on the fed
+  block, and a review task placed at `review_at`.
+- **feeds nothing (or the fed block is gone or already confirmed), no
+  `review_at`:** the previous behaviour, a review task left unplaced,
+  with a `note` saying it is unplaced and how to place it. Calendrome
+  still never picks the slot (D12).
+
+`agent_runs.handed_back_at` records the hand-back, since a fed run may
+have no review task; one hand-back per run still holds.
 
 **Decision needed (D11): does agent capacity need its own supply?**
 The human has `get_supply` (window minus meetings minus blocks). An
@@ -250,13 +293,16 @@ Properties:
   every task in the GUI, the planner skills and the timesheet.
 
 **Decision needed (D3, from the first draft): who confirms the agent
-placement?** See D1. Additionally: should the hand-back itself
-confirm or skip the agent placement so the morning brief has nothing
-to ask? The prototype deliberately asks the human.
+placement?** Settled by D1: an agent placement is not in pending
+review, so the morning brief has nothing to ask about it. Whether the
+hand-back should also clear it from the grid is open; today it stays
+as the lane's record of when the agent was scheduled.
 
-**Decision needed (D12): who places the review?** The prototype
-accepts `review_at` and otherwise leaves the review task unplaced (it
-appears in the task panel and the week planner's gaps). Options: the
+**Decision needed (D12): who places the review?** When the run feeds a
+block, that block is the review (section 4.1) and nothing needs
+placing. Otherwise the prototype accepts `review_at` and leaves the
+review task unplaced without it (it appears in the task panel and the
+week planner's gaps; the hand-back's `note` says so). Options: the
 runtime proposes a slot (first free work-window slot after the run),
 the morning brief proposes it, or it is always explicit. Auto-placing
 is the "just place this for me" question CLAUDE.md leaves open.
@@ -310,6 +356,16 @@ its own results). Options: a `prompt` column on tasks; a convention
 skill or file in `outputs`-style form on the task. Recommendation:
 a nullable `tasks.prompt` column, additive, in the next slice.
 
+**Dry-run tick (built).** `node scripts/agent-tick.mjs --dry-run
+[--since ISO] [--until ISO] [--json]` prints the plan a tick would act
+on: each due agent task with "would launch", or "would skip" because a
+run is in progress for it (the lease D14 asks about) or because its
+placement already has a finished run (a failure is handed back, never
+retried). It shows the fed block and the brief (the first paragraph of
+the notes before any run block, pending D5). It opens the database
+read-only, runs no migration and launches nothing; without `--dry-run`
+it refuses. No scheduler (launchd, cron) is wired to it.
+
 **Decision needed (D14): idempotency of the tick.** If a tick records
 a run and crashes before finishing it, the next tick sees the same
 due task (its placement is still UNCONFIRMED) and a `running` run.
@@ -335,17 +391,36 @@ with a `force` flag, once a tick skill exists.
 All run tools live in the `// -------- agent runs (prototype) --------`
 section of `src/mcp/tools/index.ts`, after `list_due_agent_tasks`.
 
-### 7.2 GUI (read endpoints built, no rendering)
+### 7.2 GUI
 
 - `GET /api/agent-tasks?since=&until=` (first draft): due agent tasks.
 - `GET /api/agent-runs?review_open=1&task_id=&status=&limit=`: runs
   joined with task title, project, review task status and the review
-  placement's span, plus `counts: { running, review_open }` for a
-  badge.
+  placement's span, the run's own placement span, and the fed block
+  (`feeds_start_at`, `feeds_status`, `feeds_title`), plus
+  `counts: { running, review_open }` for a badge.
+- `GET /api/week` carries `agent_lane` (`src/gui/agent-lane.ts`): one
+  item per agent placement or run in the range with a display state
+  (`queued`, `running`, `review`, `reviewed`, `failed`), its span, and
+  the fed block. Agent placements are no longer in `placements`.
 
-Rendering is not in this slice because the visual-direction track is
-restyling the week view concurrently. The intended shapes, for that
-track to pick up:
+**The agent lane (built, read-only).** When the week has any agent
+work, each day in the timeline gets a narrow hatched lane on its
+right. Items render by state: queued is a dashed outline, running is
+accent-filled with a moving bottom edge, needs review carries an
+underfunded stripe, reviewed is muted with a done glyph, failed
+carries an overspent stripe. Form (dash, hatch, glyph) is spent before
+hue, and the hues are the existing state tokens. Work outside the
+visible hours (overnight runs) stacks as chips at the lane's top or
+bottom edge. A run that feeds a block shows an arrow; the fed human
+block or meeting shows "waiting on agent", "from agent" or "agent
+failed" in its meta line. The tooltip names the state, the span, the
+fed block and the agent. The day header keeps the human total where it
+was and shows agent time above the lane; the two are never added. The
+lane takes no clicks or drops (D15). Drawn links between a run and its
+fed block (as in the design mockup) are not built yet.
+
+The remaining intended shapes:
 
 - An agent task's placement renders visually distinct (the first
   draft proposed a glyph plus a dotted outline, not a new color
@@ -446,10 +521,10 @@ project's envelope; the agent task is COMPLETE.
 
 **Morning (`/calendrome:today`):**
 
-- Step 0 lists yesterday's pending entries; the four agent blocks are
-  there with their run blocks as notes. One sentence resolves them
-  (D1 decides what the right sentence is; until then, "skip the agent
-  blocks" is honest).
+- Step 0 lists yesterday's pending entries. The four agent blocks are
+  not among them: they are agent time (D1), so there is nothing to
+  confirm or skip. They stay in the week view's agent lane with their
+  run blocks as notes.
 - Step 0.5 renders `list_agent_runs { review_open: true }`: four
   rows, each a one-line summary and "review 09:00 to 09:45".
 - The review blocks are ordinary placements: the owner opens the
@@ -460,8 +535,8 @@ project's envelope; the agent task is COMPLETE.
 What was done by hand tonight and is not by hand with the prototype:
 creating the record of what ran, pasting results into notes, placing
 the review, and knowing in the morning which runs still need a look.
-What is still by hand: deciding the review slot (D12) and resolving
-the agent block in the brief (D1).
+What is still by hand: deciding the review slot when the run feeds no
+block (D12).
 
 ## 9. Decisions needed (collected)
 
@@ -470,27 +545,30 @@ restated with what the prototype did in the meantime.
 
 | # | decision | prototype's interim behaviour |
 |---|---|---|
-| D1 | What happens to the agent task's placement: skip, confirm into an agent sub-envelope, or confirm into the project cap | left UNCONFIRMED for the human; no new envelope |
+| D1 | What happens to the agent task's placement: skip, confirm into an agent sub-envelope, or confirm into the project cap | **Decided: (a).** Source `agent_placement`, excluded from every human-hours reader; confirm or skip changes no human number |
 | D2 | Do agent hours mean anything (sum them, show them, budget them) | wall-clock recorded on the run row only; nothing sums it |
-| D3 | Who confirms the agent placement; should hand-back auto-resolve it | the human, in the brief |
+| D3 | Who confirms the agent placement; should hand-back auto-resolve it | nobody needs to: it is not in pending review; it stays on the grid as the lane's record |
 | D4 | Runtime bridge: `/loop`, SessionStart hook, routines, all | none committed; one read serves all |
 | D5 | Where the executable task body lives (`notes`, `prompt` column, skill ref) | `notes`, which run blocks now also append to |
 | D6 | Is `actor = 'agent'` a permission needing a `take_time`-style preview | plain attribute; placement is the consent |
-| D7 | Timesheet export and Harvest treatment of agent time | unchanged: exports see only human hours, including review time |
+| D7 | Timesheet export and Harvest treatment of agent time | exports and the Harvest push see only human hours, including review time; agent placements are filtered out |
 | D8 | Binary actor vs named agents | binary actor; runtime named on the run (`agent` label) |
 | D9 | Where artifacts live (references vs copies vs blob table) | references in `outputs`, summary in `summary` |
 | D10 | Task notes as the results channel vs reading `agent_runs` only | both written |
 | D11 | Does agent capacity need its own supply or concurrency model | no |
-| D12 | Who places the review and when (explicit, runtime proposes, brief proposes) | explicit `review_at`, else unplaced |
+| D12 | Who places the review and when (explicit, runtime proposes, brief proposes) | the fed block is the review when there is one; else explicit `review_at`, else unplaced with a note |
 | D13 | Should `review_needed = 0` runs still be listed in the brief | not `review_open`; skill text says list them without a question |
-| D14 | Tick idempotency: lease, refusal on an existing running run, or nothing | nothing |
-| D15 | Any GUI writes for agent work ("hand back now") | GUI reads only |
+| D14 | Tick idempotency: lease, refusal on an existing running run, or nothing | the dry-run tick skips a task with a running run and a placement that already ran; nothing enforces it in the tools |
+| D15 | Any GUI writes for agent work ("hand back now") | GUI reads only; the agent lane is read-only |
 
 ## 10. Non-goals of this slice
 
 - Executing anything inside calendrome.
-- A tick skill, a routine definition, or a hook script (section 6
-  gives their contract).
-- GUI rendering (section 7.2 gives the shapes).
-- Any envelope type, supply or timesheet change (D1, D2, D7, D11).
+- A tick that launches anything, a routine definition, a launchd job
+  or a hook script (section 6 gives their contract; only the dry-run
+  tick exists).
+- GUI writes for agent work, and drawn links between a run and its fed
+  block (section 7.2).
+- Any envelope type for agent time (D2, D11). The D1 change removes
+  agent placements from the human's numbers; it adds no agent budget.
 - Long-running or multi-session agent work; cross-machine scheduling.

@@ -5,7 +5,8 @@ import { recordEntityWrite } from './observability/spans.js';
 import { getTask, setTaskStatus } from './tasks.js';
 
 export type TimeEntryStatus = 'UNCONFIRMED' | 'CONFIRMED';
-export type TimeEntrySource = 'placement' | 'gcal-sync' | 'habit' | 'manual';
+import { humanTimeSql, TASK_PLACEMENT_SOURCES_SQL, type TimeEntrySource } from './time-entry-sources.js';
+export type { TimeEntrySource };
 
 export interface TimeEntryInput {
   task_id?: number | null;
@@ -22,6 +23,8 @@ export interface TimeEntryInput {
   synced_at?: string | null;
   harvest_entry_id?: number | null;
   notes?: string | null;
+  /** Agent placements only: the human block this run prepares for. */
+  feeds_time_entry_id?: number | null;
 }
 
 export function insertTimeEntry(db: DB, input: TimeEntryInput): number {
@@ -31,8 +34,8 @@ export function insertTimeEntry(db: DB, input: TimeEntryInput): number {
     INSERT INTO time_entry (
       task_id, project_id, goal_id, start_at, end_at, actual_minutes,
       status, confirmed_at, source, external_id, is_meeting,
-      synced_at, harvest_entry_id, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      synced_at, harvest_entry_id, notes, feeds_time_entry_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const result = stmt.run(
     input.task_id ?? null,
@@ -49,6 +52,7 @@ export function insertTimeEntry(db: DB, input: TimeEntryInput): number {
     input.synced_at != null ? toCanonicalUtc(input.synced_at, 'synced_at') : null,
     input.harvest_entry_id ?? null,
     input.notes ?? null,
+    input.feeds_time_entry_id ?? null,
     stamp,
     stamp,
   );
@@ -131,7 +135,7 @@ export function skipTimeEntry(db: DB, id: number): void {
       const remaining = db
         .prepare(
           `SELECT COUNT(*) AS n FROM time_entry
-            WHERE task_id = ? AND source = 'placement'`,
+            WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}`,
         )
         .get(existing.task_id) as { n: number };
       if (task?.status === 'SCHEDULED' && remaining.n === 0) {
@@ -240,6 +244,7 @@ export interface TimeEntryRow {
   synced_at: string | null;
   harvest_entry_id: number | null;
   notes: string | null;
+  feeds_time_entry_id: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -298,6 +303,7 @@ export function listPendingReview(db: DB, opts: ListPendingReviewOptions): Pendi
     LEFT JOIN goals g ON g.id = te.goal_id
     LEFT JOIN habit_instances hi ON hi.time_entry_id = te.id
     WHERE te.status = 'UNCONFIRMED'
+      AND ${humanTimeSql('te')}
       AND DATE(te.start_at) >= ?
       AND DATE(te.start_at) <= ?
       ${categoryFilter}

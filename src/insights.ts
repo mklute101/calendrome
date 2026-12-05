@@ -35,6 +35,7 @@ import { listCategories, projectTimezone } from './categories.js';
 import { listTasks } from './tasks.js';
 import { computeSupplyWindow, computeWeekSupply, type WeekSupply } from './supply.js';
 import { buildEnvelopesPayload, type BudgetEnvelopeRow } from './gui/budget-data.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 export interface InsightsOptions {
   /** Weeks of history in the trend, including `week_start` itself. */
@@ -387,7 +388,8 @@ export function buildWeekInsights(
          LEFT JOIN goals g ON g.id = te.goal_id
          LEFT JOIN habit_instances hi ON hi.time_entry_id = te.id
          LEFT JOIN habits h ON h.id = hi.habit_id
-        WHERE te.status = 'UNCONFIRMED' AND te.start_at >= ? AND te.start_at < ?
+        WHERE te.status = 'UNCONFIRMED' AND ${humanTimeSql('te')}
+          AND te.start_at >= ? AND te.start_at < ?
         ORDER BY te.start_at`,
     )
     .all(weekStartIso, weekEndIso) as Array<{

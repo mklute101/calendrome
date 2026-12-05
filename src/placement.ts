@@ -19,12 +19,40 @@ import { getProject } from './projects.js';
 import { getGoal } from './goals.js';
 import { insertTimeEntry, type TimeEntryRow } from './time-entry.js';
 import { recordEntityWrite } from './observability/spans.js';
+import { TASK_PLACEMENT_SOURCES_SQL, placementSourceFor } from './time-entry-sources.js';
 
 export interface PlaceTaskArgs {
   task_id: number;
   start: string;
   /** Defaults to start + task.duration_minutes. Set to restore a resized block (undo). */
   end?: string;
+  /**
+   * Agent tasks only: the human block (a time_entry id) this run
+   * prepares for. The hand-back attaches the run's results to it.
+   */
+  feeds_time_entry_id?: number | null;
+}
+
+/**
+ * Validate a feeds link: only an agent task's placement feeds, and only
+ * into an existing, still-pending block that is not itself agent time.
+ */
+export function assertFeedsTarget(db: DB, task: Task, feedsId: number): void {
+  if (task.actor !== 'agent') {
+    throw new Error(
+      `feeds_time_entry_id is for agent tasks; task ${task.id} is actor '${task.actor}'`,
+    );
+  }
+  const target = db
+    .prepare('SELECT status, source FROM time_entry WHERE id = ?')
+    .get(feedsId) as { status: string; source: string } | undefined;
+  if (!target) throw new Error(`feeds_time_entry_id ${feedsId}: time_entry not found`);
+  if (target.source === 'agent_placement') {
+    throw new Error(`feeds_time_entry_id ${feedsId} is an agent placement; it must be a human block`);
+  }
+  if (target.status === 'CONFIRMED') {
+    throw new Error(`feeds_time_entry_id ${feedsId} is already CONFIRMED; feed an upcoming block`);
+  }
 }
 
 export interface PlaceTaskResult {
@@ -41,6 +69,8 @@ export async function placeTask(
   const task = getTask(db, args.task_id);
   if (!task) throw new Error(`task ${args.task_id} not found`);
   const project = getProject(db, task.project_id);
+  const feeds = args.feeds_time_entry_id ?? null;
+  if (feeds !== null) assertFeedsTarget(db, task, feeds);
 
   const startMs = Date.parse(args.start);
   if (Number.isNaN(startMs)) {
@@ -73,9 +103,10 @@ export async function placeTask(
       start_at: args.start,
       end_at: end,
       status: 'UNCONFIRMED',
-      source: 'placement',
+      source: placementSourceFor(task.actor),
       external_id: event.id,
       notes: task.notes ?? null,
+      feeds_time_entry_id: feeds,
     });
     // Re-placing an already-SCHEDULED task (splitting it across blocks)
     // is a normal planner move — SCHEDULED -> SCHEDULED isn't a
@@ -182,7 +213,7 @@ export async function unplaceTask(
   const pairedEntry = db
     .prepare(
       `SELECT id, status, external_id, start_at, end_at FROM time_entry
-       WHERE task_id = ? AND source = 'placement'
+       WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}
        ORDER BY id DESC LIMIT 1`,
     )
     .get(taskId) as
@@ -222,7 +253,7 @@ export async function unplaceTask(
   const remaining = db
     .prepare(
       `SELECT COUNT(*) AS n FROM time_entry
-       WHERE task_id = ? AND source = 'placement'`,
+       WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}`,
     )
     .get(taskId) as { n: number };
   if (task.status === 'SCHEDULED' && remaining.n === 0) {

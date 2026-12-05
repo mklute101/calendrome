@@ -90,6 +90,8 @@ export interface Budget {
 
 export interface CalendarEvent {
   id: string;
+  /** The mirroring time_entry row (an agent placement may feed it). */
+  time_entry_id?: number;
   calendar_id: string;
   project_id: string | null;
   summary: string;
@@ -187,7 +189,31 @@ export interface WeekPayload {
   envelopes: BudgetEnvelope[];
   /** The week's supply (same as /api/supply) — the rail's To-Be-Assigned. */
   supply: SupplyPayload;
+  /** Agent placements and runs for the agent lane; never human hours. */
+  agent_lane?: AgentLaneItem[];
   last_sync: LastSync | null;
+}
+
+/* ---- Agent lane (docs/ai-track.md) — mirrors src/gui/agent-lane.ts ---- */
+
+export type AgentLaneState = 'queued' | 'running' | 'review' | 'reviewed' | 'failed';
+
+export interface AgentLaneItem {
+  key: string;
+  time_entry_id: number | null;
+  run_id: number | null;
+  task_id: number;
+  title: string;
+  project_id: string;
+  start_at: string;
+  end_at: string;
+  minutes: number;
+  state: AgentLaneState;
+  agent: string | null;
+  summary: string | null;
+  feeds_time_entry_id: number | null;
+  feeds_start_at: string | null;
+  feeds_title: string | null;
 }
 
 export interface TasksPayload {

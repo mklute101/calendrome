@@ -69,6 +69,7 @@ import {
   type WeekRange,
 } from './day-range.js';
 import { assertMonday } from './goals.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 export interface CategorySupply {
   category_id: string;
@@ -324,7 +325,8 @@ export function computeSupplyWindow(
       `SELECT te.start_at, te.end_at, COALESCE(p.category_id, 'work') AS category_id
          FROM time_entry te
          LEFT JOIN projects p ON p.id = te.project_id
-        WHERE te.source != 'gcal-sync' AND te.start_at < ? AND te.end_at > ?`,
+        WHERE te.source != 'gcal-sync' AND ${humanTimeSql('te')}
+          AND te.start_at < ? AND te.end_at > ?`,
     )
     .all(weekEndIso, weekStartIso) as {
     start_at: string;

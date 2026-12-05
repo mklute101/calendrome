@@ -225,30 +225,31 @@ describe('handBackAgentRun', () => {
       review_minutes: 45,
     });
 
-    expect(result.review_task.actor).toBe('human');
-    expect(result.review_task.project_id).toBe('acme');
-    expect(result.review_task.title).toBe('Review: Fix the flaky suite');
-    expect(result.review_task.priority).toBe('HIGH');
-    expect(result.review_task.duration_minutes).toBe(45);
-    expect(result.review_task.depends_on).toBe(agentTask.id);
-    expect(result.review_task.status).toBe('SCHEDULED');
-    expect(result.review_task.notes).toContain(`Hand-back from agent run #${run.id}`);
-    expect(result.review_task.notes).toContain('Fixed and green.');
-    expect(result.review_task.notes).toContain('- branch: overnight/bugs');
+    expect(result.review_task!.actor).toBe('human');
+    expect(result.review_task!.project_id).toBe('acme');
+    expect(result.review_task!.title).toBe('Review: Fix the flaky suite');
+    expect(result.review_task!.priority).toBe('HIGH');
+    expect(result.review_task!.duration_minutes).toBe(45);
+    expect(result.review_task!.depends_on).toBe(agentTask.id);
+    expect(result.review_task!.status).toBe('SCHEDULED');
+    expect(result.review_task!.notes).toContain(`Hand-back from agent run #${run.id}`);
+    expect(result.review_task!.notes).toContain('Fixed and green.');
+    expect(result.review_task!.notes).toContain('- branch: overnight/bugs');
     expect(result.review_placement).toEqual({
       time_entry_id: expect.any(Number),
       start_at: '2026-07-15T14:00:00Z',
       end_at: '2026-07-15T14:45:00Z',
     });
-    expect(result.run.review_task_id).toBe(result.review_task.id);
+    expect(result.run.review_task_id).toBe(result.review_task!.id);
     expect(result.agent_task.status).toBe('COMPLETE');
 
     // The agent's own placement had already started, so completeTask leaves
-    // it for review; the review placement is the only new budget line.
-    const entry = db.prepare('SELECT status FROM time_entry WHERE id = ?').get(placed.time_entry_id) as { status: string };
-    expect(entry.status).toBe('UNCONFIRMED');
+    // it on the grid; it is agent time (D1), so the review placement is the
+    // only human budget line.
+    const entry = db.prepare('SELECT status, source FROM time_entry WHERE id = ?').get(placed.time_entry_id) as { status: string; source: string };
+    expect(entry).toEqual({ status: 'UNCONFIRMED', source: 'agent_placement' });
     const budget = getProjectBudget(db, 'acme', '2026-07-13');
-    expect(budget.scheduled_minutes).toBe(120 + 45);
+    expect(budget.scheduled_minutes).toBe(45);
 
     // review_open until the review task completes.
     let [row] = listAgentRuns(db, { review_open: true });
@@ -258,7 +259,7 @@ describe('handBackAgentRun', () => {
     expect(row.review_start_at).toBe('2026-07-15T14:00:00Z');
     expect(row.review_open).toBe(true);
     confirmTimeEntry(db, result.review_placement!.time_entry_id, { actual_minutes: 30 });
-    await completeTask(db, calendar, result.review_task.id);
+    await completeTask(db, calendar, result.review_task!.id);
     expect(listAgentRuns(db, { review_open: true })).toEqual([]);
     [row] = listAgentRuns(db, { task_id: agentTask.id });
     expect(row.review_open).toBe(false);
@@ -281,9 +282,9 @@ describe('handBackAgentRun', () => {
       complete_agent_task: false,
     });
     expect(result.review_placement).toBeNull();
-    expect(result.review_task.status).toBe('NEW');
-    expect(result.review_task.title).toBe('Unblock the agent');
-    expect(result.review_task.priority).toBe('CRITICAL');
+    expect(result.review_task!.status).toBe('NEW');
+    expect(result.review_task!.title).toBe('Unblock the agent');
+    expect(result.review_task!.priority).toBe('CRITICAL');
     expect(result.agent_task.status).toBe('IN_PROGRESS');
     await expect(
       handBackAgentRun(db, calendar, { run_id: recordAgentRun(db, { task_id: agentTask.id, finished_at: NOW }).id, review_minutes: 0 }),

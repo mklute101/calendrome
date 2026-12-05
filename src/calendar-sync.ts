@@ -30,6 +30,8 @@ export interface CalendarEventInput {
 
 export interface CalendarEvent {
   id: string;
+  /** The mirroring time_entry row (an agent placement may feed it). */
+  time_entry_id: number;
   calendar_id: string;
   project_id: string | null;
   summary: string;
@@ -341,6 +343,7 @@ export function listCalendarEvents(
     .prepare(
       `SELECT
          te.external_id                                       AS id,
+         te.id                                                AS time_entry_id,
          COALESCE(p.calendar_id, '')                          AS calendar_id,
          te.project_id                                        AS project_id,
          COALESCE(te.notes, '')                               AS summary,

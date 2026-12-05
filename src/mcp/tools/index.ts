@@ -150,6 +150,7 @@ import {
   type CalendarEventInput,
 } from '../../calendar-sync.js';
 import { runHealthChecks } from '../../health/checks.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from '../../time-entry-sources.js';
 
 export interface ToolDescriptor {
   name: string;
@@ -486,6 +487,10 @@ export function buildTools(
           },
           notes: { type: ['string', 'null'] },
           review_needed: { type: 'boolean', description: 'Default true.' },
+          feeds_time_entry_id: {
+            type: ['integer', 'null'],
+            description: "The human block the run prepares for; default: the triggering placement's feeds link.",
+          },
         },
       },
       async handler(args) {
@@ -501,6 +506,7 @@ export function buildTools(
             outputs: args.outputs,
             notes: args.notes ?? null,
             review_needed: args.review_needed,
+            feeds_time_entry_id: args.feeds_time_entry_id,
           }),
         };
       },
@@ -555,11 +561,16 @@ export function buildTools(
       },
     },
     /**
-     * Hand a finished run back to the human: creates a review task
-     * (actor human, same project, depends_on the agent task, notes =
-     * the run block), places it at `review_at` when given — through
-     * `place_task`, so it lands in the week and in the human's budget
-     * like any other block — and by default completes the agent task.
+     * Hand a finished run back to the human. When the run feeds a
+     * human block (`place_task { feeds_time_entry_id }` on the agent
+     * task), the results are appended to that block's notes and the
+     * block is the review: no review task unless `review_at` is given,
+     * and confirming the block closes `review_open`. Otherwise creates
+     * a review task (actor human, same project, depends_on the agent
+     * task, notes = the run block) and places it at `review_at` when
+     * given — through `place_task`, so it lands in the human's budget
+     * like any other block; without `review_at` it stays unplaced and
+     * the result's `note` says so. By default completes the agent task.
      * One hand-back per run; completing the review task closes the
      * loop (`review_open` goes false in list_agent_runs).
      *
@@ -571,10 +582,13 @@ export function buildTools(
     {
       name: 'hand_back_agent_run',
       description:
-        'Hand a finished agent run back to the human: create the review task ' +
-        '(same project, actor human, depends_on the agent task, notes carry the ' +
-        'results), optionally place it at review_at (review_minutes, default ' +
-        '30), and complete the agent task (complete_agent_task, default true).',
+        'Hand a finished agent run back to the human. If the run feeds a human ' +
+        'block, attach the results to that block (it is the review; no review ' +
+        'task unless review_at is given). Otherwise create the review task (same ' +
+        'project, actor human, depends_on the agent task, notes carry the ' +
+        'results), place it at review_at when given (review_minutes, default ' +
+        '30) or leave it unplaced with a note. Completes the agent task ' +
+        '(complete_agent_task, default true).',
       inputSchema: {
         type: 'object',
         required: ['run_id'],
@@ -1159,7 +1173,7 @@ export function buildTools(
           .prepare(
             `SELECT id AS time_entry_id, task_id, start_at, end_at, status
                FROM time_entry
-              WHERE source = 'placement' AND task_id IS NOT NULL
+              WHERE source IN ${TASK_PLACEMENT_SOURCES_SQL} AND task_id IS NOT NULL
                 AND DATE(start_at) >= ? AND DATE(start_at) <= ?
               ORDER BY start_at`,
           )
@@ -1253,19 +1267,28 @@ export function buildTools(
         'Create a calendar event for a task at a specific time. Any ' +
         'time is valid — category windows are guidelines, not rules; ' +
         'out-of-window placements just work (no open_time needed) and ' +
-        'return an informational note.',
+        'return an informational note. An agent task (actor agent) is ' +
+        'placed as agent time, never counted as the human\'s hours; ' +
+        'feeds_time_entry_id links it to the human block it prepares for.',
       inputSchema: {
         type: 'object',
         required: ['task_id', 'start'],
         properties: {
           task_id: { type: 'integer' },
           start: { type: 'string' },
+          feeds_time_entry_id: {
+            type: ['integer', 'null'],
+            description:
+              "Agent tasks only: the human block (time_entry id) this run prepares for. " +
+              'The hand-back attaches results to that block instead of placing a separate review.',
+          },
         },
       },
       async handler(args) {
         const result = await placeTask(db, calendar, {
           task_id: requireNumber(args, 'task_id'),
           start: requireString(args, 'start'),
+          feeds_time_entry_id: args.feeds_time_entry_id ?? null,
         });
         const note = notePlacedEntry(db, result.time_entry_id);
         return note ? { ...result, note } : result;
