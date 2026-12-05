@@ -122,10 +122,13 @@ sentence — never a click path.
   we need a completely different kind of GUI.
 - **Calendars for your AI:** Calendrome could be a shared schedule
   between you and your AI agents. Agent tasks alongside human tasks,
-  same budget system, same timeline. You'd manage a team of one
-  human + N agents, and the budget would track both. Design draft
-  and prototype (tasks.actor, agent_runs, hand-back loop) in
-  `docs/ai-track.md`; every product choice there is still open.
+  same timeline, kept apart from the human's hours. A team of one
+  human + N agents. Design draft and prototype (tasks.actor,
+  agent_runs, hand-back loop, feeds link, the week view's agent lane)
+  in `docs/ai-track.md`. Decided (D1): an agent task's placement is
+  agent time (`source = 'agent_placement'`), never the human's hours;
+  every reader of human time filters it with `humanTimeSql`
+  (`src/time-entry-sources.ts`). The other choices there are open.
 
 ## Architecture (current)
 
