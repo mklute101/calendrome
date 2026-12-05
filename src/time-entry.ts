@@ -5,7 +5,8 @@ import { recordEntityWrite } from './observability/spans.js';
 import { getTask, setTaskStatus } from './tasks.js';
 
 export type TimeEntryStatus = 'UNCONFIRMED' | 'CONFIRMED';
-export type TimeEntrySource = 'placement' | 'gcal-sync' | 'habit' | 'manual';
+import { humanTimeSql, TASK_PLACEMENT_SOURCES_SQL, type TimeEntrySource } from './time-entry-sources.js';
+export type { TimeEntrySource };
 
 export interface TimeEntryInput {
   task_id?: number | null;
@@ -131,7 +132,7 @@ export function skipTimeEntry(db: DB, id: number): void {
       const remaining = db
         .prepare(
           `SELECT COUNT(*) AS n FROM time_entry
-            WHERE task_id = ? AND source = 'placement'`,
+            WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}`,
         )
         .get(existing.task_id) as { n: number };
       if (task?.status === 'SCHEDULED' && remaining.n === 0) {
@@ -298,6 +299,7 @@ export function listPendingReview(db: DB, opts: ListPendingReviewOptions): Pendi
     LEFT JOIN goals g ON g.id = te.goal_id
     LEFT JOIN habit_instances hi ON hi.time_entry_id = te.id
     WHERE te.status = 'UNCONFIRMED'
+      AND ${humanTimeSql('te')}
       AND DATE(te.start_at) >= ?
       AND DATE(te.start_at) <= ?
       ${categoryFilter}

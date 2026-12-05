@@ -19,6 +19,7 @@ import { getProject } from './projects.js';
 import { getGoal } from './goals.js';
 import { insertTimeEntry, type TimeEntryRow } from './time-entry.js';
 import { recordEntityWrite } from './observability/spans.js';
+import { TASK_PLACEMENT_SOURCES_SQL, placementSourceFor } from './time-entry-sources.js';
 
 export interface PlaceTaskArgs {
   task_id: number;
@@ -73,7 +74,7 @@ export async function placeTask(
       start_at: args.start,
       end_at: end,
       status: 'UNCONFIRMED',
-      source: 'placement',
+      source: placementSourceFor(task.actor),
       external_id: event.id,
       notes: task.notes ?? null,
     });
@@ -182,7 +183,7 @@ export async function unplaceTask(
   const pairedEntry = db
     .prepare(
       `SELECT id, status, external_id, start_at, end_at FROM time_entry
-       WHERE task_id = ? AND source = 'placement'
+       WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}
        ORDER BY id DESC LIMIT 1`,
     )
     .get(taskId) as
@@ -222,7 +223,7 @@ export async function unplaceTask(
   const remaining = db
     .prepare(
       `SELECT COUNT(*) AS n FROM time_entry
-       WHERE task_id = ? AND source = 'placement'`,
+       WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}`,
     )
     .get(taskId) as { n: number };
   if (task.status === 'SCHEDULED' && remaining.n === 0) {

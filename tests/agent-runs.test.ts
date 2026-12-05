@@ -244,11 +244,12 @@ describe('handBackAgentRun', () => {
     expect(result.agent_task.status).toBe('COMPLETE');
 
     // The agent's own placement had already started, so completeTask leaves
-    // it for review; the review placement is the only new budget line.
-    const entry = db.prepare('SELECT status FROM time_entry WHERE id = ?').get(placed.time_entry_id) as { status: string };
-    expect(entry.status).toBe('UNCONFIRMED');
+    // it on the grid; it is agent time (D1), so the review placement is the
+    // only human budget line.
+    const entry = db.prepare('SELECT status, source FROM time_entry WHERE id = ?').get(placed.time_entry_id) as { status: string; source: string };
+    expect(entry).toEqual({ status: 'UNCONFIRMED', source: 'agent_placement' });
     const budget = getProjectBudget(db, 'acme', '2026-07-13');
-    expect(budget.scheduled_minutes).toBe(120 + 45);
+    expect(budget.scheduled_minutes).toBe(45);
 
     // review_open until the review task completes.
     let [row] = listAgentRuns(db, { review_open: true });

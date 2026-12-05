@@ -37,6 +37,7 @@ import { listHabits, habitWeekScore } from './habits.js';
 import { listGoals } from './goals.js';
 import { getKeptWeeks, type WeekMode } from './week-plan.js';
 import { listAgentRuns } from './agent-runs.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 export type WrappedCardId =
   | 'intro'
@@ -313,7 +314,8 @@ export function buildWrapped(db: DB, year: number, opts: WrappedOptions = {}): W
          LEFT JOIN tasks t ON t.id = te.task_id
          LEFT JOIN goals g ON g.id = te.goal_id
          LEFT JOIN projects p ON p.id = COALESCE(te.project_id, t.project_id, g.project_id)
-        WHERE te.status = 'CONFIRMED' AND te.start_at >= ? AND te.start_at < ?
+        WHERE te.status = 'CONFIRMED' AND ${humanTimeSql('te')}
+          AND te.start_at >= ? AND te.start_at < ?
         ORDER BY te.start_at, te.id`,
     )
     .all(startIso, endIso) as EntryRow[];
@@ -436,7 +438,7 @@ export function buildWrapped(db: DB, year: number, opts: WrappedOptions = {}): W
                 COUNT(te.id) AS sessions, SUM(${DURATION_SQL}) AS minutes,
                 MIN(te.start_at) AS first_at, MAX(te.start_at) AS last_at
            FROM tasks t
-           JOIN time_entry te ON te.task_id = t.id AND te.status = 'CONFIRMED'
+           JOIN time_entry te ON te.task_id = t.id AND te.status = 'CONFIRMED' AND ${humanTimeSql('te')}
            LEFT JOIN projects p ON p.id = t.project_id
           WHERE t.status = 'COMPLETE'
           GROUP BY t.id
@@ -718,7 +720,7 @@ export function buildWrapped(db: DB, year: number, opts: WrappedOptions = {}): W
                LEFT JOIN tasks t ON t.id = te.task_id
                LEFT JOIN goals g ON g.id = te.goal_id
                LEFT JOIN projects p ON p.id = COALESCE(te.project_id, t.project_id, g.project_id)
-              WHERE te.status = 'UNCONFIRMED' AND te.is_meeting = 0 AND te.source <> 'gcal-sync'
+              WHERE te.status = 'UNCONFIRMED' AND te.is_meeting = 0 AND te.source <> 'gcal-sync' AND ${humanTimeSql('te')}
                 AND te.end_at < ? AND te.start_at >= ? AND te.start_at < ?`,
           )
           .all(nowIso, startIso, endIso) as { start_at: string; minutes: number; project_id: string | null; category_id: string | null }[]

@@ -125,12 +125,15 @@ CREATE TABLE IF NOT EXISTS time_entry (
                           CHECK (status IN ('UNCONFIRMED', 'CONFIRMED')),
   confirmed_at    TEXT,
   source          TEXT    NOT NULL
-                          CHECK (source IN ('placement', 'gcal-sync', 'habit', 'manual')),
+                          CHECK (source IN ('placement', 'agent_placement', 'gcal-sync', 'habit', 'manual')),
   external_id     TEXT,
   is_meeting      INTEGER NOT NULL DEFAULT 0,
   synced_at       TEXT,
   harvest_entry_id INTEGER,
   notes           TEXT,
+  -- An agent placement may name the human block it prepares for
+  -- (docs/ai-track.md, D1/D12): the hand-back attaches results there.
+  feeds_time_entry_id INTEGER REFERENCES time_entry(id) ON DELETE SET NULL,
   created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
   CHECK (end_at >= start_at),
@@ -313,6 +316,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   notes           TEXT,                       -- longer free text: log, caveats
   review_needed   INTEGER NOT NULL DEFAULT 1,
   review_task_id  INTEGER REFERENCES tasks(id),
+  feeds_time_entry_id INTEGER REFERENCES time_entry(id) ON DELETE SET NULL, -- copied from the placement at record time
   created_at      TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
   CHECK (finished_at IS NULL OR finished_at >= started_at),

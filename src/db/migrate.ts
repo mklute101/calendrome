@@ -57,6 +57,15 @@ export function migrate(db: DB): void {
       'ALTER TABLE time_entry ADD COLUMN goal_id INTEGER REFERENCES goals(id)',
     );
   }
+  // Agent placements (D1, docs/ai-track.md): a distinct time_entry
+  // source plus the feeds link. Needs a table rebuild for the CHECK.
+  rebuildTimeEntryForAgentPlacements(db, sql);
+  if (!hasColumn(db, 'agent_runs', 'feeds_time_entry_id')) {
+    db.exec(
+      'ALTER TABLE agent_runs ADD COLUMN feeds_time_entry_id INTEGER REFERENCES time_entry(id) ON DELETE SET NULL',
+    );
+  }
+
   if (!hasColumn(db, 'habits', 'times_per_week')) {
     db.exec('ALTER TABLE habits ADD COLUMN times_per_week INTEGER');
   }
@@ -70,6 +79,15 @@ export function migrate(db: DB): void {
   if (!hasColumn(db, 'tasks', 'actor')) {
     db.exec("ALTER TABLE tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'");
   }
+
+  // Pending placements of agent tasks are agent time, whichever build
+  // wrote them (an older build writes 'placement'). Confirmed history
+  // keeps its source: it may already be in a timesheet or Harvest.
+  db.prepare(
+    `UPDATE time_entry SET source = 'agent_placement'
+      WHERE source = 'placement' AND status = 'UNCONFIRMED'
+        AND task_id IN (SELECT id FROM tasks WHERE actor = 'agent')`,
+  ).run();
 
   // M5 cutover (#173): project caps move from
   // projects.weekly_budget_minutes into standing assignment rows.
@@ -377,5 +395,93 @@ function reconcileTargetHistory(db: DB): void {
     if (live === recorded) continue;
     week ??= currentLocalWeekMonday(db);
     insert.run(e.envelope_type, e.envelope_id, live, week, now());
+  }
+}
+
+/** Path of the one-shot backup taken before the time_entry rebuild. */
+export function preAgentPlacementBackupPath(db: DB): string | null {
+  if (db.memory || !db.name) return null;
+  return `${db.name}.pre-agent-placement.bak`;
+}
+
+/**
+ * Rebuild `time_entry` so its `source` CHECK admits `agent_placement`
+ * and it carries `feeds_time_entry_id` (D1, docs/ai-track.md). SQLite
+ * cannot alter a CHECK in place, so this is the standard rebuild:
+ * create the new table from the `schema.sql` definition, copy every
+ * row by column name, drop the old table, rename. Ids are preserved, so
+ * every foreign key into time_entry (habit_instances, agent_runs) still
+ * points at the same row.
+ *
+ * - Idempotent: a table whose definition already has both is a no-op.
+ * - A file-backed DB is copied to `<db>.pre-agent-placement.bak` first
+ *   (never overwritten), same shape as the #173 fold.
+ * - Foreign keys are switched off for the rebuild (they cannot be
+ *   toggled inside a transaction) and checked before commit (no new
+ *   violations); the view
+ *   over time_entry is dropped and recreated by re-running schema.sql.
+ */
+export function rebuildTimeEntryForAgentPlacements(db: DB, schemaSql: string): void {
+  const current = () =>
+    (db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'time_entry'")
+      .get() as { sql: string }).sql;
+  const upToDate = () => {
+    const def = current();
+    return def.includes("'agent_placement'") && def.includes('feeds_time_entry_id');
+  };
+  if (upToDate()) return;
+
+  const match = /CREATE TABLE IF NOT EXISTS time_entry \(([\s\S]*?)\n\);/.exec(schemaSql);
+  if (!match) throw new Error('schema.sql: time_entry definition not found');
+  const createNew = `CREATE TABLE time_entry_rebuild (${match[1]}\n)`;
+
+  const path = preAgentPlacementBackupPath(db);
+  if (path !== null && !existsSync(path)) {
+    try {
+      db.prepare('VACUUM INTO ?').run(path);
+      console.error(
+        `calendrome: backed up ${db.name} to ${path} before rebuilding time_entry (agent placements)`,
+      );
+    } catch (err) {
+      if (!existsSync(path)) throw err;
+    }
+  }
+
+  const fkWasOn = db.pragma('foreign_keys', { simple: true }) === 1;
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      if (upToDate()) return; // another process got there first
+      // Count, don't require zero: a DB may already carry unrelated
+      // violations, and those must not block startup. Only new ones fail.
+      const fkBefore = db.prepare('PRAGMA foreign_key_check').all().length;
+      const oldCols = new Set(
+        (db.prepare("PRAGMA table_info('time_entry')").all() as { name: string }[]).map(
+          (c) => c.name,
+        ),
+      );
+      db.exec('DROP VIEW IF EXISTS v_task_time_spent');
+      db.exec(createNew);
+      const cols = (
+        db.prepare("PRAGMA table_info('time_entry_rebuild')").all() as { name: string }[]
+      )
+        .map((c) => c.name)
+        .filter((c) => oldCols.has(c))
+        .join(', ');
+      db.exec(`INSERT INTO time_entry_rebuild (${cols}) SELECT ${cols} FROM time_entry`);
+      db.exec('DROP TABLE time_entry');
+      db.exec('ALTER TABLE time_entry_rebuild RENAME TO time_entry');
+      // Indexes went with the old table; the view was dropped above.
+      db.exec(schemaSql);
+      const fkAfter = db.prepare('PRAGMA foreign_key_check').all().length;
+      if (fkAfter > fkBefore) {
+        throw new Error(
+          `time_entry rebuild would break ${fkAfter - fkBefore} foreign key(s); rolled back`,
+        );
+      }
+    }).immediate();
+  } finally {
+    if (fkWasOn) db.pragma('foreign_keys = ON');
   }
 }

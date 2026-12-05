@@ -37,6 +37,7 @@ import { getTask, createTask, setTaskStatus, updateTask, type Task } from './tas
 import { completeTask } from './time-log.js';
 import { placeTask } from './placement.js';
 import { recordEntityWrite } from './observability/spans.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from './time-entry-sources.js';
 
 export const AGENT_RUN_STATUSES = ['running', 'succeeded', 'failed', 'cancelled'] as const;
 export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number];
@@ -156,7 +157,7 @@ function requireAgentTask(db: DB, taskId: number): Task {
 function latestPlacementId(db: DB, taskId: number): number | null {
   const row = db
     .prepare(
-      `SELECT id FROM time_entry WHERE task_id = ? AND source = 'placement'
+      `SELECT id FROM time_entry WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}
         ORDER BY start_at DESC, id DESC LIMIT 1`,
     )
     .get(taskId) as { id: number } | undefined;

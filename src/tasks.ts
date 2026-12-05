@@ -1,6 +1,7 @@
 import type { DB } from './db/connection.js';
 import { now } from './clock.js';
 import { assertActor, type Actor } from './agent-tasks.js';
+import { placementSourceFor, TASK_PLACEMENT_SOURCES_SQL } from './time-entry-sources.js';
 
 export type Priority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type TaskStatus =
@@ -105,6 +106,16 @@ export function updateTask(db: DB, id: number, patch: UpdateTaskInput): Task {
   db.prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`).run(
     ...values,
   );
+  if (patch.actor !== undefined) {
+    // Who executes the task decides whether its still-pending blocks are
+    // human time (D1, docs/ai-track.md). Confirmed history keeps the
+    // source it was confirmed under.
+    db.prepare(
+      `UPDATE time_entry SET source = ?, updated_at = ?
+        WHERE task_id = ? AND status = 'UNCONFIRMED'
+          AND source IN ${TASK_PLACEMENT_SOURCES_SQL} AND source <> ?`,
+    ).run(placementSourceFor(patch.actor), now(), id, placementSourceFor(patch.actor));
+  }
   return getTask(db, id) as Task;
 }
 

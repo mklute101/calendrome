@@ -9,6 +9,7 @@ import {
   resolveAssignment,
   type AssignmentMap,
 } from './standing-assignments.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 export interface BudgetStatus {
   project_id: string;
@@ -103,6 +104,7 @@ function projectBudget(
          FROM time_entry te
         WHERE te.project_id = ?
           AND NOT ${CREDITED_ELSEWHERE_SQL}
+          AND ${humanTimeSql('te')}
           AND te.start_at >= ?
           AND te.start_at < ?`,
     )

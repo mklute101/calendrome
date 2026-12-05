@@ -150,6 +150,7 @@ import {
   type CalendarEventInput,
 } from '../../calendar-sync.js';
 import { runHealthChecks } from '../../health/checks.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from '../../time-entry-sources.js';
 
 export interface ToolDescriptor {
   name: string;
@@ -1159,7 +1160,7 @@ export function buildTools(
           .prepare(
             `SELECT id AS time_entry_id, task_id, start_at, end_at, status
                FROM time_entry
-              WHERE source = 'placement' AND task_id IS NOT NULL
+              WHERE source IN ${TASK_PLACEMENT_SOURCES_SQL} AND task_id IS NOT NULL
                 AND DATE(start_at) >= ? AND DATE(start_at) <= ?
               ORDER BY start_at`,
           )

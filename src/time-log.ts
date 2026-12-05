@@ -7,6 +7,7 @@ import { getProject } from './projects.js';
 import { getTask, setTaskStatus, type Task } from './tasks.js';
 import { insertTimeEntry } from './time-entry.js';
 import { recordEntityWrite } from './observability/spans.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from './time-entry-sources.js';
 
 export interface LogTimeInput {
   task_id?: number;
@@ -157,7 +158,7 @@ export async function completeTask(
   const upcoming = db
     .prepare(
       `SELECT id, external_id FROM time_entry
-       WHERE task_id = ? AND source = 'placement'
+       WHERE task_id = ? AND source IN ${TASK_PLACEMENT_SOURCES_SQL}
          AND status = 'UNCONFIRMED' AND start_at > ?`,
     )
     .all(taskId, now()) as { id: number; external_id: string | null }[];

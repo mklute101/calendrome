@@ -12,6 +12,7 @@ import type { DB } from './db/connection.js';
 import { nowDate } from './clock.js';
 import { toCanonicalUtc } from './day-range.js';
 import type { Task } from './tasks.js';
+import { TASK_PLACEMENT_SOURCES_SQL } from './time-entry-sources.js';
 
 export const ACTORS = ['human', 'agent'] as const;
 export type Actor = (typeof ACTORS)[number];
@@ -57,7 +58,7 @@ export function listDueAgentTasks(db: DB, opts: DueAgentTasksOptions = {}): DueA
         WHERE t.actor = 'agent'
           AND t.status IN ('NEW', 'SCHEDULED', 'IN_PROGRESS')
           AND te.status = 'UNCONFIRMED'
-          AND te.source = 'placement'
+          AND te.source IN ${TASK_PLACEMENT_SOURCES_SQL}
           AND te.start_at <= ?
           ${since === null ? '' : 'AND te.start_at >= ?'}
         ORDER BY te.start_at, te.id`,

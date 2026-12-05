@@ -41,6 +41,7 @@ import {
   resolveAssignment,
   type EffectiveAssignment,
 } from './standing-assignments.js';
+import { humanTimeSql } from './time-entry-sources.js';
 
 export type EnvelopeType = 'project' | 'goal' | 'habit';
 
@@ -508,17 +509,18 @@ export function getEnvelopes(db: DB, weekStart: string): EnvelopeRow[] {
   const projectActivity = db.prepare(
     `SELECT ${activitySql} FROM time_entry te
       WHERE te.project_id = ? AND NOT ${CREDITED_ELSEWHERE_SQL}
+        AND ${humanTimeSql('te')}
         AND te.start_at >= ? AND te.start_at < ?`,
   );
   // An umbrella's activity is everything inside it, activities included.
   const umbrellaActivity = db.prepare(
     `SELECT ${activitySql} FROM time_entry te
-      WHERE te.project_id = ?
+      WHERE te.project_id = ? AND ${humanTimeSql('te')}
         AND te.start_at >= ? AND te.start_at < ?`,
   );
   const goalActivity = db.prepare(
     `SELECT ${activitySql} FROM time_entry te
-      WHERE te.goal_id = ?
+      WHERE te.goal_id = ? AND ${humanTimeSql('te')}
         AND te.start_at >= ? AND te.start_at < ?`,
   );
   const habitActivity = db.prepare(
