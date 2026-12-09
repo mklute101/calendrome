@@ -201,6 +201,7 @@
   <a class="back" href="./">← Back to home</a>
   <div class="section-title">Sections</div>
   <a href="#architecture">Architecture</a>
+  <a href="#launcher">Launcher &amp; Settings</a>
   <a href="#tools">MCP Tools</a>
   <a href="#endpoints">GUI Endpoints</a>
   <a href="#tables">Data Model</a>
@@ -223,6 +224,44 @@
 
   <h2 id="architecture">Architecture</h2>
   <div id="modules"></div>
+
+  <h2 id="launcher">Launcher &amp; Settings</h2>
+  <div class="card" id="launcher-cli">
+    <h3>calendrome go</h3>
+    <p>
+      Starts a Claude Code session pre-configured as the calendrome orchestrator, then runs the
+      requested skill: <code>calendrome go</code> (the settings' <code>default_session</code>, else
+      <code>/calendrome:today</code>), <code>calendrome go week</code>, or
+      <code>calendrome go "free text"</code> as the first prompt. <code>--dry-run</code> prints the
+      <code>claude</code> command and runs nothing; <code>--help</code> prints usage.
+    </p>
+    <p>
+      It runs <code>claude --name calendrome-&lt;date&gt; [--model &lt;orchestrator_model&gt;]
+      [--effort &lt;orchestrator_effort&gt;] --append-system-prompt-file &lt;prompt&gt; &lt;first prompt&gt;</code>.
+      The prompt is <code>plugin/orchestrator.md</code> plus a session block naming the
+      <code>worker_model</code> for the plugin's <code>calendrome-scout</code> (read-only gather and
+      digest) and <code>calendrome-runner</code> (delegated writes) subagents. The CLI ships in the
+      checkout as the package <code>bin</code>: <code>npm link</code> there puts <code>calendrome</code>
+      on PATH.
+    </p>
+  </div>
+  <div class="card" id="launcher-settings">
+    <h3>~/.claude/calendrome.local.md</h3>
+    <p>
+      Per-user settings, written by <code>/calendrome:onboard</code> and read by every planner skill,
+      the GUI autostart hook and the launcher. The launcher keys, all optional frontmatter:
+    </p>
+    <table>
+      <thead><tr><th>Key</th><th>Values</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>orchestrator_model</code></td><td>model alias or id</td><td>passed as <code>claude --model</code></td></tr>
+        <tr><td><code>worker_model</code></td><td>model alias or id</td><td>model the orchestrator delegates subagents with</td></tr>
+        <tr><td><code>orchestrator_effort</code></td><td><code>low</code> <code>medium</code> <code>high</code> <code>xhigh</code> <code>max</code></td><td>passed as <code>claude --effort</code></td></tr>
+        <tr><td><code>gui_autostart</code></td><td><code>true</code> (default) / <code>false</code></td><td><code>false</code>: <code>/calendrome:today</code> and <code>/calendrome:week</code> never start the week-view GUI</td></tr>
+        <tr><td><code>default_session</code></td><td><code>today</code> (default) / <code>week</code> / <code>none</code></td><td>what a bare <code>calendrome go</code> starts; <code>none</code> opens the session with no first prompt</td></tr>
+      </tbody>
+    </table>
+  </div>
 
   <h2 id="tools">MCP Tools</h2>
   <div id="tools-list"></div>

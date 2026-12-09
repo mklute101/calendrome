@@ -47,6 +47,22 @@ In your Claude Code settings (`~/.claude/settings.json` or project-level
 
 Restart Claude Code. You should see calendrome tools in your tool list.
 
+### Start a session in one command
+
+With the plugin installed, `calendrome go` starts Claude Code already
+configured as the calendrome orchestrator and runs `/calendrome:today`
+(or `week`, or free text). Put the CLI on PATH from the checkout:
+
+```bash
+npm link                      # exposes bin/calendrome.mjs as `calendrome`
+calendrome go today --dry-run # prints the claude command it would run
+```
+
+Optional `orchestrator_model`, `worker_model`, `orchestrator_effort`,
+`gui_autostart` and `default_session` keys in
+`~/.claude/calendrome.local.md` shape the session; see
+`plugin/README.md`.
+
 ## Demo: weekly planning flow
 
 With both **calendrome** and **Google Calendar** MCP servers connected,
@@ -114,7 +130,7 @@ call from a single sentence to Claude.
 - `delete_availability` / `clear_availability` — remove individually or by range
 
 ### Tasks
-- `create_task` — create a task in a project
+- `create_task` — create a task in a project; returns `similar_open_tasks` and refuses a duplicate open Jira key in the project unless `allow_duplicate: true`
 - `update_task` — update task fields
 - `list_tasks` — list with filters (project, status, due_before)
 - `search_tasks` — full-text search titles and notes

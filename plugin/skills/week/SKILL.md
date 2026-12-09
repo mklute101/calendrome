@@ -519,7 +519,22 @@ Calendrome owns placement — **never** call `mcp__claude_ai_Google_Calendar__cr
 
 Given: "block 2 hours for ACME-42 on Tuesday 9am"
 
-1. **Find or create the calendrome task** (skip create if it exists):
+1. **Resolve the calendrome task before creating one.** Look in this
+   order and stop at the first hit:
+   1. this week's placements (`get_week_layout`) — the work may already
+      be on the grid under other words;
+   2. open tasks with the same Jira key —
+      `mcp__calendrome__search_tasks { query: "ACME-42" }`, status
+      NEW / SCHEDULED / IN_PROGRESS;
+   3. open tasks in the project —
+      `mcp__calendrome__list_tasks { project_id, status: "NEW" }` (then
+      SCHEDULED, IN_PROGRESS), read for the same work under other words;
+   4. habits and goals (`list_habits`, `list_goals { active: true }`) —
+      a routine is a habit session, goal hours are a goal block, not a
+      task.
+
+   Only when nothing resolves, say so ("New task: ACME-42: Fix login
+   bug — ok?") and create it, Jira key in the title:
 ```
 mcp__calendrome__create_task {
   project_id: "<resolved from project_prefixes>",
@@ -528,7 +543,20 @@ mcp__calendrome__create_task {
   duration_minutes: 120
 }
 ```
-Capture the returned `task.id`.
+   Capture the returned `task.id`. The server refuses the call when an
+   open task in the project already carries the same Jira key (the
+   error names that task: place it instead) and returns
+   `similar_open_tasks` on every create; if that list is not empty,
+   show it and ask before placing. `allow_duplicate: true` is for
+   genuinely separate work only.
+
+   **When a new task is justified** — only for (a) a different Jira
+   key, (b) a genuinely new errand, or (c) a one-off client ask.
+   Continuing work, reviews, sub-steps and follow-ups on the same
+   ticket are more placements of the existing task; a recurring step
+   of a ticket is more placements, never a habit. Something the user
+   is thinking out loud about is not a task. Habits are for personal
+   routines, and only when the user asks for one.
 
 2. **Place it** at the requested start time:
 ```
