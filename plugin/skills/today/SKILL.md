@@ -1,13 +1,21 @@
 ---
 name: today
-description: Daily working session for calendrome — morning brief, active task assistant during the day, and end-of-day wrap-up. Use when the user runs `/calendrome:today`, says "good morning", "what's on today", "let's start the day", "wrap up", "EOD", "done for today", or asks to plan or review the current day. Pulls from Google Calendar and Jira, posts time blocks, and transitions Jira issues as work completes.
+description: Daily working session for calendrome — morning brief, orchestrator during the day (quick calls inline, slow work delegated to the calendrome-scout and calendrome-runner subagents in the background), and end-of-day wrap-up. Use when the user runs `/calendrome:today`, says "good morning", "what's on today", "let's start the day", "wrap up", "EOD", "done for today", or asks to plan or review the current day. Pulls from Google Calendar and Jira, posts time blocks, and transitions Jira issues as work completes.
 argument-hint: "(no args — optional 'wrap' to skip morning and go straight to EOD)"
-allowed-tools: Read, Bash
+allowed-tools: Read, Bash, Agent
 ---
 
 # Daily Working Session
 
-Three phases: morning brief, active assistance, end-of-day wrap. Read settings from `~/.claude/calendrome.local.md` before doing anything.
+Three phases: morning brief, orchestrator (the day), end-of-day wrap. Read settings from `~/.claude/calendrome.local.md` before doing anything.
+
+Two plugin subagents do the slow work off the main thread (see Phase 2
+and "Steps 1 to 2.7, delegated"). Invoke them with the Agent tool,
+`subagent_type` set to the namespaced name:
+
+- `calendrome:calendrome-scout`: read-only gather and digest.
+- `calendrome:calendrome-runner`: carries out decided writes and
+  reports what changed.
 
 ## Settings used
 
@@ -119,6 +127,35 @@ Logged: 7.5h across 3 projects (ACME 5h, GLBX 1h, internal 1.5h skipped). Ready 
 ```
 
 Then proceed to Step 1.
+
+### Steps 1 to 2.7, delegated (optional)
+
+Steps 1 through 2.7 are a read fan-out (calendar, sync, Jira context,
+reconcile read, week plan, overnight runs) whose raw payloads the brief
+never needs after it has a digest (#180). Prefer to hand them to the
+scout in one call and keep the conversation free for Step 0's answer:
+
+```
+Agent({
+  subagent_type: "calendrome:calendrome-scout",
+  run_in_background: true,
+  description: "Morning gather",
+  prompt: "Morning gather for <today, calendar_timezone>. Settings: calendar_ids [...], calendar_timezone ..., atlassian_cloud_id ..., atlassian_account_id ..., project_prefixes [...]. Fetch Mon <date> 00:00 to Sun <date> 23:59:59 (next week's Sunday) on every calendar, sync the union into calendrome with that window (offsets included), then Jira context, the SCHEDULED reconcile read, get_week_summary and get_envelopes for week_start <Monday>, and list_agent_runs review_open. Return the digest; complete nothing."
+})
+```
+
+Fire it before asking the Step 0 question, so it runs while the user
+answers. The scout **does** call `sync_calendar_events` with the window
+(it is the one write it is allowed, because it mirrors what it just
+fetched); its digest reports the sync counts, and you repeat any
+pruned, refused or collapsed event in one line, as Step 1.5 requires.
+Everything else in the digest is read-only input: stale tasks from the
+reconcile read are **yours** to `complete_task` (Step 2.5 rule 3, same
+one-line report), mixed tasks are reported to the user, and Step 3
+onward renders from the digest. If the scout is unavailable or its
+digest says a source was skipped, run the affected steps inline as
+written below. The inline steps remain the specification; the scout
+follows them.
 
 ### Step 1 — Fetch the week's calendar
 
@@ -270,7 +307,7 @@ Compact only; no full backlog.
 
 ### Step 4 — Readiness check
 
-For each task block, ask: "Do we have what we need to do this?" Gather context proactively:
+For each task block, ask: "Do we have what we need to do this?" Gather context proactively. This is scout work: one background brief listing today's task blocks with their keys, repo paths and meeting titles, "under ten lines, no raw payloads", fired while Step 3 is being read; render its digest in the format below. Inline, the same reads are:
 
 - **Code task** (prefix has a `project_repos` entry) — pull Jira ticket detail, check open PRs (`gh pr list` in the repo), note the working branch.
 - **PR review** — fetch PR diff/summary.
@@ -288,21 +325,118 @@ Format:
 After presenting:
 
 > "Anything else you need before diving in? Otherwise let me know when you:
-> - **Finish** a task (I'll transition Jira)
-> - **Need a time block** (say what you're working on and how long)
+> - **Start** or **finish** a task (I'll place the block, and hand Jira off in the background)
+> - **Need a time block** or a **pomodoro** (say what you're working on and how long)
+> - **Want prep** for a meeting or a ticket
 > - **Want to wrap up** for the day"
 
-## Phase 2: Active Assistant
+## Phase 2: Orchestrator
 
-Stay engaged through the day. Respond to these patterns:
+During the day the main thread is the user's desk: they talk, you
+decide with them, and the slow work happens somewhere else. The chat
+must stay snappy. Two rules decide where each piece of work runs:
+
+- **Inline:** one cheap MCP call whose result the user wants right
+  now. Place a block, move it, set the week mode, snooze an envelope,
+  skip a placement, answer from state already in the conversation.
+- **Delegated:** anything multi-step, slow, or that reads a source
+  other than calendrome. Jira transitions and comments, meeting or
+  task prep, PR and CI checks, reconciling, research, a batch of
+  placements. Hand it to a subagent with `run_in_background: true` and
+  carry on talking.
+
+Delegation is the AI track's hand-back loop applied to the day
+(`docs/ai-track.md`): the result lands in calendrome (task notes, a
+placement) and the chat gets one line. Nothing lives only in the
+transcript.
+
+### How to delegate
+
+```
+Agent({
+  subagent_type: "calendrome:calendrome-runner",   // or calendrome:calendrome-scout
+  run_in_background: true,
+  description: "Close ACME-42",
+  prompt: "<the brief>"
+})
+```
+
+The brief is the whole context the subagent has, so it is tight and
+concrete:
+
+1. **The decision**, already made with the user: "transition ACME-42
+   to Code Review and comment 'PR #118 up'", not "deal with ACME-42".
+2. **The ids and keys**: calendrome `task_id` and `time_entry_id`
+   where you have them, Jira key, repo path from `project_repos`.
+3. **Settings it needs**: `atlassian_cloud_id`, `calendar_timezone`,
+   the relevant `project_prefixes` entry. The subagent cannot read
+   the conversation.
+4. **What to return**: "one line per change" for the runner, "under
+   ten lines, no raw payloads" for the scout.
+
+Scout for reads, runner for writes; never both jobs in one brief.
+Several independent delegations go out in the same turn. While a
+subagent runs, keep talking; never poll or wait for it in the chat,
+and never predict its result. If the user asks, it is still running.
+
+### When a result comes back
+
+Relay one line, from the result and not from what you asked for, and
+move on:
+
+```
+ACME-42 is in Code Review; task #88 completed, notes updated.
+```
+
+If the result says something was **not** done (a transition that was
+not available, a task the runner declined to create because one
+already exists), say that in the same line and ask the one question it
+raises. Do not re-run the brief yourself in the main thread; either
+send a corrected brief or do the single inline call that remains.
 
 ### Task completion
+
 "Done with [task]", "finished [ticket]", "completed ACME-42":
-1. Identify the Jira ticket (by key or matching description)
-2. Use `mcp__plugin_atlassian_atlassian__getTransitionsForJiraIssue` to find available transitions
-3. Ask: "Want me to transition [KEY] to [next status]?"
-4. On confirm, use `mcp__plugin_atlassian_atlassian__transitionJiraIssue`
-5. Log for the wrap summary
+
+1. Identify the Jira key and the calendrome task (from the day's view,
+   else one `search_tasks`).
+2. Ask one question, in the same breath: "Transition ACME-42 to Code
+   Review and complete the task? Any comment for the ticket?"
+3. On yes, delegate to the runner: key, target status by name, the
+   comment, `task_id`, `atlassian_cloud_id`. The runner lists the
+   transitions, moves the ticket, adds the comment, completes the task
+   and appends a dated note. If the current block for the task is
+   still UNCONFIRMED and the user says how long it took, add
+   "confirm time_entry <id> with actual_minutes N" to the brief.
+4. Relay the one line when it returns. Keep the key for the wrap
+   summary.
+
+### Pomodoro
+
+"Pomodoro on the newsletter", "25 minutes on ACME-30", "another one":
+
+A pomodoro is a placement on the **existing** task, nothing more.
+There is no live timer and no GUI timing widget (dropped deliberately:
+calendrome is placement-first, and the confirm is the clock).
+
+1. Find the task in today's view, else one `search_tasks`. Never
+   create a task for a pomodoro; if nothing matches, ask which task
+   it is for or fall back to `place_block` on the envelope.
+2. Inline: `mcp__calendrome__place_task { task_id, start: <now in calendar_timezone> }`.
+   The task's `duration_minutes` sizes the block; for a shorter block
+   follow with `move_placement { time_entry_id, new_start_at: <same start>, new_end_at: <start + 25 or 50 min> }`.
+   "Another one" or "keep going" on a task already placed right now
+   is `move_placement` extending the current block's `new_end_at`,
+   not a second block.
+3. Say: "Placed: ACME-30 Newsletter 14:00-14:25. Tell me when you're
+   done." When the user says done, relay the completion ("Done: 25
+   min on ACME-30, confirm it at the wrap") and, if they also finished
+   the ticket, continue with Task completion above.
+
+A string of pomodoros on one task is one task placed several times
+(or one block extended), never `(cont)` tasks. If several pomodoros
+need placing at once ("three on GLBX-18 after lunch"), that is a
+batch for the runner.
 
 ### Quick calendar block
 "I'm going to work on X", "next hour on Y":
@@ -370,12 +504,46 @@ The week's shape changes with a sentence, never a settings walk:
 A finished week cannot have its mode changed or be snoozed; say so
 rather than retrying.
 
-### Schedule awareness
-- Meeting in next 15 min → "Heads up: [meeting] in [X] minutes"
-- Working past a scheduled task's end time → gentle nudge
+### Starting a ticket
 
-### Jira status updates
-User mentions starting a ticket → offer to transition To Do → In Progress. (Calendrome has no live timer — time is captured retroactively via `log_time` or by confirming placements during the EOD wrap.)
+"Starting on GLBX-18", "picking up the checkout bug":
+
+- The block is inline (Quick calendar block above, on the existing
+  task).
+- The Jira move is delegated: offer "move GLBX-18 to In Progress?"
+  and, on yes, a runner brief with the key, the target status and
+  `atlassian_cloud_id`. Calendrome has no live timer; time is captured
+  by confirming the placement at the wrap or by `log_time` after the
+  fact.
+
+### Prep, status and research
+
+"What's the state of the ACME PR", "prep me for the 2pm", "what did
+they say on GLBX-18", "find out whether X":
+
+Scout brief, background, with the specific question, the keys, the
+repo path from `project_repos`, the calendar event id or title, and
+"under ten lines, no raw payloads". When the digest returns, relay the
+two or three facts that matter. If the user wants the digest kept,
+that is a runner brief: "append this to task #<id> notes", never a
+Google Calendar event and never a note that lives only in the chat.
+
+### Logging after the fact
+
+"I spent an hour on the dashboard bug": one `search_tasks` for the
+task, then inline `log_time` with `task_id` (round to 15 minutes), as
+in Step 0. Several entries at once, or entries that need Jira comments
+to match, are a runner batch.
+
+### Schedule awareness
+
+- Meeting in the next 15 minutes: "Heads up: [meeting] in [X] minutes".
+- Working past a scheduled block's end: one gentle nudge, with the
+  offer to extend it (`move_placement` with a later `new_end_at`,
+  inline).
+- A subagent result that arrives mid-conversation is relayed in one
+  line at the next natural pause, never as an interruption of a
+  question you are waiting on.
 
 ## Phase 3: End-of-Day Wrap
 
@@ -432,7 +600,7 @@ Apply the same four edge cases (everything-as-planned, partial coverage, new wor
 
 After placements resolve:
 
-1. **Flag pending Jira transitions**: tickets worked on today that haven't moved status — offer to transition.
+1. **Flag pending Jira transitions**: tickets worked on today that haven't moved status — offer to transition; on yes, one runner brief for all of them.
 2. **Progress against the week's intent**: call `mcp__calendrome__get_week_summary({ week_start: "<this Monday>" })` and add one or two lines from it — never the whole table mid-week. While `summary.in_progress` is true, report distance, not a verdict: name the floors furthest from their intent and any ceiling already over ("Spanish 1h of 3h, ACME 14h of 20h cap"), using each envelope's `intended_minutes` and `did_minutes`. Skip envelopes whose `status` is `snoozed`, `no_target`, `inactive` or `no_record`. If `summary.locked` is false, say the numbers are against current targets, since the week was never locked.
 3. **On the last day of the week**, close with the kept-week line instead: `summary.line` verbatim, then each envelope's `line` for the ones that were not kept. State it plainly — no praise, no scolding, no streak talk. A light week that met its light intent is a kept week.
 4. **Summarize**: "Logged 7.0h. Open: ACME-42 still In Progress. See you tomorrow."

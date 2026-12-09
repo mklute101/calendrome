@@ -9,10 +9,21 @@ Calendar-as-source-of-truth task scheduling, exposed to Claude Code as a set of 
 | `/calendrome:onboard` | First-run guided setup: detects existing connections (Jira, Harvest, Google Calendar), walks you through MCP install, imports projects, sets working hours and weekly budgets. Re-run to add projects, edit settings, or spin up a demo sandbox. |
 | `/calendrome:status` | Show current state — the week's mode and snoozes, envelopes against their targets, the kept-week line, active tasks — and what you can do next. |
 | `/calendrome:week` | Weekly planning session, hours first. Pulls from Google Calendar, JIRA, and calendrome; assigns hours per envelope, sets the week mode, snoozes what is off, proposes a layout, and locks the week's intent. Ends the week with a plain "set out to do X, did Y" summary. |
-| `/calendrome:today` | Daily working session — morning brief, mid-day check-in, end-of-day wrap-up. "Go light this week" and "skip X this week" are one sentence each. |
+| `/calendrome:today` | Daily working session — morning brief, orchestrator during the day, end-of-day wrap-up. "Go light this week" and "skip X this week" are one sentence each; slow work (Jira, prep, PR checks) runs in background subagents and reports back in one line. |
 | `/calendrome:block` | Quick "block this on my calendar starting now" for ad-hoc work, with or without a task. |
 | `/calendrome:sandbox` | Spin up a throwaway calendrome instance on an alt port + alt DB. Pass `demo` to pre-seed sample data. |
 | `/calendrome:harvest-push` | Push the week's calendrome time entries to Harvest, with a dry-run preview. |
+
+## Subagents
+
+Two agents in `agents/` keep the daytime chat snappy: the main thread talks and decides, the agents do the slow multi-step work in the background and hand results back into calendrome (task notes, placements) plus one line in chat. Invoke them with the Agent tool as `calendrome:calendrome-scout` and `calendrome:calendrome-runner`.
+
+| Agent | What it does |
+|---|---|
+| `calendrome:calendrome-scout` | Read-only gather and digest: the morning calendar fetch and sync, board and pending review, Jira reconcile read, PR status, meeting prep. Returns a compact digest, never raw payloads. Its one write is `sync_calendar_events`, which mirrors what it just fetched. |
+| `calendrome:calendrome-runner` | Carries out writes the conversation already decided on: Jira transitions and comments, calendrome placements, `log_time`, task notes. Reuses existing tasks instead of creating new ones, never touches Google Calendar, reports exactly what changed. |
+
+Both run with `model: inherit`; a launcher may override that in settings.
 
 ## The model the skills plan with
 

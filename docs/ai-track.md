@@ -292,6 +292,18 @@ Properties:
 - **No new review surface.** The review is a task; it behaves like
   every task in the GUI, the planner skills and the timesheet.
 
+**Daytime orchestration uses the same loop (#219).** `/calendrome:today`
+Phase 2 keeps the main thread conversational and delegates slow or
+multi-step work to two plugin subagents (`plugin/agents/`):
+`calendrome:calendrome-scout` reads and digests, `calendrome:calendrome-runner`
+carries out decided writes. The hand-back is the same shape as the
+overnight one, minus the run row: results land in calendrome (a dated
+block appended to the task's notes, a placement on the existing task)
+and the chat gets one line. No agent run is recorded for these
+in-session delegations today; if daytime delegations should show in
+the agent lane or in `list_agent_runs`, the runner's brief gains
+`record_agent_run` / `finish_agent_run` with no change to the tools.
+
 **Decision needed (D3, from the first draft): who confirms the agent
 placement?** Settled by D1: an agent placement is not in pending
 review, so the morning brief has nothing to ask about it. Whether the
