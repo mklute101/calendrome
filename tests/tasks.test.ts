@@ -213,6 +213,28 @@ describe('resolve before create (#218)', () => {
     ]);
   });
 
+  it('createTaskGuarded refuses when the title key matches an open task keyed only in notes', () => {
+    const db = setup();
+    createTask(db, { project_id: 'acme', title: 'theme.json cleanup', notes: 'Jira: ACME-7' });
+    expect(() =>
+      createTaskGuarded(db, { project_id: 'acme', title: 'ACME-7: theme review' }),
+    ).toThrow(DuplicateTaskError);
+  });
+
+  it('createTaskGuarded only advises when the key is in the new task notes, not its title', () => {
+    const db = setup();
+    const related = createTask(db, { project_id: 'acme', title: 'ACME-41: Checkout flow' });
+    const r = createTaskGuarded(db, {
+      project_id: 'acme',
+      title: 'ACME-43: Cart badge',
+      notes: 'see ACME-41',
+    });
+    expect(r.task.title).toBe('ACME-43: Cart badge');
+    expect(r.similar_open_tasks.map((s) => [s.id, s.match])).toEqual([
+      [related.id, 'jira_key'],
+    ]);
+  });
+
   it('createTaskGuarded returns no similar tasks for unrelated work', () => {
     const db = setup();
     createTask(db, { project_id: 'acme', title: 'ACME-1: Quarterly invoice' });

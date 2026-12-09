@@ -263,9 +263,17 @@ export function createTaskGuarded(
     title: input.title,
     notes: input.notes,
   });
-  const sameKey = similar.filter((s) => s.match === 'jira_key');
-  if (sameKey.length > 0 && !input.allow_duplicate) {
-    throw new DuplicateTaskError(sameKey);
+  // Refuse only on a key in the new task's title (its subject). A key
+  // mentioned only in the new task's notes ("see ACME-41") stays
+  // advisory in similar_open_tasks.
+  const titleKeys = jiraKeysOf(input.title);
+  const blocking = similar.filter(
+    (s) =>
+      s.match === 'jira_key' &&
+      s.shared_keys.some((k) => titleKeys.includes(k)),
+  );
+  if (blocking.length > 0 && !input.allow_duplicate) {
+    throw new DuplicateTaskError(blocking);
   }
   const { allow_duplicate: _allow, ...rest } = input;
   return { task: createTask(db, rest), similar_open_tasks: similar };
