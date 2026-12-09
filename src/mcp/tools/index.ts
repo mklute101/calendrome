@@ -24,13 +24,13 @@ import {
   getProject,
 } from '../../projects.js';
 import {
-  createTask,
+  createTaskGuarded,
   updateTask,
   listTasks,
   searchTasks,
   setTaskStatus,
   getTask,
-  type CreateTaskInput,
+  type CreateTaskGuardedInput,
 } from '../../tasks.js';
 import { completeTask, logTime } from '../../time-log.js';
 import { listDueAgentTasks } from '../../agent-tasks.js';
@@ -299,25 +299,48 @@ export function buildTools(
      * (retroactive) or `place_task` (forward-scheduled), both of which
      * write rows to `time_entry`.
      *
+     * Resolve before create (#218): the result carries
+     * `similar_open_tasks` — open tasks in the same project that share
+     * a Jira key (`ACME-42`, in title or notes) or meaningful title
+     * words — and the call is refused when an open task in the project
+     * already carries the same Jira key, unless `allow_duplicate: true`.
+     * The error names that task; place it instead. Continuing work,
+     * reviews, sub-steps and follow-ups on the same ticket are more
+     * placements of the existing task, not a new one.
+     *
      * @example
      * create_task({
-     *   project_id: 'athletech',
-     *   title: 'Review beehiiv feed PR',
+     *   project_id: 'acme',
+     *   title: 'ACME-42: Review feed PR',
      *   duration_minutes: 60,
-     *   priority: 'high'
+     *   priority: 'HIGH'
      * })
      *
-     * @see place_task, update_task, log_time
+     * @see place_task, update_task, log_time, search_tasks, list_tasks
      */
     {
       name: 'create_task',
-      description: 'Create a task in a project',
+      description:
+        'Create a task in a project. Resolve before create: look for an ' +
+        "existing open task first (today's placements, same Jira key via " +
+        'search_tasks, open tasks in the project via list_tasks, then habits ' +
+        'and goals) and place that instead. Returns `similar_open_tasks` ' +
+        '(open tasks in the project sharing a Jira key or title words). ' +
+        'Refused when an open task in the project already carries the same ' +
+        'Jira key, unless allow_duplicate is true; the error names the task ' +
+        'to place. A new task is justified only for a different Jira key, a ' +
+        'genuinely new errand, or a one-off client ask.',
       inputSchema: {
         type: 'object',
         required: ['project_id', 'title'],
         properties: {
           project_id: { type: 'string' },
-          title: { type: 'string' },
+          title: {
+            type: 'string',
+            description:
+              'Include the Jira key when there is one ("ACME-42: Fix login") ' +
+              'so the duplicate guard can see it.',
+          },
           notes: { type: ['string', 'null'] },
           priority: { type: 'string' },
           duration_minutes: { type: 'integer' },
@@ -328,10 +351,16 @@ export function buildTools(
             enum: ['human', 'agent'],
             description: "Who executes it (#36 prototype): 'human' (default) or 'agent'.",
           },
+          allow_duplicate: {
+            type: 'boolean',
+            description:
+              'Create even though an open task in this project already carries ' +
+              'the same Jira key. Only for genuinely separate work; default false.',
+          },
         },
       },
       async handler(args) {
-        const input: CreateTaskInput = {
+        const input: CreateTaskGuardedInput = {
           project_id: requireString(args, 'project_id'),
           title: requireString(args, 'title'),
           notes: args.notes ?? null,
@@ -340,8 +369,9 @@ export function buildTools(
           due: args.due ?? null,
           snooze_until: args.snooze_until ?? null,
           actor: args.actor,
+          allow_duplicate: args.allow_duplicate === true,
         };
-        return { task: createTask(db, input) };
+        return createTaskGuarded(db, input);
       },
     },
     /**

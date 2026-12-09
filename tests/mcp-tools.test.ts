@@ -144,6 +144,49 @@ describe('MCP tools layer', () => {
     const result = await create.handler({ project_id: 'acme', title: 'X' });
     expect(result.task.title).toBe('X');
     expect(result.task.project_id).toBe('acme');
+    expect(result.similar_open_tasks).toEqual([]);
+  });
+
+  it('create_task refuses a duplicate open Jira key unless allow_duplicate (#218)', async () => {
+    const db = freshDb();
+    createProject(db, { id: 'acme', name: 'Acme Corp', prefix: 'ACME' });
+    const tools = buildTools(db);
+    const create = getTool(tools, 'create_task');
+    expect(create.inputSchema.properties.allow_duplicate.type).toBe('boolean');
+
+    const first = await create.handler({
+      project_id: 'acme',
+      title: 'ACME-42: Fix login bug',
+    });
+    await expect(
+      create.handler({ project_id: 'acme', title: 'ACME-42: review the fix' }),
+    ).rejects.toThrow(
+      new RegExp(`open task #${first.task.id} "ACME-42: Fix login bug".*place_task`),
+    );
+    expect((await getTool(tools, 'list_tasks').handler({ project_id: 'acme' })).tasks.length).toBe(1);
+
+    const forced = await create.handler({
+      project_id: 'acme',
+      title: 'ACME-42: separate spike',
+      allow_duplicate: true,
+    });
+    expect(forced.task.id).not.toBe(first.task.id);
+    expect(forced.similar_open_tasks).toEqual([
+      expect.objectContaining({ id: first.task.id, match: 'jira_key', shared_keys: ['ACME-42'] }),
+    ]);
+  });
+
+  it('create_task reports title-overlap similar_open_tasks without refusing', async () => {
+    const db = freshDb();
+    createProject(db, { id: 'acme', name: 'Acme Corp', prefix: 'ACME' });
+    const tools = buildTools(db);
+    const create = getTool(tools, 'create_task');
+    const existing = await create.handler({ project_id: 'acme', title: 'ACME-4: theme.json' });
+    const r = await create.handler({ project_id: 'acme', title: 'ACME: theme review' });
+    expect(r.task.title).toBe('ACME: theme review');
+    expect(r.similar_open_tasks).toEqual([
+      expect.objectContaining({ id: existing.task.id, match: 'title_overlap' }),
+    ]);
   });
 
   it('complete_task handler marks the task COMPLETE', async () => {

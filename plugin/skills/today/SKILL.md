@@ -312,7 +312,15 @@ Calendrome owns placement — **never** call `mcp__claude_ai_Google_Calendar__cr
 1. Parse activity + duration (default 30 min).
 2. Apply prefix from `project_prefixes` if context matches (case-insensitive substring against `name`).
 3. Decide whether there is a task:
-   - The user named a piece of work ("the login hotfix", a ticket key) → find or create the task: `mcp__calendrome__search_tasks { query }`, and if none, `mcp__calendrome__create_task { project_id, title, duration_minutes }`; capture `task.id`.
+   - The user named a piece of work ("the login hotfix", a ticket key) → **resolve before create**. `search_tasks` is a literal match, so a paraphrase misses the task it means; look in this order and stop at the first hit:
+     1. today's placements and the in-progress block (the morning brief's timeline);
+     2. open tasks with the same Jira key — `mcp__calendrome__search_tasks { query: "ACME-42" }`, status NEW / SCHEDULED / IN_PROGRESS;
+     3. open tasks in the project — `mcp__calendrome__list_tasks { project_id, status: "NEW" }` (then SCHEDULED, IN_PROGRESS), read for the same work under other words;
+     4. habits and goals — `list_habits { active: true }` / `list_goals { active: true }`: a routine is `place_habit_instance`, goal hours are `place_block`, not a task.
+
+     Only when nothing resolves, say it ("New task: ACME: Deploy hotfix — ok?") and `mcp__calendrome__create_task { project_id, title, duration_minutes }` with the Jira key in the title; capture `task.id`. The server refuses a title whose Jira key an open task in the project already carries (the error names the task: place that one) and returns `similar_open_tasks` on every create; if that list is not empty, show it and ask before placing.
+
+     A new task is justified only for (a) a different Jira key, (b) a genuinely new errand, or (c) a one-off client ask. Continuing work, reviews, sub-steps and follow-ups on the same ticket are more placements of the existing task; a recurring step of a ticket is more placements, never a habit. Thinking out loud is not a task. Habits are for personal routines, and only when the user asks.
    - The user named only an envelope ("two hours of ACME", "an hour of Spanish") → no task. Do **not** invent one to have something to place.
 4. Get current time in `<calendar_timezone>`.
 5. Place it:
