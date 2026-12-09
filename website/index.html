@@ -972,6 +972,21 @@ Reading your calendar…
 Here's a draft for 2026-05-11 → 2026-05-17.</pre>
         </div>
       </div>
+
+      <div class="install-step">
+        <div class="num">4</div>
+        <div>
+          <h4>Optional: one command to start a session</h4>
+          <p><code>calendrome go</code> opens Claude Code already set up as the calendrome orchestrator and runs <code>/calendrome:today</code> for you (or <code>week</code>, or any free text). Put it on your PATH once from the calendrome checkout onboard cloned:</p>
+          <div class="code-block">
+            <button class="copy-btn" type="button">Copy</button>
+<pre>cd ~/dev/tools/calendrome
+npm link
+calendrome go</pre>
+          </div>
+          <p style="margin-top:10px;">Tune it with optional keys in <code>~/.claude/calendrome.local.md</code>: <code>orchestrator_model</code>, <code>worker_model</code>, <code>orchestrator_effort</code>, <code>gui_autostart</code> (set <code>false</code> to keep the GUI from starting), <code>default_session</code>. <code>calendrome go --dry-run</code> prints the <code>claude</code> command it would run.</p>
+        </div>
+      </div>
     </div>
 
     <h3 id="install-manual" style="margin-top:36px;margin-bottom:14px;">Manual install (MCP only)</h3>

@@ -12,7 +12,8 @@
 // sidecar so `gui_stop` can stop it. The plugin ships without the
 // server, so the source checkout is resolved the way onboard does it:
 // `calendrome_repo_path` in ~/.claude/calendrome.local.md, else
-// ~/dev/tools/calendrome.
+// ~/dev/tools/calendrome. `gui_autostart: false` in the same file turns
+// the hook off (#220): it exits quietly and the GUI is left to `gui_start`.
 //
 // A running GUI is left alone unless it is stale: the same server.js,
 // but built after the process started. A running process keeps serving
@@ -50,6 +51,15 @@ export function opensPlanner(input) {
     return PLANNER_SKILLS.some((s) => skill === `calendrome:${s}`);
   }
   return false;
+}
+
+/**
+ * False only when the settings frontmatter says `gui_autostart: false`
+ * (or no/off/0); unset, true, or anything unrecognized leaves the hook on.
+ */
+export function guiAutostartEnabled(settingsText) {
+  const m = /^gui_autostart:\s*["']?(\w+)["']?\s*(?:#.*)?$/m.exec(settingsText ?? '');
+  return !(m && /^(false|no|off|0)$/i.test(m[1]));
 }
 
 /** `calendrome_repo_path` from the settings frontmatter, else the default. */
@@ -189,6 +199,7 @@ async function main() {
   } catch {
     // no settings yet: fall back to the default checkout
   }
+  if (!guiAutostartEnabled(settings)) return; // opted out: no GUI, no message
   const entry = join(resolveRepoPath(settings), 'dist', 'src', 'gui', 'server.js');
 
   let restarted = false;

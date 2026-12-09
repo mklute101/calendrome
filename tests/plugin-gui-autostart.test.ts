@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs plugin hook, no type declarations
-import { isStale, opensPlanner, resolveRepoPath } from '../plugin/hooks/gui-autostart.mjs';
+import { guiAutostartEnabled, isStale, opensPlanner, resolveRepoPath } from '../plugin/hooks/gui-autostart.mjs';
 
 describe('plugin gui-autostart hook', () => {
   const prompt = (p: string) => ({ hook_event_name: 'UserPromptSubmit', prompt: p });
@@ -46,6 +46,20 @@ describe('plugin gui-autostart hook', () => {
       '/home/u/src/cal',
     );
     expect(resolveRepoPath('calendrome_repo_path: "/opt/cal"', '/home/u')).toBe('/opt/cal');
+  });
+
+  it('stays on unless gui_autostart is false in the settings (#220)', () => {
+    expect(guiAutostartEnabled('')).toBe(true);
+    expect(guiAutostartEnabled(undefined)).toBe(true);
+    expect(guiAutostartEnabled('---\ncalendrome_repo_path: ~/src/cal\n---')).toBe(true);
+    expect(guiAutostartEnabled('---\ngui_autostart: true\n---')).toBe(true);
+    expect(guiAutostartEnabled('---\ngui_autostart: false\n---')).toBe(false);
+    expect(guiAutostartEnabled('gui_autostart: "false"')).toBe(false);
+    expect(guiAutostartEnabled('gui_autostart: no   # keep it manual')).toBe(false);
+    expect(guiAutostartEnabled('gui_autostart: off')).toBe(false);
+    expect(guiAutostartEnabled('gui_autostart: maybe')).toBe(true);
+    // only a frontmatter-style line counts, not prose mentioning the key
+    expect(guiAutostartEnabled('set gui_autostart: false to opt out')).toBe(true);
   });
 
   it('flags a GUI as stale only when its own entry was rebuilt after it started', () => {
