@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Local, project-based task scheduling MCP server — a Reclaim.ai replacement",
   "type": "module",
+  "bin": {
+    "calendrome": "bin/calendrome.mjs"
+  },
   "private": true,
   "scripts": {
     "test": "vitest run",

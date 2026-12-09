@@ -35,6 +35,13 @@ default_work_hours:
 # Personal context
 personal_email: ""               # for Gmail context lookups (read-only)
 obsidian_vault: ""               # optional, for context reads
+
+# Launcher: `calendrome go` (all optional)
+orchestrator_model: ""           # claude --model for the orchestrator session (e.g. opus)
+worker_model: ""                 # model the orchestrator delegates subagents with (e.g. sonnet)
+orchestrator_effort: ""          # claude --effort: low | medium | high | xhigh | max
+gui_autostart: true              # false: planner skills never start the week-view GUI
+default_session: today           # today | week | none; what a bare `calendrome go` starts
 ---
 
 # Calendrome Settings
@@ -58,6 +65,11 @@ Free-form notes about your setup. The plugin reads only the YAML above.
 | `default_work_hours` | No | `onboard` | Used to seed category windows on first run |
 | `personal_email` | No | `today` | Used for Gmail context lookups; never written to |
 | `obsidian_vault` | No | `today` | Optional read-only context source |
+| `orchestrator_model` | No | `calendrome go` | Passed to `claude --model` for the orchestrator session |
+| `worker_model` | No | `calendrome go` | Named in the orchestrator prompt as the model for the `calendrome-scout` / `calendrome-runner` subagents |
+| `orchestrator_effort` | No | `calendrome go` | Passed to `claude --effort`; one of `low`, `medium`, `high`, `xhigh`, `max` |
+| `gui_autostart` | No | GUI autostart hook, `calendrome go` | `false` keeps `/calendrome:today` and `/calendrome:week` from starting the GUI; default `true` |
+| `default_session` | No | `calendrome go` | `today` (default), `week`, or `none` (open the configured session with no first prompt) |
 
 ## How fields are populated
 

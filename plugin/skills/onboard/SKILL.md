@@ -174,6 +174,12 @@ default_work_hours:
   start: "09:00"
   end: "17:00"
 personal_email: <value>
+# Launcher (`calendrome go`), all optional
+orchestrator_model: ""
+worker_model: ""
+orchestrator_effort: ""
+gui_autostart: true
+default_session: today
 ---
 
 # Calendrome Settings
@@ -181,6 +187,8 @@ personal_email: <value>
 Per-user configuration for the calendrome plugin. Edit values above; the
 markdown body is free-form notes.
 ```
+
+The launcher keys are read by the `calendrome` CLI (`calendrome go`, see `references/settings-schema.md`) and by the GUI autostart hook (`gui_autostart`). Leave them empty unless the user asks; defaults are the plain `claude` session and the GUI on.
 
 ### Step 4 — Categories + working hours
 
@@ -212,6 +220,7 @@ Show the output of `/calendrome:status` so the user sees their fresh state. Sugg
 - `/calendrome:week` to plan the week
 - `/calendrome:today` for daily working sessions
 - `/calendrome:block` for ad-hoc time blocks
+- `calendrome go` from a terminal to start a pre-configured session in one command (`npm link` in the checkout puts it on PATH; see `references/settings-schema.md` for the `orchestrator_model` / `worker_model` keys)
 
 ## Phase 3: Re-run Menu (state already exists)
 

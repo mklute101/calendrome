@@ -38,9 +38,31 @@ These skills need a calendrome server that has the unified-envelope tools (`set_
 
 `/calendrome:today` and `/calendrome:week` start the week-view GUI (`http://localhost:3737`) when it isn't already running, the same as calling `gui_start`. The hook finds the server through `calendrome_repo_path` in `~/.claude/calendrome.local.md` (default `~/dev/tools/calendrome`) and needs a built checkout (`npm run build`). If a GUI is already running but `npm run build` has produced a newer `server.js` since it started, the hook restarts it, including one started by hand with `npm run gui`, as long as the process on the port is this checkout's GUI server. A running process keeps serving the code it booted with, and an old build can fail against a database a newer build migrated. It never blocks the session: a missing build or a failed start just skips the GUI. Stop it with `gui_stop`.
 
+Set `gui_autostart: false` in `~/.claude/calendrome.local.md` to turn the hook off; the GUI is then only ever started by `gui_start` or `npm run gui`.
+
+## Launcher: `calendrome go`
+
+One command starts a Claude Code session already configured as the calendrome orchestrator, instead of open claude, type `/calendrome:today`, wait. The CLI lives in the calendrome checkout (`bin/calendrome.mjs`, exposed as the package's `bin`), so put it on PATH once:
+
+```bash
+cd ~/dev/tools/calendrome   # or your calendrome_repo_path
+npm link
+```
+
+Then:
+
+```bash
+calendrome go              # default_session from settings, else /calendrome:today
+calendrome go week         # /calendrome:week
+calendrome go "plan tomorrow around the dentist"   # free text as the first prompt
+calendrome go today --dry-run                      # print the claude command, run nothing
+```
+
+It runs `claude --name calendrome-<date> [--model <orchestrator_model>] [--effort <orchestrator_effort>] --append-system-prompt-file <orchestrator prompt> <first prompt>`. The appended prompt is [`orchestrator.md`](orchestrator.md) plus a session block naming the `worker_model` for the plugin's `calendrome-scout` (read-only gather and digest) and `calendrome-runner` (delegated writes) subagents and whether the GUI autostarts. All five keys are optional frontmatter in `~/.claude/calendrome.local.md`: `orchestrator_model`, `worker_model`, `orchestrator_effort`, `gui_autostart`, `default_session` (`today` | `week` | `none`).
+
 ## Settings
 
-Per-user configuration lives in `~/.claude/calendrome.local.md` (created and edited by `/calendrome:onboard`). Includes Atlassian IDs, calendar ID/timezone, JIRA project keys, and the prefix → calendrome project ID mapping.
+Per-user configuration lives in `~/.claude/calendrome.local.md` (created and edited by `/calendrome:onboard`). Includes Atlassian IDs, calendar ID/timezone, JIRA project keys, the prefix → calendrome project ID mapping, and the launcher keys above. Full schema: [`skills/onboard/references/settings-schema.md`](skills/onboard/references/settings-schema.md).
 
 ## Installation
 

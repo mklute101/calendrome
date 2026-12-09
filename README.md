@@ -47,6 +47,22 @@ In your Claude Code settings (`~/.claude/settings.json` or project-level
 
 Restart Claude Code. You should see calendrome tools in your tool list.
 
+### Start a session in one command
+
+With the plugin installed, `calendrome go` starts Claude Code already
+configured as the calendrome orchestrator and runs `/calendrome:today`
+(or `week`, or free text). Put the CLI on PATH from the checkout:
+
+```bash
+npm link                      # exposes bin/calendrome.mjs as `calendrome`
+calendrome go today --dry-run # prints the claude command it would run
+```
+
+Optional `orchestrator_model`, `worker_model`, `orchestrator_effort`,
+`gui_autostart` and `default_session` keys in
+`~/.claude/calendrome.local.md` shape the session; see
+`plugin/README.md`.
+
 ## Demo: weekly planning flow
 
 With both **calendrome** and **Google Calendar** MCP servers connected,
