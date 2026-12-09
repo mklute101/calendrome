@@ -21,8 +21,8 @@ Calendrome separates things Reclaim conflates:
    Examples: "block 45m for the hotfix", "next hour on PR review", "I'm about to work on X".
    Creates a placement on the calendar and a paired `time_entry` in UNCONFIRMED state — the
    confirmation flow in `/calendrome:today` (morning brief / EOD wrap-up) promotes it to a
-   real, billable entry. If no matching task exists yet, create it first via `create_task`,
-   then `place_task`.
+   real, billable entry. Resolve the task first (Step 3: an existing open task almost always
+   covers it); create one only when nothing resolves, then `place_task`.
 
 3. **"Two hours of ACME" / "an hour of Spanish"** → `place_block` (task-less envelope block).
    Examples: "Friday morning is ACME, tickets TBD", "next hour on Spanish", "hold 2h for GLBX".
@@ -104,11 +104,37 @@ Example with `project_prefixes`:
 | "Acme bug fix" | "ACME: Acme bug fix" |
 | "ACME: Deploy" | "ACME: Deploy" (already prefixed) |
 
-### Step 3 — Find or create the task
+### Step 3 — Resolve the task before creating one
 
-If the title matches a known project (via prefix), look for an existing task in that project
-that matches the title. If none exists, create one with `create_task { project_id, title,
-duration_minutes }` using the parsed duration.
+Most "new" work is an existing task under other words. `search_tasks` is a literal
+title/notes match, so "the theme review" misses a task titled "ACME-4: theme.json" and a
+duplicate gets created. Resolve in this order and stop at the first hit:
+
+1. **Today's placements and the in-progress block** — the morning brief's timeline, or
+   `get_week_layout { from: <today>, to: <today> }`. If the user is continuing what is
+   already on the grid, that is the task.
+2. **Open tasks with the same Jira key** — when the title carries a key (`ACME-42`),
+   `search_tasks { query: "ACME-42" }` and keep the rows with status NEW / SCHEDULED /
+   IN_PROGRESS. Same key = same task, whatever the wording.
+3. **Open tasks in the project** — `list_tasks { project_id, status: "NEW" }` (then
+   `"SCHEDULED"`, `"IN_PROGRESS"`) and read the titles for the same work under other words.
+4. **Habits and goals** — `list_habits { active: true }`, `list_goals { active: true }`. A
+   personal routine is a habit session (`place_habit_instance`); hours toward a goal are a
+   goal block (`place_block`). Neither becomes a task.
+
+Only when nothing resolves, create — and say so before you do: "New task: ACME: Deploy
+hotfix — ok?" then `create_task { project_id, title, duration_minutes }` with the parsed
+duration. Put the Jira key in the title when there is one. The server refuses the call when
+an open task in the project already carries the same key (the error names that task: place
+it instead) and every create returns `similar_open_tasks`; if that list is not empty, show
+it and ask before placing. `allow_duplicate: true` is for genuinely separate work only.
+
+**When a new task is justified** — exactly one of: (a) the work has a different Jira key,
+(b) it is a genuinely new errand, (c) it is a one-off client ask. Continuing work, reviews,
+sub-steps and follow-ups on the same ticket are more placements of the existing task. A
+recurring step of a ticket is more placements too, never a habit. Something the user is
+thinking out loud about is not a task. Habits are for personal routines, and only when the
+user asks for one.
 
 If no project match, ask whether to attach to a project or create as a standalone block.
 

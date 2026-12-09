@@ -114,7 +114,7 @@ call from a single sentence to Claude.
 - `delete_availability` / `clear_availability` — remove individually or by range
 
 ### Tasks
-- `create_task` — create a task in a project
+- `create_task` — create a task in a project; returns `similar_open_tasks` and refuses a duplicate open Jira key in the project unless `allow_duplicate: true`
 - `update_task` — update task fields
 - `list_tasks` — list with filters (project, status, due_before)
 - `search_tasks` — full-text search titles and notes
