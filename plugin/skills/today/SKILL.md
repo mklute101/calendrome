@@ -10,7 +10,7 @@ allowed-tools: Read, Bash, Agent
 Three phases: morning brief, orchestrator (the day), end-of-day wrap. Read settings from `~/.claude/calendrome.local.md` before doing anything.
 
 Two plugin subagents do the slow work off the main thread (see Phase 2
-and "Steps 1 to 2.7, delegated"). Invoke them with the Agent tool,
+and "Steps 1 to 2.8, delegated"). Invoke them with the Agent tool,
 `subagent_type` set to the namespaced name:
 
 - `calendrome:calendrome-scout`: read-only gather and digest.
@@ -128,10 +128,10 @@ Logged: 7.5h across 3 projects (ACME 5h, GLBX 1h, internal 1.5h skipped). Ready 
 
 Then proceed to Step 1.
 
-### Steps 1 to 2.7, delegated (optional)
+### Steps 1 to 2.8, delegated (optional)
 
-Steps 1 through 2.7 are a read fan-out (calendar, sync, Jira context,
-reconcile read, week plan, overnight runs) whose raw payloads the brief
+Steps 1 through 2.8 are a read fan-out (calendar, sync, Jira context,
+reconcile read, week plan, inbox, overnight runs) whose raw payloads the brief
 never needs after it has a digest (#180). Prefer to hand them to the
 scout in one call and keep the conversation free for Step 0's answer:
 
@@ -140,7 +140,7 @@ Agent({
   subagent_type: "calendrome:calendrome-scout",
   run_in_background: true,
   description: "Morning gather",
-  prompt: "Morning gather for <today, calendar_timezone>. Settings: calendar_ids [...], calendar_timezone ..., atlassian_cloud_id ..., atlassian_account_id ..., project_prefixes [...]. Fetch Mon <date> 00:00 to Sun <date> 23:59:59 (next week's Sunday) on every calendar, sync the union into calendrome with that window (offsets included), then Jira context, the SCHEDULED reconcile read, get_week_summary and get_envelopes for week_start <Monday>, and list_agent_runs review_open. Return the digest; complete nothing."
+  prompt: "Morning gather for <today, calendar_timezone>. Settings: calendar_ids [...], calendar_timezone ..., atlassian_cloud_id ..., atlassian_account_id ..., project_prefixes [...]. Fetch Mon <date> 00:00 to Sun <date> 23:59:59 (next week's Sunday) on every calendar, sync the union into calendrome with that window (offsets included), then Jira context, the SCHEDULED reconcile read, get_week_summary and get_envelopes for week_start <Monday>, inbox_list (unprocessed items, with created_at and notes), and list_agent_runs review_open. Return the digest; complete nothing."
 })
 ```
 
@@ -284,6 +284,29 @@ mcp__calendrome__get_week_summary({ week_start: "<this Monday ISO date>" })
 
 Never nag about a snoozed envelope anywhere else in the session: it
 asks zero this week and is not behind.
+
+### Step 2.8 — Inbox
+
+End-of-session flows park open items in the inbox, so the brief reads it:
+
+```
+mcp__calendrome__inbox_list({})
+```
+
+- Split the unprocessed items by `created_at`: those created since the
+  previous brief (roughly the last 24 hours, or since yesterday
+  morning) are **recent**; the rest are **older**.
+- Render the recent items as one compact list near the top of the
+  brief, title and a short note excerpt per line.
+- An item whose notes ask to be settled in the morning brief ("decide
+  in tomorrow's brief", "revisit tomorrow") is raised alongside the
+  Step 0 review, not left in the list.
+- Older unprocessed items get a single count line ("4 older inbox
+  items"), never a dump.
+- Say nothing when the inbox is empty.
+
+Processing stays the user's call: never `inbox_process` or convert an
+item unasked. Offer it when the user wants to work through the list.
 
 ### Step 3 — Present today's view
 
