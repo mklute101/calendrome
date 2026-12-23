@@ -64,9 +64,9 @@ Use the list-then-one-sentence pattern (same as `/today`):
 
 ```
 3 entries from this range still pending review:
-  · Tue · A2-151 WebKit hotfix      2.0h placed
+  · Tue · ACME-42 WebKit hotfix     2.0h placed
   · Wed · ACME Internal Meeting       0.5h placed
-  · Fri · Beehiiv feed (A2-150)      2.0h placed
+  · Fri · Newsletter feed (ACME-41) 2.0h placed
 
 How should we resolve these before push? (or say 'force' to push anyway)
 ```
@@ -74,7 +74,7 @@ How should we resolve these before push? (or say 'force' to push anyway)
 Then parse the user's one-sentence reply and fire the appropriate
 calls: `confirm_placement`, `skip_placement`, or `log_time` (to
 correct durations). Example user reply: *"2h WebKit was actually
-3h, meeting as-placed, skip the Friday beehiiv."*
+3h, meeting as-placed, skip the Friday newsletter."*
 
 **Never silently set `force: true`.** The guard exists so the user
 explicitly sees what's UNCONFIRMED before pushing. Only pass

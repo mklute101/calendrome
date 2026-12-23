@@ -34,7 +34,7 @@ describe('buildDays local-day bucketing (#82 regression guard)', () => {
           start_at: '2026-07-14T00:00:00Z', // 7:00pm CT Mon 7/13
           end_at: '2026-07-14T00:30:00Z',
           duration_minutes: 30,
-          project_id: 'san',
+          project_id: 'globex',
           task_title: 'evening block',
         },
       ],
@@ -56,7 +56,7 @@ describe('buildDays local-day bucketing (#82 regression guard)', () => {
           start_at: '2026-07-15T14:00:00Z', // 9:00am CT Wed 7/15
           end_at: '2026-07-15T15:00:00Z',
           duration_minutes: 60,
-          project_id: 'athletech',
+          project_id: 'acme',
           task_title: 'morning block',
         },
       ],
