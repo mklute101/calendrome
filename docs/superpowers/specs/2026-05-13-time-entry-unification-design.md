@@ -17,7 +17,7 @@ Calendrome currently has three sources of truth for "hours worked":
 
 There is no MCP tool that surfaces drift between (1) and (2). Tasks can be marked COMPLETE with `time_spent_minutes > 0` and never produce `time_log` rows. The CSV silently under-reports by hours or days.
 
-**Real-world hit (2026-05-12).** Pulled CSV for 2026-05-01 → 2026-05-08. Days 5/4–5/7 came back empty despite work being tracked at task level (~13–15h of beehiiv work, ~37h of SAN WEB-1806 bulk-imported tasks). Recovery required reconstructing from git commits, calendar events, and task notes to manually fire `log_time` calls.
+**Real-world hit (2026-05-12).** Pulled CSV for 2026-05-01 → 2026-05-08. Days 5/4–5/7 came back empty despite work being tracked at task level (~13–15h of ACME newsletter work, ~37h of GLBX-212 bulk-imported tasks). Recovery required reconstructing from git commits, calendar events, and task notes to manually fire `log_time` calls.
 
 The proposed fix in #44 (confirmation flow with PLACED / PENDING_REVIEW / CONFIRMED / SKIPPED states layered on top of `calendar_events`) addresses the *symptom* — past placements drifting silently — but leaves the three-stores-of-truth problem intact. Reconciliation in #66 layers a detection tool on top but does not prevent the next drift.
 
@@ -172,19 +172,19 @@ List pending entries, then accept **one freeform sentence**. Not a sequential wa
 
 ```
 Yesterday has 4 entries waiting for review:
-  · A2-151 WebKit hotfix       2.0h placed (09:00–11:00)
+  · ACME-42 WebKit hotfix      2.0h placed (09:00–11:00)
   · ACME Internal Meeting       0.5h placed (14:00–14:30)
-  · Beehiiv feed (A2-150)      2.0h placed (11:00–13:00)
-  · SAN PR review              1.0h placed (15:00–16:00)
+  · Newsletter feed (ACME-41)  2.0h placed (11:00–13:00)
+  · GLBX PR review             1.0h placed (15:00–16:00)
 
 How'd yesterday actually go?
 ```
 
-User: *"4h on the WebKit thing, 5h on beehiiv, skip the meeting, the rest as placed."*
+User: *"4h on the WebKit thing, 5h on the newsletter, skip the meeting, the rest as placed."*
 
 Skill fires in one turn, in parallel:
 - `confirm_placement(WebKit, { actual_minutes: 240 })`
-- `confirm_placement(beehiiv, { actual_minutes: 300 })`
+- `confirm_placement(newsletter, { actual_minutes: 300 })`
 - `skip_placement(meeting)`
 - `confirm_placement(PR review)`
 
@@ -236,8 +236,8 @@ Skill content unchanged. The schema it writes on first run is the new unified on
 
 Use the current `log_time` tool to fill May 2026 5/4–5/7 gaps so `time_log` is the record we want to preserve. Specifically:
 
-- ~18h ACME beehiiv work (tasks #17/#19/#1; see task notes for per-day breakdowns)
-- ~37h SAN WEB-1806 bulk-imported tasks (#52, #53, #54, #68, #69, #70, plus any siblings)
+- ~18h ACME newsletter work (tasks #17/#19/#1; see task notes for per-day breakdowns)
+- ~37h GLBX-212 bulk-imported tasks (#52, #53, #54, #68, #69, #70, plus any siblings)
 - Any other task with `time_spent_minutes > 0` and no matching `time_log` row in 2026-05-01..2026-05-08
 
 A one-time helper script `scripts/list-may-drift.ts` outputs the list. Walked via the morning-brief one-sentence pattern operating on the old tools (same UX, retroactively). Older months (Jan–Apr) skipped per scope; they will show empty in `time_entry` post-migration.
