@@ -1,8 +1,9 @@
 # AI track: calendrome as a shared human + agent schedule
 
 **Status:** design draft plus a working prototype. D1 is decided
-(option a, see section 4); every other product choice the prototype
-had to make is listed under "Decision needed" and can be reversed.
+(option a, see section 4). D2-D15 were decided 2026-12-08 by
+accepting the prototype's interim behaviour (section 9); the
+"Decision needed" notes below record the options that were weighed.
 **Issues:** #36 (data model), #43 (runtime). Touches #127 (consent
 shape), #137 (planner coverage), #13 (forecast).
 **Supersedes:** `docs/superpowers/specs/2026-10-27-agent-schedule-design.md`,
@@ -553,7 +554,9 @@ block (D12).
 ## 9. Decisions needed (collected)
 
 Numbering continues the first draft's; D1-D8 are its decisions,
-restated with what the prototype did in the meantime.
+restated with what the prototype did in the meantime. All are
+decided: D1 as (a), D2-D15 as the interim behaviour below (accepted
+2026-12-08, #36).
 
 | # | decision | prototype's interim behaviour |
 |---|---|---|

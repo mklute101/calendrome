@@ -99,6 +99,16 @@ sentence — never a click path.
   2026-10-16): placeable, movable anywhere in their week, editable,
   retirable. Delete is only for habits with no history; anything
   with completed or confirmed time is retired, never erased.
+- **Calendars for your AI** (#36, decided 2026-12-08): calendrome is
+  a shared schedule between you and your AI agents. Agent tasks sit
+  on the same timeline, kept apart from the human's hours. An agent
+  task's placement is agent time (`source = 'agent_placement'`),
+  never the human's hours; every reader of human time filters it with
+  `humanTimeSql` (`src/time-entry-sources.ts`) (D1). The prototype's
+  interim behaviour for D2-D15 is the decision: binary actor, task
+  body in `notes`, nothing sums or budgets agent hours, exports and
+  Harvest see human hours only, the GUI's agent lane is read-only.
+  Full table in `docs/ai-track.md` §9.
 - Integrations (Harvest, Google Calendar sync) are separate from core.
 
 ## What we're still figuring out
@@ -120,16 +130,6 @@ sentence — never a click path.
   Calendrome is built for an AI to call via MCP. The implications of
   that are still unfolding — maybe we don't need a GUI at all, maybe
   we need a completely different kind of GUI.
-- **Calendars for your AI:** Calendrome could be a shared schedule
-  between you and your AI agents. Agent tasks alongside human tasks,
-  same timeline, kept apart from the human's hours. A team of one
-  human + N agents. Design draft and prototype (tasks.actor,
-  agent_runs, hand-back loop, feeds link, the week view's agent lane)
-  in `docs/ai-track.md`. Decided (D1): an agent task's placement is
-  agent time (`source = 'agent_placement'`), never the human's hours;
-  every reader of human time filters it with `humanTimeSql`
-  (`src/time-entry-sources.ts`). The other choices there are open.
-
 ## Architecture (current)
 
 - **SQLite via better-sqlite3** — WAL mode, zero config
