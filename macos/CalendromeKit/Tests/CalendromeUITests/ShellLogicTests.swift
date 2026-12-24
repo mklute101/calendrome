@@ -565,7 +565,7 @@ import Testing
         #expect(context.endpoint.claudeDirectory == FileManager.default.temporaryDirectory)
         // The real bridge is installed; in-memory prefs spawn nothing.
         let pane = try #require(context.terminalPane)
-        #expect(pane.tabs.map(\.launch.commandLine) == [#"claude "/calendrome:onboard""#])
+        #expect(pane.tabs.map(\.launch.commandLine) == ["claude /calendrome:onboard"])
         #expect(pane.tabs.first?.launch.kind == .claude)
         #expect(context.layout.terminalVisible)
     }
@@ -596,7 +596,7 @@ import Testing
         context.commands.perform("help.onboarding")
         #expect(context.layout.onboardingPresented)
         context.commands.perform("terminal.onboard")
-        #expect(context.terminalPane?.tabs.last?.launch.commandLine == #"claude "/calendrome:onboard""#)
+        #expect(context.terminalPane?.tabs.last?.launch.commandLine == "claude /calendrome:onboard")
     }
 
     @Test func theDockMenuNamesTheCurrentBlock() async throws {

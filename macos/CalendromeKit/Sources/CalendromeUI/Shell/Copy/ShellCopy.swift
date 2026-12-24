@@ -167,8 +167,6 @@ extension ShellCopy {
         public static let hintBack = "⎋ to go back"
         public static let hintClose = "⎋ to close"
         /// What the terminal is asked about a task.
-        public static func claudePrompt(id: Int, title: String) -> String {
-            "Let's work on calendrome task #\(id): \(title). Look it up, then tell me the first step."
-        }
+        public static let claudeQuestion = "Let's work on this. Look it up, then tell me the first step."
     }
 }

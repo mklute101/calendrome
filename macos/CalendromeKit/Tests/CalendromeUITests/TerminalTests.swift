@@ -169,14 +169,14 @@ private func waitFor(
         #expect(asked.hasPrefix("About calendrome task id \(task.id) \""))
         #expect(asked.contains(task.title))
         #expect(asked.contains("week_start 2026-10-12"))
-        #expect(asked.hasSuffix("): Move this to Thursday"))
+        #expect(asked.hasSuffix("): Move this to Thursday " + ClaudePrompt.guardSentence))
         #expect(!asked.contains("\n"))
 
         let placement = try #require(store.week.value?.placements.first)
         let block = ClaudePrompt.ask(about: .placement(placement), weekStart: "2026-10-12", meta: store.meta, zone: zone)
         #expect(block.contains("time_entry_id \(placement.timeEntryID)"))
         #expect(block.contains(placement.startAt) && block.contains("America/New_York"))
-        #expect(block.hasSuffix(ClaudePrompt.defaultQuestion))
+        #expect(block.hasSuffix(ClaudePrompt.defaultQuestion + " " + ClaudePrompt.guardSentence))
 
         let envelope = try #require(store.envelopes.value?.envelopes.first)
         let line = ClaudePrompt.context(.envelope(envelope), weekStart: "2026-10-12", meta: store.meta, zone: zone)
@@ -187,7 +187,7 @@ private func waitFor(
         #expect(ClaudePrompt.label(.task(task), weekStart: "2026-10-12") == "Task #\(task.id): \(task.title)")
         // The bridge fills in the week on screen.
         let pane = try #require(context.terminalPane)
-        #expect(pane.prompt(about: .week, question: "What is left?") == "About my calendrome week (week_start 2026-10-12): What is left?")
+        #expect(pane.prompt(about: .week, question: "What is left?") == "About my calendrome week (week_start 2026-10-12): What is left? " + ClaudePrompt.guardSentence)
     }
 }
 
@@ -303,7 +303,7 @@ private func waitFor(
         context.askClaude(about: .task(task), question: "Snooze it to Monday")
         let line = try #require(pane.activeSession?.launch.commandLine)
         #expect(line.hasPrefix("claude 'About calendrome task id \(task.id) "))
-        #expect(line.hasSuffix(": Snooze it to Monday'"))
+        #expect(line.hasSuffix(": Snooze it to Monday \(ClaudePrompt.guardSentence)'"))
         #expect(pane.tabs.count == 2)
 
         #expect(context.commands.perform("terminal.askWeek"))

@@ -192,7 +192,8 @@ public final class SwiftTermBridge: TerminalBridge {
     /// The command line of a Claude session.
     public func claudeLine(prompt: String? = nil, resume: ClaudeCommandLine.Resume? = nil) -> String {
         ClaudeCommandLine.line(
-            command: endpoint.claudeCommand, extraArguments: settings.extraArguments, resume: resume, prompt: prompt
+            command: endpoint.claudeCommand, extraArguments: settings.extraArguments, resume: resume, prompt: prompt,
+            shell: LoginShell.current(environment: baseEnvironment).flavor
         )
     }
 
@@ -312,13 +313,23 @@ public final class SwiftTermBridge: TerminalBridge {
         return tabs.first(where: usable)
     }
 
-    /// Sends `prompt` to Claude: into a running session, else as the
-    /// first prompt of a new one.
+    /// Hands `prompt` to Claude. With no Claude running it is the first
+    /// prompt of a new session (an argument: nothing is typed). Into a
+    /// running session it is pasted and left for the user to send: the
+    /// app cannot see what that session is showing, and a Return there
+    /// could answer a permission dialog.
     @discardableResult
     public func claude(prompt: String) -> TerminalSession {
         if let session = reusableClaudeSession {
             activeSessionID = session.id
-            session.submit(prompt)
+            session.paste(prompt) { [weak self] pasted in
+                guard let toasts = self?.context?.toasts else { return }
+                if pasted {
+                    toasts.show(.info(TerminalCopy.pastedIntoClaude))
+                } else {
+                    toasts.error(TerminalCopy.claudeNotReady)
+                }
+            }
             reveal()
             return session
         }
@@ -576,7 +587,9 @@ extension AppContext {
             let prompt = ClaudePrompt.ask(
                 about: subject, question: question, weekStart: store.weekStart, meta: store.meta, zone: store.zone
             )
-            terminal.run(command: ClaudeCommandLine.line(command: endpoint.claudeCommand, prompt: prompt))
+            terminal.run(command: ClaudeCommandLine.line(
+                command: endpoint.claudeCommand, prompt: prompt, shell: LoginShell.current().flavor
+            ))
         }
     }
 }

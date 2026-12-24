@@ -154,3 +154,36 @@ import CalendromeKit
         #expect(TimelinePlanner.pick(.task(task), at: anchor, days: next, zone: context.store.zone) == nil)
     }
 }
+
+@MainActor
+@Suite struct ReviewDeepLinkTests {
+    /// A link can arrive from anywhere: it navigates, and nothing else.
+    @Test func aLinkRunsNavigationCommandsOnly() async throws {
+        let context = try AppContext.fixtures()
+        await context.store.refetch()
+        #expect(context.store.categoryView == .work)
+        let terminals = context.terminal.sessions.count
+        let refused = [
+            "view.category.all", "week.lock", "week.mode.light", "block.confirm", "block.complete", "block.skip",
+            "tasks.complete", "tasks.unplace", "timeline.primary", "timeline.remove", "terminal.newShell",
+            "terminal.new", "terminal.continue", "terminal.planWeek", "terminal.today", "terminal.onboard",
+            "view.terminal", "view.palette",
+        ]
+        for id in refused {
+            #expect(!context.router.open(URL(string: "calendrome://command/\(id)")!), "\(id)")
+        }
+        #expect(context.store.categoryView == .work)
+        #expect(context.prefs.categoryView == .work)
+        #expect(context.terminal.sessions.count == terminals)
+        #expect(context.toasts.toasts.isEmpty)
+        #expect(!context.layout.terminalVisible)
+        // Every registered command is either navigation or refused.
+        for command in context.commands.commands where DeepLink.allowsCommand(command.id) {
+            #expect(command.id.hasPrefix("go.") || command.id.hasPrefix("week."), "\(command.id)")
+        }
+        #expect(context.router.open(URL(string: "calendrome://command/go.budget")!))
+        #expect(context.router.destination == .budget)
+        #expect(context.router.open(URL(string: "calendrome://command/week.next")!))
+        #expect(context.store.weekStart == "2026-10-19")
+    }
+}

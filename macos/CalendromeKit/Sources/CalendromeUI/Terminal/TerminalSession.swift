@@ -56,6 +56,12 @@ public final class TerminalSession: Identifiable {
             shell.arguments(running: commandLine.map { kind == .claude ? "exec \($0)" : $0 })
         }
 
+        /// The program the pty starts: the login shell, or `/bin/sh` for
+        /// a command line under a shell this app cannot quote for.
+        public var executable: String {
+            shell.executable(running: commandLine)
+        }
+
         /// The directory to start in: the configured one when it exists,
         /// else the home directory.
         public var resolvedDirectory: String {
@@ -150,7 +156,7 @@ public final class TerminalSession: Identifiable {
         idleNote = nil
         reportedTitle = nil
         view.startProcess(
-            executable: launch.shell.path,
+            executable: launch.executable,
             args: launch.arguments,
             environment: TerminalEnvironment.list(launch.environment),
             execName: nil,
@@ -201,10 +207,36 @@ public final class TerminalSession: Identifiable {
         view.send(txt: text)
     }
 
-    /// Enters one prompt into a full-screen program (Claude): waits until
-    /// it accepts pasted input, pastes the line, then presses Return.
-    public func submit(_ prompt: String, readyTimeout: Duration = .seconds(20)) {
-        guard state.isRunning else { return }
+    /// What `paste` writes to the pty: the prompt as one bracketed paste,
+    /// and nothing else. Nil when the program has not turned bracketed
+    /// paste on: typing the text raw would make every character a
+    /// keystroke for whatever is on screen.
+    ///
+    /// There is never a Return. Bracketed-paste mode does not mean Claude
+    /// is at its input box: a permission dialog, a plan approval or the
+    /// folder-trust question is a list where Return accepts the
+    /// highlighted answer. The user reads what was pasted and presses
+    /// Return themselves.
+    public static func pasteBytes(_ prompt: String, bracketedPaste: Bool) -> String? {
+        guard bracketedPaste else { return nil }
+        // The paste cannot be closed from inside: no ESC survives.
+        let body = prompt.unicodeScalars.filter { $0 != "\u{1b}" && $0 != "\r" && $0 != "\n" }
+            .reduce(into: "") { $0.unicodeScalars.append($1) }
+        return "\u{1b}[200~\(body)\u{1b}[201~"
+    }
+
+    /// Puts one prompt into a running full-screen program (Claude) and
+    /// leaves sending it to the user: waits until the program accepts
+    /// pasted input, then pastes. `completion` gets false when it never
+    /// did, and nothing was written.
+    public func paste(
+        _ prompt: String, readyTimeout: Duration = .seconds(20),
+        completion: (@MainActor (Bool) -> Void)? = nil
+    ) {
+        guard state.isRunning else {
+            completion?(false)
+            return
+        }
         pendingSubmit?.cancel()
         pendingSubmit = Task { [weak self] in
             let deadline = ContinuousClock.now + readyTimeout
@@ -215,10 +247,12 @@ public final class TerminalSession: Identifiable {
             }
             guard let self, !Task.isCancelled, self.state.isRunning else { return }
             let bracketed = self.view.terminalInputStateSnapshot()?.bracketedPasteMode == true
-            self.view.send(txt: bracketed ? "\u{1b}[200~\(prompt)\u{1b}[201~" : prompt)
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled, self.state.isRunning else { return }
-            self.view.send(txt: "\r")
+            guard let bytes = Self.pasteBytes(prompt, bracketedPaste: bracketed) else {
+                completion?(false)
+                return
+            }
+            self.view.send(txt: bytes)
+            completion?(true)
         }
     }
 

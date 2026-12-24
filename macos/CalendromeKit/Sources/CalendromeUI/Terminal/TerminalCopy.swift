@@ -6,6 +6,8 @@ import Foundation
 enum TerminalCopy {
     static let windowTitle = "Claude Code"
     static let paneLabel = "Terminal"
+    static let pastedIntoClaude = "Pasted into Claude. Press Return there to send it."
+    static let claudeNotReady = "Claude is not taking input right now. Nothing was sent."
 
     // Tabs
     static let newTab = "New Tab"

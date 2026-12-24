@@ -82,10 +82,20 @@ public struct DeepLink: Sendable, Hashable {
     public var week: String?
     /// `calendrome://wrapped?year=2026`
     public var year: Int?
-    /// `calendrome://command/<id>`: run a registered command instead of navigating.
+    /// `calendrome://command/<id>`: run a navigation command (`allowsCommand`).
     public var command: String?
 
     public static let scheme = "calendrome"
+
+    /// The commands a link may run. Anyone can hand the app a
+    /// `calendrome://` URL (a chat message, a calendar invite, a web
+    /// page), so a link only ever navigates: no writes, no leaving the
+    /// work view, nothing that starts a process. The menus, the palette
+    /// and the automation script run everything else.
+    public static func allowsCommand(_ id: String) -> Bool {
+        if id.hasPrefix("go.") { return true }
+        return ["week.previous", "week.next", "week.today", "week.refresh"].contains(id)
+    }
 
     /// Accepted forms:
     /// `calendrome://timeline`, `calendrome://week?week=2026-10-12` (the
@@ -196,11 +206,16 @@ public final class AppRouter {
         restore(target)
     }
 
-    /// Opens a `calendrome://` link. False when it is not one of ours.
+    /// Opens a `calendrome://` link. False when it is not one of ours,
+    /// or names a command a link may not run (`DeepLink.allowsCommand`).
     @discardableResult
     public func open(_ url: URL) -> Bool {
         guard let link = DeepLink(url: url, viewMode: store.viewMode) else { return false }
         if let command = link.command {
+            guard DeepLink.allowsCommand(command) else {
+                AppLog.debug("router: refused link command \(command)")
+                return false
+            }
             performCommand?(command)
             return true
         }

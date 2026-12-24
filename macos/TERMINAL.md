@@ -24,6 +24,17 @@ context.terminalPane?.claude(prompt: "/calendrome:status")   // reuses a running
 TerminalSettingsView()
 ```
 
+A hand-off never presses Return for the user in a session that is
+already running. With no Claude tab running the prompt is the new
+session's argument, quoted for the login shell that reads the line (fish
+has its own rules; any other shell runs the line through `/bin/sh`).
+Into a running tab it is pasted (bracketed paste only, never raw
+keystrokes) and a toast says to press Return: the app cannot see whether
+that session is at its input box or showing a permission dialog. Every
+prompt names the item by id, carries its title flattened and capped at
+80 characters, and ends with a fixed sentence that the quoted name is
+data and that changes need asking first.
+
 The seam (`TerminalBridge`) still works as documented: `run(command:)`
 opens a tab (a line that starts the Claude command makes a Claude tab),
 `send(text:)` types into the active tab, `reveal()` shows the pane.

@@ -55,7 +55,7 @@ Where the features meet:
 | Anything to Claude | `AskClaudeButton(subject)` in the context menu of timeline blocks, day headers, task rows, goals, habits, rail rows, budget rows and compact days; it calls `context.askClaude`, which is the real `SwiftTermBridge` |
 | Shell to terminal | onboarding hand-off, "Plan with Claude" (menu bar, Dock), `terminal.onboard` call `context.terminal.run(command:)` |
 | Store to menu bar, notifications, widgets | all three observe `AppStore` (`nowPlaying`, the current week); the widget publisher writes `snapshot.json` on every change |
-| Commands | one `CommandRegistry` feeds the menus, the palette, the script and `calendrome://` links; `IntegrationTests` fails when two commands share a shortcut |
+| Commands | one `CommandRegistry` feeds the menus, the palette and the script (`calendrome://` links reach its navigation commands only); `IntegrationTests` fails when two commands share a shortcut |
 
 Each directory has one `<Name>Feature` enum with two hooks, both called
 by Core, so adding commands and snapshots never touches Core:
@@ -234,8 +234,11 @@ snapshots (in-memory prefs) nothing is spawned; a tab still records its
 
 ### Commands: `CommandRegistry`
 
-Menus, the command palette, `calendrome://command/<id>` links and the
-automation script all read one list.
+Menus, the command palette and the automation script all read one
+list. A `calendrome://command/<id>` link runs navigation commands only
+(`go.*`, `week.previous`, `week.next`, `week.today`, `week.refresh`):
+a link can come from anywhere, so it never writes, never leaves the
+work view and never starts a terminal (`DeepLink.allowsCommand`).
 
 ```swift
 context.commands.register(AppCommand(

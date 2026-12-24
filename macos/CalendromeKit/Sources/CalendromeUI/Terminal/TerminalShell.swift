@@ -5,20 +5,33 @@
 
 import Foundation
 
-/// POSIX single-quote escaping for a shell line.
+/// Single-quote escaping for a shell line, in the grammar of the shell
+/// that will read it.
 public enum ShellQuote {
     /// Characters that never need quoting.
     private static let safe = CharacterSet(charactersIn:
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+=:,./@%")
 
-    public static func quote(_ word: String) -> String {
+    /// - Parameter flavor: the shell the line runs under. POSIX shells
+    ///   close the quote around an escaped apostrophe (`'\''`). fish
+    ///   reads `\'` and `\\` *inside* single quotes, so the POSIX idiom
+    ///   there ends the string early and lets `(...)` in a title run.
+    public static func quote(_ word: String, for flavor: LoginShell.Flavor = .zsh) -> String {
         guard !word.isEmpty else { return "''" }
         if word.unicodeScalars.allSatisfy(safe.contains) { return word }
-        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        switch flavor {
+        case .fish:
+            let escaped = word
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "'", with: "\\'")
+            return "'" + escaped + "'"
+        case .zsh, .bash, .other:
+            return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
     }
 
-    public static func join(_ words: [String]) -> String {
-        words.map(quote).joined(separator: " ")
+    public static func join(_ words: [String], for flavor: LoginShell.Flavor = .zsh) -> String {
+        words.map { quote($0, for: flavor) }.joined(separator: " ")
     }
 }
 
@@ -38,6 +51,15 @@ public struct LoginShell: Sendable, Hashable {
 
     public var flavor: Flavor {
         Flavor(rawValue: name) ?? .other
+    }
+
+    /// The program that runs a command line. zsh, bash and fish run
+    /// their own; any other login shell (tcsh rejects `-l -c`, nushell
+    /// has its own quoting) hands the line to `/bin/sh`, whose grammar
+    /// is the one the line is quoted for.
+    public func executable(running line: String?) -> String {
+        guard let line, !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, flavor == .other else { return path }
+        return "/bin/sh"
     }
 
     /// The account's shell (the password database), then `$SHELL`, then zsh.
@@ -238,7 +260,7 @@ public struct ShellProbe: Sendable, Hashable {
 
     static func captureBlocking(shell: LoginShell, base: [String: String], timeout: TimeInterval) -> ShellProbe? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: shell.path)
+        process.executableURL = URL(fileURLWithPath: shell.executable(running: script))
         process.arguments = shell.probeArguments(script: script)
         process.environment = TerminalEnvironment.build(base: base, shell: shell)
         process.standardInput = FileHandle.nullDevice

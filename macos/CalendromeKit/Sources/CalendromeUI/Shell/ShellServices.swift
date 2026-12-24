@@ -252,7 +252,11 @@ public final class ShellServices {
     public func openClaude(prompt: String? = nil) {
         guard let context else { return }
         showMainWindow()
-        context.terminal.run(command: ClaudeCommand.line(context.endpoint.claudeCommand, prompt: prompt))
+        // Quoted for the login shell that will read it (`ClaudeCommand.line`
+        // is the form shown to a person).
+        context.terminal.run(command: ClaudeCommandLine.line(
+            command: context.endpoint.claudeCommand, prompt: prompt, shell: LoginShell.current().flavor
+        ))
     }
 
     // MARK: Help
@@ -304,7 +308,8 @@ public enum ClaudeCommand {
         return { await LiveServerIO.locateCommand($0) }
     }
 
-    /// `claude "/calendrome:week"`. The prompt is double-quoted for the shell.
+    /// `claude "/calendrome:week"`: the line as onboarding shows it to a
+    /// person. What the terminal runs is `ClaudeCommandLine.line`.
     public static func line(_ command: String, prompt: String?) -> String {
         guard let prompt, !prompt.isEmpty else { return command }
         var escaped = ""

@@ -271,7 +271,10 @@ public struct CommandPaletteView: View {
         case .complete(let task):
             Task { await store.run(TaskFlows.complete(task)) }
         case .claude(let task):
-            ShellServices.of(context).openClaude(prompt: ShellCopy.Palette.claudePrompt(id: task.id, title: task.title))
+            // The one hand-off every context menu uses: flattened, capped
+            // title, ids for the lookup, the guard sentence.
+            ShellServices.of(context).showMainWindow()
+            context.askClaude(about: .task(task), question: ShellCopy.Palette.claudeQuestion)
         }
     }
 }
