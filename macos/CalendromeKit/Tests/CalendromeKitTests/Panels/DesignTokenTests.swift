@@ -239,7 +239,7 @@ struct CopyVerbatimTests {
     ]
 
     @Test("every plain string constant appears in the SPA's sources", arguments: [
-        "Panels/Copy/PanelCopy.swift", "Panels/Copy/PanelCopy+Insights.swift", "Panels/Copy/PanelCopy+Wrapped.swift",
+        "Shared/Copy/Copy.swift", "Shared/Copy/Copy+Insights.swift", "Shared/Copy/Copy+Wrapped.swift",
     ])
     func verbatim(_ file: String) throws {
         let corpus = try SourceTree.corpus()

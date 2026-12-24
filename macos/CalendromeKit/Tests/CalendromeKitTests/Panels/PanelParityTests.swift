@@ -72,7 +72,7 @@ extension JSON {
 /// Everything the parity tests share: the SPA's recording and the same inputs it used.
 struct Parity {
     let ts: JSON
-    let timeZone: TimeZone
+    let zone: ViewerZone
     let now: Date
     let weekStart: String
     let meta: ProjectMeta
@@ -83,9 +83,9 @@ struct Parity {
 
     init() throws {
         ts = try JSON(data: Data(contentsOf: Fixtures.root.appendingPathComponent("panels/ts-parity.json")))
-        let zone = try ts.at("timezone").reqString()
+        let zoneName = try ts.at("timezone").reqString()
         let stamp = try ts.at("now").reqString()
-        timeZone = try #require(TimeZone(identifier: zone))
+        zone = ViewerZone(try #require(TimeZone(identifier: zoneName)))
         now = try #require(CanonicalUTC.date(from: stamp))
         weekStart = try ts.at("week").reqString()
         meta = ProjectMeta(projects: try Fixtures.decode([Project].self, get: "projects"))
@@ -115,37 +115,37 @@ struct PanelParityTests {
     func dates() throws {
         let d = p.ts.at("dates")
         for pair in d.at("fmtHours").array {
-            #expect(PanelFormat.hours(try pair.array[0].reqInt()) == pair.array[1].string, "fmtHours(\(pair.array[0]))")
+            #expect(Format.hours(try pair.array[0].reqInt()) == pair.array[1].string, "fmtHours(\(pair.array[0]))")
         }
         for pair in d.at("fmtDuration").array {
-            #expect(PanelFormat.duration(try pair.array[0].reqInt()) == pair.array[1].string, "fmtDuration(\(pair.array[0]))")
+            #expect(Format.duration(try pair.array[0].reqInt()) == pair.array[1].string, "fmtDuration(\(pair.array[0]))")
         }
         for pair in d.at("fmtDate").array {
-            #expect(PanelFormat.date(try pair.array[0].reqString()) == pair.array[1].string)
+            #expect(Format.date(try pair.array[0].reqString()) == pair.array[1].string)
         }
         for pair in d.at("fmtTime").array {
-            #expect(PanelFormat.time(try pair.array[0].reqString(), timeZone: p.timeZone) == pair.array[1].string, "fmtTime(\(pair.array[0]))")
+            #expect(Format.time(try pair.array[0].reqString(), zone: p.zone) == pair.array[1].string, "fmtTime(\(pair.array[0]))")
         }
         for pair in d.at("localISODate").array {
             let stamp = try pair.array[0].reqString()
-            let date = try #require(PanelInstant.date(from: stamp))
-            #expect(PanelFormat.localISODate(date, timeZone: p.timeZone) == pair.array[1].string)
+            let date = try #require(ViewerZone.current.date(stamp))
+            #expect(p.zone.localISODate(date) == pair.array[1].string)
         }
         for pair in d.at("getMonday").array {
             let stamp = try pair.array[0].reqString()
-            let date = try #require(PanelInstant.date(from: stamp))
-            #expect(PanelFormat.getMonday(date, timeZone: p.timeZone) == pair.array[1].string, "getMonday(\(pair.array[0]))")
+            let date = try #require(ViewerZone.current.date(stamp))
+            #expect(p.zone.monday(of: date) == pair.array[1].string, "getMonday(\(pair.array[0]))")
         }
         for triple in d.at("addDays").array {
-            #expect(PanelFormat.addDays(try triple.array[0].reqString(), try triple.array[1].reqInt()) == triple.array[2].string)
+            #expect(ViewerZone.addDays(try triple.array[0].reqString(), try triple.array[1].reqInt()) == triple.array[2].string)
         }
-        #expect(PanelFormat.localISODate(p.now, timeZone: p.timeZone) == d.at("today").string)
+        #expect(p.zone.localISODate(p.now) == d.at("today").string)
         #expect(d.at("fmtHours").array.count > 30)
     }
 
     @Test("snooze presets")
     func snoozePresets() {
-        let presets = SnoozePreset.presets(now: p.now, timeZone: p.timeZone)
+        let presets = SnoozePreset.presets(now: p.now, zone: p.zone)
         let swift = JSON.array(presets.map { .object(["label": .string($0.label), "until": .from($0.until)]) })
         p.expectSame(swift, p.ts.at("dates", "snoozePresets"), "snoozePresets")
     }
@@ -498,7 +498,7 @@ struct PanelParityTests {
         let v = CategoryView(rawValue: view)
         let varied: [TaskItem] = try p.ts.at("variedTasks").decode()
         let habits: [HabitScore] = try p.ts.at("variedHabits").decode()
-        let slot = PlaceSlot(day: "2026-10-14", startISO: "2026-10-14T13:00:00Z", timeZone: p.timeZone)
+        let slot = PlaceSlot(day: "2026-10-14", startISO: "2026-10-14T13:00:00Z", zone: p.zone)
         let picker = PlacePickerModel(tasks: varied, goals: v.filter(p.week, meta: p.meta).goals, habits: habits, meta: p.meta, view: v, slot: slot)
         let origin = PlacePickerModel.origin(anchor: (1100, 700), window: (1200, 800))
         let swift = JSON.object([
@@ -643,7 +643,7 @@ struct PanelParityTests {
     @Test("the compact grid as rendered, per view", arguments: Parity.views)
     func compact(_ view: String) {
         let v = CategoryView(rawValue: view)
-        let days = CompactGrid.days(data: v.filter(p.week, meta: p.meta), weekStart: p.weekStart, meta: p.meta, goals: p.week.goals, envelopes: p.week.envelopes, now: p.now, timeZone: p.timeZone)
+        let days = CompactGrid.days(data: v.filter(p.week, meta: p.meta), weekStart: p.weekStart, meta: p.meta, goals: p.week.goals, envelopes: p.week.envelopes, now: p.now, zone: p.zone)
         p.expectSame(compactJSON(days), p.ts.at("compact", view), "compact[\(view)]")
         // buildDays: the same ids land on the same local days.
         let recorded = p.ts.at("days", view).array
@@ -662,7 +662,7 @@ struct PanelParityTests {
     @Test("the compact grid for the previous (finished) week")
     func compactPrev() throws {
         let prev = try Fixtures.decode(WeekPayload.self, get: "week-prev")
-        let days = CompactGrid.days(data: prev, weekStart: "2026-10-05", meta: p.meta, now: p.now, timeZone: p.timeZone)
+        let days = CompactGrid.days(data: prev, weekStart: "2026-10-05", meta: p.meta, now: p.now, zone: p.zone)
         p.expectSame(compactJSON(days), p.ts.at("compact", "prev"), "compact[prev]")
         #expect(days.map(\.totalMinutes) == p.ts.at("daysPrev").array.compactMap { $0.at("totalMin").int })
         #expect(days.contains { $0.blocks.contains(where: \.needsReview) } == p.ts.at("compact", "prev").description.contains("overdue-review"))
@@ -670,7 +670,7 @@ struct PanelParityTests {
 
     @Test("goal chips")
     func goalChips() {
-        let swift = JSON.array(p.week.goals.map { .array([.number(Double($0.id)), .string(CompactGrid.goalChip($0.progress))]) })
+        let swift = JSON.array(p.week.goals.map { .array([.number(Double($0.id)), .string(WeekDays.goalChip($0.progress))]) })
         p.expectSame(swift, p.ts.at("goalChips"), "goalChips")
     }
 

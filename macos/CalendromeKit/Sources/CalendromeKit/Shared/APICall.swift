@@ -1,6 +1,6 @@
-// The write calls the panels make, as data: one case per function of
-// src/gui/app/api.ts that a panel, the budget view or the week plan bar
-// calls. A view model returns an APICall; a store sends it with
+// The write calls the views make, as data: one case per function of
+// src/gui/app/api.ts that the timeline, a panel, the budget view or the
+// week plan bar calls. A view model returns an APICall; a store sends it with
 // `send(with:)`. `method`, `path` and `body()` describe the same request
 // without sending it (tests pin the two against each other).
 
@@ -13,11 +13,14 @@ public enum APICall: Sendable, Hashable {
     case snoozeTask(id: Int, until: String?)
     case unplaceTask(id: Int)
     // placing (WeekView.tsx placeTaskAt / placeGoalAt / placeHabitAt / placeBlockAt)
-    case placeTask(taskID: Int, start: String, end: String?)
+    case placeTask(taskID: Int, start: String, end: String? = nil)
     case placeGoalBlock(goalID: Int, start: String, durationMinutes: Int)
     case placeHabitInstance(habitID: Int, start: String)
     case placeBlock(envelopeType: EnvelopeType, envelopeID: String, start: String, durationMinutes: Int)
-    // blocks
+    // blocks (WeekView.tsx onDrop, confirmPlacement, skipPlacement)
+    /// Omitting `end` keeps the duration (a move); setting it resizes.
+    case movePlacement(id: Int, start: String, end: String? = nil)
+    case moveHabitInstance(id: Int, start: String)
     case confirmPlacement(id: Int)
     case skipPlacement(id: Int)
     // habit instances
@@ -47,6 +50,8 @@ public enum APICall: Sendable, Hashable {
         case .placeGoalBlock: "/api/goal-blocks"
         case .placeHabitInstance: "/api/habit-instances"
         case .placeBlock: "/api/blocks"
+        case let .movePlacement(id, _, _): "/api/placements/\(id)/move"
+        case let .moveHabitInstance(id, _): "/api/habit-instances/\(id)/move"
         case let .confirmPlacement(id): "/api/placements/\(id)/confirm"
         case let .skipPlacement(id): "/api/placements/\(id)/skip"
         case let .completeHabitInstance(id): "/api/habit-instances/\(id)/complete"
@@ -81,6 +86,10 @@ public enum APICall: Sendable, Hashable {
             return try encoder.encode(PlaceHabitInstanceBody(habitID: habitID, start: start))
         case let .placeBlock(envelopeType, envelopeID, start, durationMinutes):
             return try encoder.encode(PlaceBlockBody(envelopeType: envelopeType, envelopeID: envelopeID, start: start, durationMinutes: durationMinutes))
+        case let .movePlacement(_, start, end):
+            return try encoder.encode(MoveBody(start: start, end: end))
+        case let .moveHabitInstance(_, start):
+            return try encoder.encode(MoveBody(start: start, end: nil))
         case .confirmPlacement:
             return try encoder.encode(ConfirmPlacementBody())
         case let .assignEnvelope(envelopeType, envelopeID, week, minutes):
@@ -120,6 +129,10 @@ public enum APICall: Sendable, Hashable {
             .placedHabit(try await api.placeHabitInstance(habitID: habitID, start: start))
         case let .placeBlock(envelopeType, envelopeID, start, durationMinutes):
             .placedBlock(try await api.placeBlock(envelopeType: envelopeType, envelopeID: envelopeID, start: start, durationMinutes: durationMinutes))
+        case let .movePlacement(id, start, end):
+            .movedPlacement(try await api.movePlacement(id: id, start: start, end: end))
+        case let .moveHabitInstance(id, start):
+            .movedHabit(try await api.moveHabitInstance(id: id, start: start))
         case let .confirmPlacement(id):
             .confirmedPlacement(try await api.confirmPlacement(id: id))
         case let .skipPlacement(id):
@@ -155,6 +168,8 @@ public enum APICallResult: Sendable, Hashable {
     case placedTask(PlaceTaskResult)
     case placedBlock(PlaceBlockResult)
     case placedHabit(PlaceHabitInstanceResult)
+    case movedPlacement(MovePlacementResult)
+    case movedHabit(MoveHabitInstanceResult)
     case confirmedPlacement(ConfirmPlacementResult)
     case skippedPlacement(SkipPlacementResult)
     case habitInstance(HabitInstanceResult)
@@ -165,13 +180,24 @@ public enum APICallResult: Sendable, Hashable {
     case unsnoozedEnvelope(UnsnoozeEnvelopeResult)
     case weekMode(WeekModeResult)
     case weekLock(WeekLockResult)
+
+    /// The out-of-window / over-block mention the place routes return.
+    /// Informational: the placement already happened.
+    public var note: String? {
+        switch self {
+        case let .placedTask(r): r.note
+        case let .placedBlock(r): r.note
+        case let .placedHabit(r): r.note
+        default: nil
+        }
+    }
 }
 
 /// One user action, ported from the SPA's `run` / `runMutation` wrappers:
 /// send `call`; on success show `toasts(result)`; on failure show the
 /// error's message as an error toast; either way refetch afterwards
 /// (server truth wins). An undo is itself a call followed by a refetch.
-public struct PanelMutation: Sendable {
+public struct Mutation: Sendable {
     public var call: APICall
     /// Toasts to show after a success, in order.
     public var toasts: @Sendable (APICallResult) -> [ToastSpec]

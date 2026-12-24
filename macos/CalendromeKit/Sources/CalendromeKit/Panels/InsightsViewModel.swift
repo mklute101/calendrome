@@ -51,9 +51,9 @@ public struct InsightsBar: Sendable, Hashable {
         self.scheduled = Double(scheduled) / track
         mark = cap.map { Double($0) / track }
         accessibilityLabel = Copy.Insights.barLabel(
-            confirmed: PanelFormat.hours(confirmed),
-            scheduled: PanelFormat.hours(scheduled),
-            assigned: cap.map { PanelFormat.hours($0) }
+            confirmed: Format.hours(confirmed),
+            scheduled: Format.hours(scheduled),
+            assigned: cap.map { Format.hours($0) }
         )
     }
 }
@@ -77,15 +77,15 @@ public struct ProjectInsightRow: Sendable, Hashable, Identifiable {
         state = EnvState(row: row)
         stateLabel = state.label
         bar = InsightsBar(confirmed: row.activity.confirmedMinutes, scheduled: row.activity.scheduledMinutes, cap: row.assigned)
-        let assigned = row.assigned.map { Copy.Insights.assigned(PanelFormat.hours($0)) }
+        let assigned = row.assigned.map { Copy.Insights.assigned(Format.hours($0)) }
             ?? (row.funding == .snoozed ? Copy.Insights.snoozed : Copy.Insights.noCap)
         figures = [
-            Copy.Insights.confirmed(PanelFormat.hours(row.activity.confirmedMinutes)),
-            Copy.Insights.scheduled(PanelFormat.hours(row.activity.scheduledMinutes)),
+            Copy.Insights.confirmed(Format.hours(row.activity.confirmedMinutes)),
+            Copy.Insights.scheduled(Format.hours(row.activity.scheduledMinutes)),
             assigned,
         ]
         overBy = row.funding == .overspent
-            ? Copy.Insights.overBy(PanelFormat.hours(Envelopes.activity(row) - (row.assigned ?? 0)))
+            ? Copy.Insights.overBy(Format.hours(Envelopes.activity(row) - (row.assigned ?? 0)))
             : nil
     }
 }
@@ -142,61 +142,61 @@ public struct GoalInsightRow: Sendable, Hashable, Identifiable {
             default: state = .neutral
             }
         }
-        kind = byDate ? Copy.Insights.byDate(PanelFormat.date(String((goal.due ?? "").prefix(10)))) : Copy.Insights.weekly
+        kind = byDate ? Copy.Insights.byDate(Format.date(String((goal.due ?? "").prefix(10)))) : Copy.Insights.weekly
         switch goal.pace {
         case .complete:
             paceText = Copy.Insights.paceComplete
         case .funded:
             paceText = p.weekScheduled > 0 ? Copy.Insights.paceFundedPlaced : Copy.Insights.paceFunded
         case .onPace:
-            paceText = Copy.Insights.paceOnPace(PanelFormat.hours(p.neededThisWeek))
+            paceText = Copy.Insights.paceOnPace(Format.hours(p.neededThisWeek))
         case .behind:
-            paceText = p.status == .behind ? Copy.Insights.paceBehindDate : Copy.Insights.paceBehind(PanelFormat.hours(p.neededThisWeek))
+            paceText = p.status == .behind ? Copy.Insights.paceBehindDate : Copy.Insights.paceBehind(Format.hours(p.neededThisWeek))
         default:
             paceText = goal.pace.rawValue
         }
         if byDate {
             bar = InsightsBar(confirmed: p.confirmedMinutes, scheduled: p.scheduledMinutes, cap: p.targetMinutes)
             figures = [
-                Copy.Insights.banked(PanelFormat.hours(p.confirmedMinutes), of: PanelFormat.hours(p.targetMinutes)),
-                Copy.Insights.scheduled(PanelFormat.hours(p.scheduledMinutes)),
-                p.remainingMinutes.map { Copy.Insights.toGo(PanelFormat.hours($0)) } ?? "",
-                p.weeksLeft.map { Copy.Insights.weeksLeft($0, ask: PanelFormat.hours(p.weeklyAsk)) } ?? "",
+                Copy.Insights.banked(Format.hours(p.confirmedMinutes), of: Format.hours(p.targetMinutes)),
+                Copy.Insights.scheduled(Format.hours(p.scheduledMinutes)),
+                p.remainingMinutes.map { Copy.Insights.toGo(Format.hours($0)) } ?? "",
+                p.weeksLeft.map { Copy.Insights.weeksLeft($0, ask: Format.hours(p.weeklyAsk)) } ?? "",
             ]
         } else {
             bar = InsightsBar(confirmed: p.weekConfirmed, scheduled: p.weekScheduled, cap: p.weeklyAsk)
             figures = [
-                Copy.Insights.thisWeek(PanelFormat.hours(p.weekConfirmed), of: PanelFormat.hours(p.weeklyAsk)),
-                Copy.Insights.scheduled(PanelFormat.hours(p.weekScheduled)),
-                Copy.Insights.allTime(PanelFormat.hours(p.confirmedMinutes)),
+                Copy.Insights.thisWeek(Format.hours(p.weekConfirmed), of: Format.hours(p.weeklyAsk)),
+                Copy.Insights.scheduled(Format.hours(p.weekScheduled)),
+                Copy.Insights.allTime(Format.hours(p.confirmedMinutes)),
             ]
         }
         paceLine = Copy.Insights.paceLine(
             percent: Int(JSNumber.round(goal.elapsed * 100)),
-            expected: PanelFormat.hours(goal.expectedMinutes),
-            confirmed: PanelFormat.hours(p.weekConfirmed)
+            expected: Format.hours(goal.expectedMinutes),
+            confirmed: Format.hours(p.weekConfirmed)
         )
         let points = goal.recent
         let top = Double(max(1, points.map { max($0.weeklyAsk, $0.weekConfirmed + $0.weekScheduled) }.max() ?? 1))
         spark = points.enumerated().map { i, pt in
             GoalSparkColumn(
                 weekStart: pt.weekStart,
-                label: PanelFormat.date(pt.weekStart).replacingOccurrences(of: " ", with: "\u{00A0}"),
+                label: Format.date(pt.weekStart).replacingOccurrences(of: " ", with: "\u{00A0}"),
                 confirmed: Double(pt.weekConfirmed) / top,
                 planned: Double(pt.weekConfirmed + pt.weekScheduled) / top,
                 ask: pt.weeklyAsk > 0 ? Double(pt.weeklyAsk) / top : nil,
                 met: pt.met,
                 isCurrent: i == points.count - 1,
                 tooltip: Copy.Insights.sparkTooltip(
-                    day: PanelFormat.date(pt.weekStart),
-                    confirmed: PanelFormat.hours(pt.weekConfirmed),
-                    scheduled: PanelFormat.hours(pt.weekScheduled),
-                    ask: PanelFormat.hours(pt.weeklyAsk)
+                    day: Format.date(pt.weekStart),
+                    confirmed: Format.hours(pt.weekConfirmed),
+                    scheduled: Format.hours(pt.weekScheduled),
+                    ask: Format.hours(pt.weeklyAsk)
                 )
             )
         }
         sparkLabel = points.map {
-            Copy.Insights.sparkLabel(day: PanelFormat.date($0.weekStart), confirmed: PanelFormat.hours($0.weekConfirmed), ask: PanelFormat.hours($0.weeklyAsk))
+            Copy.Insights.sparkLabel(day: Format.date($0.weekStart), confirmed: Format.hours($0.weekConfirmed), ask: Format.hours($0.weeklyAsk))
         }.joined(separator: "; ")
     }
 }
@@ -240,11 +240,11 @@ public struct HabitInsightRow: Sendable, Hashable, Identifiable {
                 done: r.done,
                 fill: r.met ? .met : (r.done > 0 ? .partial : .empty),
                 isCurrent: i == habit.recent.count - 1,
-                tooltip: Copy.Insights.habitWeekTooltip(day: PanelFormat.date(r.weekStart), done: r.done, target: r.target)
+                tooltip: Copy.Insights.habitWeekTooltip(day: Format.date(r.weekStart), done: r.done, target: r.target)
             )
         }
         weeksLabel = habit.recent.map {
-            Copy.Insights.habitWeekLabel(day: PanelFormat.date($0.weekStart), done: $0.done, target: $0.target)
+            Copy.Insights.habitWeekLabel(day: Format.date($0.weekStart), done: $0.done, target: $0.target)
         }.joined(separator: "; ")
     }
 }
@@ -300,7 +300,7 @@ public struct TrendCardModel: Sendable, Hashable, Identifiable {
         height = H
         padding = PAD
         axisY = H - PAD
-        weekLabels = weeks.map { PanelFormat.date($0) }
+        weekLabels = weeks.map { Format.date($0) }
         accessibilityLabel = Copy.Insights.trendCardLabel(title: project.title, weeks: n)
         bars = points.enumerated().map { i, p in
             let x = PAD + Double(i) * slot + (slot - barW) / 2
@@ -318,10 +318,10 @@ public struct TrendCardModel: Sendable, Hashable, Identifiable {
                 assignedY: p.assigned.map(y),
                 state: over ? .overspent : (p.funding == .snoozed ? .snoozed : .onTrack),
                 tooltip: Copy.Insights.trendTooltip(
-                    day: PanelFormat.date(p.weekStart),
-                    confirmed: PanelFormat.hours(p.confirmed),
-                    scheduled: PanelFormat.hours(p.scheduled),
-                    assigned: p.assigned.map { PanelFormat.hours($0) }
+                    day: Format.date(p.weekStart),
+                    confirmed: Format.hours(p.confirmed),
+                    scheduled: Format.hours(p.scheduled),
+                    assigned: p.assigned.map { Format.hours($0) }
                 )
             )
         }
@@ -400,7 +400,7 @@ public struct LookaheadModel: Sendable, Hashable {
     /// "Nothing left of the week."
     public var noDaysText: String?
 
-    init(data: InsightsPayload, meta: ProjectMeta, view: CategoryView, timeZone: TimeZone) {
+    init(data: InsightsPayload, meta: ProjectMeta, view: CategoryView, zone: ViewerZone) {
         let la = data.lookahead
         riskHeading = Copy.Insights.atRisk
         guard la.inWeek || !la.days.isEmpty else {
@@ -442,14 +442,14 @@ public struct LookaheadModel: Sendable, Hashable {
         let shortfall = max(0, unmet - placeable)
         let due = la.dueUnplaced.filter { visible($0.projectID) }
         let scope = Copy.Insights.scope(view)
-        let h = { (m: Int) in PanelFormat.hours(m) }
+        let h = { (m: Int) in Format.hours(m) }
 
         tiles = [
             InsightsTile(
                 Copy.Insights.tileOpen,
                 h(openTotal),
                 la.inWeek
-                    ? Copy.Insights.tileOpenNoteInWeek(time: PanelFormat.time(la.now, timeZone: timeZone), scope: scope)
+                    ? Copy.Insights.tileOpenNoteInWeek(time: Format.time(la.now, zone: zone), scope: scope)
                     : Copy.Insights.tileOpenNoteAhead(scope: scope)
             ),
             InsightsTile(
@@ -481,7 +481,7 @@ public struct LookaheadModel: Sendable, Hashable {
                 id: "day:\(d.day.date)",
                 state: .overspent,
                 text: [
-                    TextRun(Copy.Insights.riskDayStrong(PanelFormat.dayName(d.day.date), PanelFormat.date(d.day.date)), strong: true),
+                    TextRun(Copy.Insights.riskDayStrong(Format.dayName(d.day.date), Format.date(d.day.date)), strong: true),
                     TextRun(Copy.Insights.riskDayRest(over: h(-d.headroom), planned: h(d.scheduled), open: h(d.open))),
                 ],
                 dotColor: nil
@@ -504,7 +504,7 @@ public struct LookaheadModel: Sendable, Hashable {
                 state: t.overdue ? .overspent : .underfunded,
                 text: [
                     TextRun(t.title, strong: true),
-                    TextRun(Copy.Insights.riskDueRest(duration: h(t.durationMinutes), day: PanelFormat.date(String(t.due.prefix(10))), overdue: t.overdue)),
+                    TextRun(Copy.Insights.riskDueRest(duration: h(t.durationMinutes), day: Format.date(String(t.due.prefix(10))), overdue: t.overdue)),
                 ],
                 dotColor: meta.color(of: t.projectID)
             ))
@@ -530,7 +530,7 @@ public struct LookaheadModel: Sendable, Hashable {
             func fraction(_ m: Int) -> Double { min(Double(m), track) / track }
             return LookaheadDayModel(
                 date: d.day.date,
-                heading: "\(PanelFormat.dayName(d.day.date)) \(PanelFormat.date(d.day.date))" + (today ? Copy.Insights.todaySuffix : ""),
+                heading: "\(Format.dayName(d.day.date)) \(Format.date(d.day.date))" + (today ? Copy.Insights.todaySuffix : ""),
                 isToday: today,
                 openMinutes: d.open,
                 scheduledMinutes: d.scheduled,
@@ -546,7 +546,7 @@ public struct LookaheadModel: Sendable, Hashable {
                 entries: d.entries.map { r in
                     LookaheadEntryModel(
                         id: r.timeEntryID,
-                        time: r.inProgress ? Copy.Insights.entryNow : PanelFormat.time(r.startAt, timeZone: timeZone),
+                        time: r.inProgress ? Copy.Insights.entryNow : Format.time(r.startAt, zone: zone),
                         color: meta.color(of: r.projectID),
                         title: r.title,
                         kindLabel: r.kind == .task ? nil : r.kind.rawValue,
@@ -584,12 +584,12 @@ public struct InsightsViewModel: Sendable, Hashable {
     public var totals: [TrendTotalsRow]?
     public var lookahead: LookaheadModel
 
-    public init(data: InsightsPayload, meta: ProjectMeta, view: CategoryView, timeZone: TimeZone = .current) {
+    public init(data: InsightsPayload, meta: ProjectMeta, view: CategoryView, zone: ViewerZone = .current) {
         weekStart = data.weekStart
-        weekLabel = PanelFormat.weekRange(data.weekStart)
+        weekLabel = Format.weekRange(data.weekStart)
         let envelopes = Envelopes.filter(data.envelopes, view: view, meta: meta)
         func visible(_ projectID: String?) -> Bool { view.showsOptional(projectID: projectID, meta: meta) }
-        let h = { (m: Int) in PanelFormat.hours(m) }
+        let h = { (m: Int) in Format.hours(m) }
 
         // WeekTiles
         let confirmed = envelopes.reduce(0) { $0 + $1.activity.confirmedMinutes }
@@ -639,11 +639,11 @@ public struct InsightsViewModel: Sendable, Hashable {
             ? data.trend.totals.map { t in
                 TrendTotalsRow(
                     weekStart: t.weekStart,
-                    cells: [PanelFormat.date(t.weekStart), h(t.supply), h(t.assigned), h(t.confirmed), h(t.scheduled), h(t.supply - t.assigned)],
+                    cells: [Format.date(t.weekStart), h(t.supply), h(t.assigned), h(t.confirmed), h(t.scheduled), h(t.supply - t.assigned)],
                     isOvercommitted: t.supply - t.assigned < 0
                 )
             }
             : nil
-        lookahead = LookaheadModel(data: data, meta: meta, view: view, timeZone: timeZone)
+        lookahead = LookaheadModel(data: data, meta: meta, view: view, zone: zone)
     }
 }

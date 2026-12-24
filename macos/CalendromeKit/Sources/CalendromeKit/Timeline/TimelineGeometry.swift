@@ -11,7 +11,7 @@ public enum TimelineGeometry {
     public static let hourEnd = 22
     public static let hourCount = hourEnd - hourStart
     /// Mirrors `--hour-height` in theme.css.
-    public static let hourPx: CGFloat = 60
+    public static let hourPx = CGFloat(DesignTokens.Geometry.hourHeight)
     public static let timelineHeight: CGFloat = CGFloat(hourCount) * hourPx
     public static let snapMinutes = 15
 
@@ -20,11 +20,11 @@ public enum TimelineGeometry {
 
     /// Local wall-clock time of a timestamp -> px from the top of the
     /// timeline body. Nil for a timestamp JS would call Invalid Date.
-    public static func timeToOffset(_ iso: String, zone: TimelineZone) -> CGFloat? {
+    public static func timeToOffset(_ iso: String, zone: ViewerZone) -> CGFloat? {
         zone.date(iso).map { timeToOffset($0, zone: zone) }
     }
 
-    public static func timeToOffset(_ date: Date, zone: TimelineZone) -> CGFloat {
+    public static func timeToOffset(_ date: Date, zone: ViewerZone) -> CGFloat {
         CGFloat(zone.hoursOfDay(date) - Double(hourStart)) * hourPx
     }
 

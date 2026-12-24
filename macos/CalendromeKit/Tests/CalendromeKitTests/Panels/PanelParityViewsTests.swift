@@ -268,7 +268,7 @@ struct PanelParityViewsTests {
     /// The insights rows render with a fixed colour in the recording; only
     /// the trend cards and look-ahead entries carry the project colour.
     func model(_ data: InsightsPayload, _ view: String) -> InsightsViewModel {
-        InsightsViewModel(data: data, meta: p.meta, view: CategoryView(rawValue: view), timeZone: p.timeZone)
+        InsightsViewModel(data: data, meta: p.meta, view: CategoryView(rawValue: view), zone: p.zone)
     }
 
     @Test("the insights view as rendered, per view", arguments: Parity.views)

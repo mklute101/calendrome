@@ -59,7 +59,7 @@ public struct TimelineDragSource: Sendable, Hashable {
     /// The ghost's title: the same name the block or row shows.
     public var label: String {
         switch payload {
-        case .move(let p), .resize(let p): TimelineWeekDays.label(p)
+        case .move(let p), .resize(let p): WeekDays.label(p)
         case .place(let t): t.title
         case .placeGoal(let g): g.title
         case .placeHabit(let h): h.title
@@ -100,17 +100,17 @@ public struct TimelineDragSource: Sendable, Hashable {
     // MARK: What may be dragged (WeekTimeline.tsx, WeekView.tsx)
 
     /// A placement's body. Every placement in the payload is movable.
-    public static func move(_ p: Placement, meta: TimelineProjectMeta) -> TimelineDragSource {
+    public static func move(_ p: Placement, meta: ProjectMeta) -> TimelineDragSource {
         TimelineDragSource(.move(p), color: meta.color(of: p.projectID))
     }
 
     /// A placement's bottom edge.
-    public static func resize(_ p: Placement, meta: TimelineProjectMeta) -> TimelineDragSource {
+    public static func resize(_ p: Placement, meta: ProjectMeta) -> TimelineDragSource {
         TimelineDragSource(.resize(p), color: meta.color(of: p.projectID))
     }
 
     /// A habit instance's body: PLANNED only. Nil otherwise.
-    public static func moveHabit(_ hi: HabitInstance, meta: TimelineProjectMeta) -> TimelineDragSource? {
+    public static func moveHabit(_ hi: HabitInstance, meta: ProjectMeta) -> TimelineDragSource? {
         guard hi.status == .planned else { return nil }
         return TimelineDragSource(.moveHabit(hi), color: meta.color(of: hi.projectID))
     }
@@ -118,7 +118,7 @@ public struct TimelineDragSource: Sendable, Hashable {
     /// The drag a block starts: nil for meetings, logs, and habits that
     /// are not PLANNED. `onResizeHandle` picks resize on a placement.
     public static func block(
-        _ block: TimelineBlock, onResizeHandle: Bool, meta: TimelineProjectMeta
+        _ block: TimelineBlock, onResizeHandle: Bool, meta: ProjectMeta
     ) -> TimelineDragSource? {
         switch block.source {
         case .placement(let p): onResizeHandle ? resize(p, meta: meta) : move(p, meta: meta)
@@ -128,25 +128,25 @@ public struct TimelineDragSource: Sendable, Hashable {
     }
 
     /// A task row from the panel.
-    public static func place(_ task: TaskItem, meta: TimelineProjectMeta) -> TimelineDragSource {
-        TimelineDragSource(.place(task), color: meta.dragColor(of: task.projectID))
+    public static func place(_ task: TaskItem, meta: ProjectMeta) -> TimelineDragSource {
+        TimelineDragSource(.place(task), color: meta.rowColor(of: task.projectID))
     }
 
     /// A goal row from the panel: a `min_chunk_minutes` block, 60 by default.
-    public static func placeGoal(_ goal: Goal, meta: TimelineProjectMeta) -> TimelineDragSource {
-        TimelineDragSource(.placeGoal(goal), color: meta.dragColor(of: goal.projectID))
+    public static func placeGoal(_ goal: Goal, meta: ProjectMeta) -> TimelineDragSource {
+        TimelineDragSource(.placeGoal(goal), color: meta.rowColor(of: goal.projectID))
     }
 
     /// A habit row from the panel. The panel offers it only while the
     /// habit is under its weekly target; the server 409s otherwise.
-    public static func placeHabit(_ habit: HabitScore, meta: TimelineProjectMeta) -> TimelineDragSource {
-        TimelineDragSource(.placeHabit(habit), color: meta.dragColor(of: habit.projectID))
+    public static func placeHabit(_ habit: HabitScore, meta: ProjectMeta) -> TimelineDragSource {
+        TimelineDragSource(.placeHabit(habit), color: meta.rowColor(of: habit.projectID))
     }
 
     /// A project or goal row from the envelope rail: a task-less block.
     /// Nil for a habit row. A goal uses its minimum chunk, a project 60.
     public static func placeBlock(
-        _ row: BudgetEnvelope, goalsByID: [Int: Goal], meta: TimelineProjectMeta
+        _ row: BudgetEnvelope, goalsByID: [Int: Goal], meta: ProjectMeta
     ) -> TimelineDragSource? {
         guard row.envelopeType == .project || row.envelopeType == .goal else { return nil }
         let goal = row.envelopeType == .goal ? Int(row.envelopeID).flatMap { goalsByID[$0] } : nil
@@ -155,9 +155,9 @@ public struct TimelineDragSource: Sendable, Hashable {
                 envelopeType: row.envelopeType,
                 envelopeID: row.envelopeID,
                 title: row.title,
-                durationMinutes: goal?.minChunkMinutes ?? TimelinePicker.projectBlockMinutes
+                durationMinutes: goal?.minChunkMinutes ?? PickerRows.projectBlockMinutes
             ),
-            color: meta.dragColor(of: row.projectID)
+            color: meta.rowColor(of: row.projectID)
         )
     }
 }
@@ -213,7 +213,7 @@ public enum TimelineDragEnd: Sendable, Hashable {
 /// on Escape. Discard it afterwards.
 public struct TimelineDragSession: Sendable, Hashable {
     public let source: TimelineDragSource
-    public let zone: TimelineZone
+    public let zone: ViewerZone
     public let startPoint: CGPoint
     /// Pointer's distance below the origin block's top at pointer-down;
     /// 0 for a panel drag.
@@ -230,7 +230,7 @@ public struct TimelineDragSession: Sendable, Hashable {
         source: TimelineDragSource,
         at point: CGPoint,
         grid: TimelineGrid,
-        zone: TimelineZone = .current,
+        zone: ViewerZone = .current,
         blockTop: CGFloat? = nil
     ) {
         self.source = source

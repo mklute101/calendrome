@@ -10,7 +10,7 @@ import Testing
 /// Records what the runner did, in order, and plays the store's part.
 actor StoreLog {
     private(set) var events: [String] = []
-    private(set) var toasts: [TimelineToast] = []
+    private(set) var toasts: [ToastSpec] = []
     private(set) var payload: WeekPayload
     private let server: WeekPayload
 
@@ -24,7 +24,7 @@ actor StoreLog {
         payload = p.apply(to: payload)
     }
 
-    func show(_ t: TimelineToast) {
+    func show(_ t: ToastSpec) {
         events.append("toast:\(t.kind.rawValue)")
         toasts.append(t)
     }
@@ -51,17 +51,17 @@ actor StoreLog {
 struct TimelinePlanTests {
     let zone = TL.chicago
 
-    private func buckets() throws -> [TimelineDayBucket] { try TL.model().buckets }
+    private func buckets() throws -> [DayBucket] { try TL.model().buckets }
 
     private func placement(_ id: Int) throws -> Placement {
         try #require(try TL.payload().placements.first { $0.timeEntryID == id })
     }
 
     /// What `request` puts on the wire.
-    private func wire(_ request: TimelineRequest, answering fixture: String) async throws -> (path: String, body: JSON?) {
+    private func wire(_ request: APICall, answering fixture: String) async throws -> (path: String, body: JSON?) {
         let exchange = try Fixtures.exchange(fixture)
         let transport = try StubTransport(json: exchange.response.body)
-        _ = try await request.send(makeAPI(transport))
+        _ = try await request.send(with: makeAPI(transport))
         let sent = try #require(await transport.last)
         #expect(sent.httpMethod == "POST")
         #expect(sent.value(forHTTPHeaderField: "Origin") == nil)
@@ -83,10 +83,10 @@ struct TimelinePlanTests {
         let sent = try await wire(plan.request, answering: "move-placement")
         #expect(sent.path == "/api/placements/59/move")
         #expect(sent.body == .object(["start": .string("2026-10-15T20:00:00.000Z")]))
-        let response = TimelineResponse.movedPlacement(
+        let response = APICallResult.movedPlacement(
             try JSONDecoder().decode(MovePlacementResult.self, from: try Fixtures.exchange("move-placement").response.body.data)
         )
-        #expect(plan.toasts(for: response) == [TimelineToast(
+        #expect(plan.toasts(for: response) == [ToastSpec(
             kind: .info, message: plan.message,
             undo: .movePlacement(id: 59, start: "2026-10-16T18:30:00Z", end: "2026-10-16T19:00:00Z")
         )])
@@ -98,10 +98,10 @@ struct TimelinePlanTests {
         let p = TL.placement(id: 3, start: "2026-07-14T01:30:00Z", minutes: 45, title: "Evening block")
         var payload = try TL.emptyPayload()
         payload.placements = [p]
-        let days = TimelineWeekDays.buildDays(payload, weekStart: "2026-07-13", zone: zone)
+        let days = WeekDays.buildDays(payload, weekStart: "2026-07-13", zone: zone)
         let target = TimelineDropTarget(dayIndex: 0, startMinutes: 20 * 60 + 30, durationMinutes: 60)
         let plan = try #require(TimelinePlanner.drop(
-            .resize(p, meta: TimelineProjectMeta()), at: target, days: days, zone: zone
+            .resize(p, meta: ProjectMeta()), at: target, days: days, zone: zone
         ))
         #expect(plan.request == .movePlacement(id: 3, start: "2026-07-14T01:30:00Z", end: "2026-07-14T02:30:00.000Z"))
         #expect(plan.optimistic == .resizePlacement(id: 3, end: "2026-07-14T02:30:00.000Z", durationMinutes: 60))
@@ -112,7 +112,7 @@ struct TimelinePlanTests {
         #expect(sent.body == .object([
             "start": .string("2026-07-14T01:30:00Z"), "end": .string("2026-07-14T02:30:00.000Z"),
         ]))
-        guard case .movePlacement(_, _, let undoEnd?)? = plan.undoRequest(for: .skipped(.init(deleted: .init(startAt: "", endAt: "")))) else {
+        guard case .movePlacement(_, _, let undoEnd?)? = plan.undoRequest(for: .skippedPlacement(.init(deleted: .init(startAt: "", endAt: "")))) else {
             Issue.record("resize undo should restore the old end")
             return
         }
@@ -153,9 +153,9 @@ struct TimelinePlanTests {
             PlaceTaskResult.self, from: try Fixtures.exchange("place-task-outside-window").response.body.data
         )
         let toasts = plan.toasts(for: .placedTask(result))
-        #expect(toasts.first == TimelineToast(kind: .info, message: plan.message, undo: .unplaceTask(id: 21)))
+        #expect(toasts.first == ToastSpec(kind: .info, message: plan.message, undo: .unplaceTask(id: 21)))
         let note = try #require(result.note)
-        #expect(toasts.dropFirst() == [TimelineToast(kind: .info, message: note)])
+        #expect(toasts.dropFirst() == [ToastSpec(kind: .info, message: note)])
     }
 
     @Test("place a goal block: sends the ghost's duration; undo skips the created entry")
@@ -253,14 +253,14 @@ struct TimelinePlanTests {
         let deleted = try JSONDecoder().decode(
             SkipPlacementResult.self, from: try Fixtures.exchange("skip-placement").response.body.data
         )
-        #expect(skip.toasts(for: .skipped(deleted)).first?.undo == .placeTask(
+        #expect(skip.toasts(for: .skippedPlacement(deleted)).first?.undo == .placeTask(
             taskID: 21, start: "2026-10-16T19:30:00Z", end: "2026-10-16T20:15:00Z"
         ))
         // A goal block has no task to re-place: no undo.
         let goalSkip = try #require(TimelinePlanner.action(.skip, on: try block("p-73")))
         let noTask = SkipPlacementResult(deleted: DeletedPlacement(taskID: nil, startAt: "a", endAt: "b"))
         #expect(goalSkip.message == "Skipped “Pumpkin patch season”")
-        #expect(goalSkip.toasts(for: .skipped(noTask)).first?.undo == nil)
+        #expect(goalSkip.toasts(for: .skippedPlacement(noTask)).first?.undo == nil)
 
         let done = try #require(TimelinePlanner.action(.completeHabit, on: try block("h-13")))
         #expect(done.request == .completeHabitInstance(id: 13))
@@ -296,7 +296,7 @@ struct TimelinePlanTests {
         // Onto the 09:00 meeting.
         let clash = TimelineDropTarget(dayIndex: 4, startMinutes: 9 * 60 + 30, durationMinutes: 30)
         let plan = try #require(TimelinePlanner.drop(.move(p, meta: meta), at: clash, days: try buckets(), zone: zone))
-        #expect(plan.warning == TimelineToast(kind: .warn, message: "Overlaps “Holiday pitch presentation” — placed anyway"))
+        #expect(plan.warning == ToastSpec(kind: .warn, message: "Overlaps “Holiday pitch presentation” — placed anyway"))
         #expect(plan.request == .movePlacement(id: 59, start: "2026-10-16T14:30:00.000Z"))
         // 15 minutes later still overlaps its own old slot only: no warning.
         let nudge = TimelineDropTarget(dayIndex: 4, startMinutes: 13 * 60 + 45, durationMinutes: 15)
@@ -307,7 +307,7 @@ struct TimelinePlanTests {
         #expect(TimelinePlanner.drop(.place(task, meta: meta), at: onto, days: try buckets(), zone: zone)?.warning?.message
             == "Overlaps “OPS: timesheets” — placed anyway")
         // The work view does not warn about a personal block it is not showing.
-        let work = try TL.model(categoryView: "work").buckets
+        let work = try TL.model(view: CategoryView(rawValue: "work")).buckets
         let evening = TimelineDropTarget(dayIndex: 4, startMinutes: 16 * 60 + 30, durationMinutes: 30)
         #expect(TimelinePlanner.drop(.place(task, meta: meta), at: evening, days: work, zone: zone)?.warning == nil)
         #expect(TimelinePlanner.drop(.place(task, meta: meta), at: evening, days: try buckets(), zone: zone)?.warning != nil)
@@ -350,10 +350,10 @@ struct TimelinePlanTests {
         let task = TL.task(id: 21, title: "Zeta migration plan", minutes: 90)
         let pie = try #require(try TL.payload().goals.first { $0.id == 2 })
         let run = try #require(try TL.payload().habitScores.first { $0.habitID == 3 })
-        #expect(TimelinePickerChoice.task(task).durationMinutes == 90)
-        #expect(TimelinePickerChoice.goal(pie).durationMinutes == 45)
-        #expect(TimelinePickerChoice.habit(run).durationMinutes == 30)
-        #expect(TimelinePickerChoice.project(projectID: "luxe", name: "Aurelia Luxe").durationMinutes == 60)
+        #expect(PickerRow.Item.task(task).durationMinutes == 90)
+        #expect(PickerRow.Item.goal(pie).durationMinutes == 45)
+        #expect(PickerRow.Item.habit(run).durationMinutes == 30)
+        #expect(PickerRow.Item.project(BlockProject(projectID: "luxe", name: "Aurelia Luxe")).durationMinutes == 60)
 
         let days = model.buckets
         #expect(TimelinePlanner.pick(.task(task), at: anchor, days: days, zone: zone)?.request
@@ -362,7 +362,7 @@ struct TimelinePlanTests {
             == .placeGoalBlock(goalID: 2, start: "2026-10-15T15:00:00.000Z", durationMinutes: 45))
         #expect(TimelinePlanner.pick(.habit(run), at: anchor, days: days, zone: zone)?.request
             == .placeHabitInstance(habitID: 3, start: "2026-10-15T15:00:00.000Z"))
-        let block = try #require(TimelinePlanner.pick(.project(projectID: "luxe", name: "Aurelia Luxe"), at: anchor, days: days, zone: zone))
+        let block = try #require(TimelinePlanner.pick(.project(BlockProject(projectID: "luxe", name: "Aurelia Luxe")), at: anchor, days: days, zone: zone))
         #expect(block.request == .placeBlock(envelopeType: .project, envelopeID: "luxe", start: "2026-10-15T15:00:00.000Z", durationMinutes: 60))
         #expect(block.message == "Placed a Aurelia Luxe block on Oct 15 10:00 AM")
         // A pick and a drop at the same slot plan the same thing.
@@ -421,7 +421,7 @@ struct TimelinePlanTests {
         #expect(response == nil)
         #expect(await store.events == ["applyLocal", "mutating:true", "toast:error", "mutating:false", "refetch"])
         let message = try #require(refused.response.body["error"]?.string)
-        #expect(await store.toasts == [TimelineToast(kind: .error, message: message)])
+        #expect(await store.toasts == [ToastSpec(kind: .error, message: message)])
         // Server truth wins: the block is back where it was.
         #expect(await store.payload == original)
     }
@@ -517,7 +517,7 @@ struct TimelinePlanTests {
 
             // The patched week draws the block in the ghost's frame.
             let after = TimelineModel(
-                payload: patch.apply(to: payload), meta: meta, weekStart: TL.week, categoryView: "all",
+                payload: patch.apply(to: payload), meta: meta, weekStart: TL.week, view: CategoryView(rawValue: "all"),
                 now: TL.now, zone: zone
             )
             let moved = try #require(after.days.flatMap(\.blocks).first { $0.id == block.id }, "\(tz) \(block.id) vanished")

@@ -89,7 +89,7 @@ public enum WrappedDeck {
                 id: i,
                 height: max(v > 0 ? 3 : 0, (Double(v) / top) * 100) / 100,
                 isHot: i == highlight,
-                tooltip: "\(label(i)): \(PanelFormat.hours(v))"
+                tooltip: "\(label(i)): \(Format.hours(v))"
             )
         }
     }
@@ -106,7 +106,7 @@ public enum WrappedDeck {
                     dotColor: p.color.flatMap { $0.isEmpty ? nil : $0 },
                     showsDot: true,
                     title: p.name,
-                    value: PanelFormat.hours(p.minutes),
+                    value: Format.hours(p.minutes),
                     bar: JSNumber.round(p.share * 100) / 100
                 )
             }, ordered: true)
@@ -132,7 +132,7 @@ public enum WrappedDeck {
             guard let g = data.gotAway else { return .none }
             return .stats([
                 WrappedStat(label: Copy.Wrapped.statSessions, value: String(g.sessions)),
-                WrappedStat(label: Copy.Wrapped.statHours, value: PanelFormat.hours(g.minutes)),
+                WrappedStat(label: Copy.Wrapped.statHours, value: Format.hours(g.minutes)),
                 WrappedStat(
                     label: Copy.Wrapped.statFirstToLast,
                     value: Copy.Wrapped.firstToLast(Copy.Wrapped.dayWord(g.firstSession), Copy.Wrapped.dayWord(g.lastSession))
@@ -189,7 +189,7 @@ public enum WrappedDeck {
             ].filter { $0.1 > 0 }
             // One tile says nothing the headline has not.
             if tiles.count < 2 { return .none }
-            return .stats(tiles.map { WrappedStat(label: $0.0, value: PanelFormat.hours($0.1)) })
+            return .stats(tiles.map { WrappedStat(label: $0.0, value: Format.hours($0.1)) })
         default:
             return .none
         }
@@ -208,11 +208,11 @@ public struct WrappedViewModel: Sendable, Hashable {
     /// - Parameters:
     ///   - payload: nil while loading.
     ///   - requestedYear: the route's year; with none, the server's choice, else this calendar year.
-    public init(payload: WrappedPayload?, requestedYear: Int? = nil, error: String? = nil, index: Int = 0, now: Date = Date(), timeZone: TimeZone = .current) {
+    public init(payload: WrappedPayload?, requestedYear: Int? = nil, error: String? = nil, index: Int = 0, now: Date = Date(), zone: ViewerZone = .current) {
         cards = payload.map(WrappedDeck.build) ?? []
         isLoaded = payload != nil
         self.error = error
-        year = payload?.year ?? requestedYear ?? PanelFormat.calendar(timeZone).component(.year, from: now)
+        year = payload?.year ?? requestedYear ?? zone.calendar.component(.year, from: now)
         self.index = 0
         self.index = clamp(index)
     }

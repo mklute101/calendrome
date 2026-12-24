@@ -26,11 +26,11 @@ public struct RailSupplyModel: Sendable, Hashable {
     public init(_ supply: SupplyPayload) {
         isOvercommitted = supply.toBeAssignedMinutes < 0
         supplyLabel = Copy.Rail.supply
-        self.supply = PanelFormat.hours(supply.totalSupplyMinutes)
+        self.supply = Format.hours(supply.totalSupplyMinutes)
         assignedLabel = Copy.Rail.assigned
-        assigned = PanelFormat.hours(supply.assignedMinutes)
+        assigned = Format.hours(supply.assignedMinutes)
         toAssignLabel = isOvercommitted ? Copy.Rail.overcommitted : Copy.Rail.toAssign
-        toAssign = PanelFormat.hours(abs(supply.toBeAssignedMinutes))
+        toAssign = Format.hours(abs(supply.toBeAssignedMinutes))
         tooltip = Copy.Rail.supplyTooltip
     }
 }
@@ -124,9 +124,9 @@ public struct RailRowModel: Sendable, Hashable, Identifiable {
         if isSnoozed {
             fraction = Copy.Rail.fractionSnoozed
         } else if let assigned = row.assigned {
-            fraction = Copy.Rail.fraction(PanelFormat.hours(activity), PanelFormat.hours(assigned))
+            fraction = Copy.Rail.fraction(Format.hours(activity), Format.hours(assigned))
         } else {
-            fraction = Copy.Rail.fractionNoCap(PanelFormat.hours(activity))
+            fraction = Copy.Rail.fractionNoCap(Format.hours(activity))
         }
 
         // Floors explain themselves only when something is owed; caps only
@@ -134,9 +134,9 @@ public struct RailRowModel: Sendable, Hashable, Identifiable {
         if isSnoozed {
             note = Copy.Rail.noteSnoozed
         } else if row.funding == .overspent {
-            note = Copy.Rail.noteOver(PanelFormat.hours(activity - (row.assigned ?? 0)))
+            note = Copy.Rail.noteOver(Format.hours(activity - (row.assigned ?? 0)))
         } else if row.funding == .underfunded {
-            note = Copy.Rail.noteNeeded(PanelFormat.hours(row.neededMinutes))
+            note = Copy.Rail.noteNeeded(Format.hours(row.neededMinutes))
         } else {
             note = nil
         }
@@ -199,7 +199,7 @@ public struct EnvelopeRailModel: Sendable, Hashable {
         let tba = supply?.toBeAssignedMinutes
         isOvercommitted = (tba ?? 0) < 0
         if let tba {
-            stripText = tba < 0 ? Copy.Rail.overcommittedStrip(PanelFormat.hours(-tba)) : Copy.Rail.toAssignStrip(PanelFormat.hours(tba))
+            stripText = tba < 0 ? Copy.Rail.overcommittedStrip(Format.hours(-tba)) : Copy.Rail.toAssignStrip(Format.hours(tba))
         } else {
             stripText = Copy.Rail.title
         }
@@ -219,8 +219,8 @@ public struct EnvelopeRailModel: Sendable, Hashable {
 /// The one-week snooze: an envelope asks 0 this week and is not counted as missed.
 public enum EnvelopeFlows {
     /// `snoozeEnvelope`: undo is the unsnooze of the same envelope and week.
-    public static func snooze(_ row: BudgetEnvelope, week: String) -> PanelMutation {
-        PanelMutation(call: .snoozeEnvelope(envelopeType: row.envelopeType, envelopeID: row.envelopeID, week: week)) { result in
+    public static func snooze(_ row: BudgetEnvelope, week: String) -> Mutation {
+        Mutation(call: .snoozeEnvelope(envelopeType: row.envelopeType, envelopeID: row.envelopeID, week: week)) { result in
             var cascades = 0
             if case let .snoozedEnvelope(snoozed) = result { cascades = snoozed.cascadesTo.count }
             return [.info(
@@ -231,15 +231,15 @@ public enum EnvelopeFlows {
     }
 
     /// `unsnoozeEnvelope`: no undo.
-    public static func unsnooze(_ row: BudgetEnvelope, week: String) -> PanelMutation {
-        PanelMutation(
+    public static func unsnooze(_ row: BudgetEnvelope, week: String) -> Mutation {
+        Mutation(
             call: .unsnoozeEnvelope(envelopeType: row.envelopeType, envelopeID: row.envelopeID, week: week),
             toast: .info(Copy.Toast.envelopeBack(row.title))
         )
     }
 
     /// The mutation behind a rail row's button.
-    public static func mutation(for action: RailRowAction, row: BudgetEnvelope, week: String) -> PanelMutation {
+    public static func mutation(for action: RailRowAction, row: BudgetEnvelope, week: String) -> Mutation {
         action == .snooze ? snooze(row, week: week) : unsnooze(row, week: week)
     }
 }

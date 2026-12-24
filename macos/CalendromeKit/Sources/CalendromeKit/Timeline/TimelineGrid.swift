@@ -7,35 +7,36 @@
 import CoreGraphics
 import Foundation
 
-/// Every pixel constant, named for its CSS origin. See README.md.
+/// Every pixel constant, named for its CSS origin. See README.md. The ones
+/// the panels share come from `DesignTokens`.
 public enum TimelineMetrics {
     /// theme.css `--gutter-w`.
-    public static let gutterWidth: CGFloat = 44
+    public static let gutterWidth = CGFloat(DesignTokens.Geometry.gutterWidth)
     /// styles.css `.timeline-day-header { height }` and `.timeline-hours { padding-top }`.
-    public static let dayHeaderHeight: CGFloat = 34
+    public static let dayHeaderHeight = CGFloat(DesignTokens.Geometry.dayHeaderHeight)
     /// theme.css `--agent-lane-w`.
-    public static let agentLaneWidth: CGFloat = 30
+    public static let agentLaneWidth = CGFloat(DesignTokens.Geometry.agentLaneWidth)
     /// styles.css `.timeline-block { left: 3px; right: 3px }`.
-    public static let blockInsetX: CGFloat = 3
+    public static let blockInsetX = CGFloat(DesignTokens.Geometry.blockInset)
     /// styles.css `.timeline-block { min-height }`.
-    public static let blockMinHeight: CGFloat = 20
+    public static let blockMinHeight = CGFloat(DesignTokens.Geometry.blockMinHeight)
     /// styles.css `.timeline-block { border-left: 3px }`; a meeting's is 4px double.
-    public static let stripeWidth: CGFloat = 3
-    public static let meetingStripeWidth: CGFloat = 4
+    public static let stripeWidth = CGFloat(DesignTokens.Geometry.stripeWidth)
+    public static let meetingStripeWidth = CGFloat(DesignTokens.Geometry.meetingStripeWidth)
     /// styles.css `.timeline-block { padding: 3px 6px 3px 7px }`.
     public static let blockPadding = (top: CGFloat(3), right: CGFloat(6), bottom: CGFloat(3), left: CGFloat(7))
     /// styles.css `.timeline-block { font-size: 11px; line-height: 14px }`.
-    public static let blockFontSize: CGFloat = 11
+    public static let blockFontSize = CGFloat(TextStyles.blockTitle.size)
     public static let blockLineHeight: CGFloat = 14
     /// styles.css `.timeline-block .meta { font-size: 9.5px; gap: 4px }`, `.pdot` 6px.
-    public static let metaFontSize: CGFloat = 9.5
+    public static let metaFontSize = CGFloat(TextStyles.blockMeta.size)
     public static let metaGap: CGFloat = 4
-    public static let projectDotSize: CGFloat = 6
+    public static let projectDotSize = CGFloat(DesignTokens.Geometry.projectDot)
     /// styles.css `.goal-chip { font-size: 9px; padding: 0 6px; margin-top: 2px; border-radius: 8px }`.
-    public static let goalChipFontSize: CGFloat = 9
+    public static let goalChipFontSize = CGFloat(TextStyles.goalChip.size)
     /// theme.css `--radius`, `--radius-lg` (the grid's own corners).
-    public static let radius: CGFloat = 4
-    public static let gridRadius: CGFloat = 8
+    public static let radius = CGFloat(DesignTokens.Radius.radius)
+    public static let gridRadius = CGFloat(DesignTokens.Radius.radiusLarge)
     /// styles.css `.slot-highlight { left: 2px; right: 2px; border: 1.5px dashed }`.
     public static let slotInsetX: CGFloat = 2
     public static let slotBorderWidth: CGFloat = 1.5
@@ -55,20 +56,20 @@ public enum TimelineMetrics {
     public static let agentRunInsetX: CGFloat = 3
     public static let agentRunMinHeight: CGFloat = 18
     /// styles.css `.timeline-hour-label { font-size: 10px; padding-right: 7px; translateY(-6px) }`.
-    public static let hourLabelFontSize: CGFloat = 10
+    public static let hourLabelFontSize = CGFloat(TextStyles.hourLabel.size)
     public static let hourLabelPaddingRight: CGFloat = 7
     public static let hourLabelShiftY: CGFloat = -6
     /// styles.css `.timeline-day-header { padding: 0 8px; font-size: 10.5px }`.
     public static let dayHeaderPaddingX: CGFloat = 8
-    public static let dayHeaderFontSize: CGFloat = 10.5
+    public static let dayHeaderFontSize = CGFloat(TextStyles.timelineDayHeader.size)
     /// styles.css `.floating-tasks { margin-bottom: 8px; gap: 6px }`, `.block { max-width: 220px }`.
     public static let deadlineGap: CGFloat = 6
     public static let deadlineMaxWidth: CGFloat = 220
     public static let deadlineMarginBottom: CGFloat = 8
     /// styles.css opacities: `.drag-origin`, `.drag-ghost`, `.habit.complete`.
-    public static let dragOriginOpacity = 0.35
-    public static let ghostOpacity = 0.95
-    public static let completeHabitOpacity = 0.55
+    public static let dragOriginOpacity = DesignTokens.Opacity.dragOrigin
+    public static let ghostOpacity = DesignTokens.Opacity.dragGhost
+    public static let completeHabitOpacity = DesignTokens.Opacity.completeHabit
     /// styles.css z-index: slot 1, lane 1, block 2, hovered block 4, now-line 10, ghost 15.
     public static let zSlot = 1.0, zLane = 1.0, zBlock = 2.0, zHoveredBlock = 4.0, zNowLine = 10.0, zGhost = 15.0
     /// useTimelineDrag.ts `THRESHOLD_PX`: movement under this stays a click.

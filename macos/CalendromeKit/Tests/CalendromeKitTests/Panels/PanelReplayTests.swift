@@ -1,12 +1,12 @@
 // Opt-in replay of the panel flows against a SANDBOX server, through the
 // real URLSession transport:
-//   CALENDROME_LIVE_URL=http://127.0.0.1:3844 CALENDROME_LIVE_PANELS=1 swift test --filter PanelReplayTests
+//   CALENDROME_LIVE_URL=http://127.0.0.1:<port> CALENDROME_LIVE_SUITE=panels swift test
 // Every request is the one a view model produced from live reads; after
 // each write the state is read back and, where the SPA offers one, the
-// toast's undo is sent too. Port 3737 (the real server) is refused by
+// toast's undo is sent too. The default port (the real server) is refused by
 // `Live.api()`. The sandbox clock should be pinned into the demo week.
 //
-// It has its own switch, and is run on its own, because it writes while it
+// It is its own live suite (see LiveTests.swift) because it writes while it
 // reads: the contract's "Live sandbox" suite asserts a quiet server (stable
 // stamp, two routes agreeing) and fails if this runs beside it.
 
@@ -15,7 +15,7 @@ import Testing
 @testable import CalendromeKit
 
 enum PanelReplay {
-    static let enabled = Live.enabled && Live.env["CALENDROME_LIVE_PANELS"] == "1"
+    static let enabled = Live.runs("panels")
 }
 
 @Suite("Panel flows, live", .enabled(if: PanelReplay.enabled), .serialized)
@@ -39,7 +39,7 @@ struct PanelReplayTests {
 
     /// Runs a mutation the way a store would: send, then return its toasts. Fails on an error toast.
     @discardableResult
-    func run(_ mutation: PanelMutation, _ api: CalendromeAPI, _ label: String, sourceLocation: SourceLocation = #_sourceLocation) async -> [ToastSpec] {
+    func run(_ mutation: Mutation, _ api: CalendromeAPI, _ label: String, sourceLocation: SourceLocation = #_sourceLocation) async -> [ToastSpec] {
         let toasts = await mutation.run(with: api)
         for toast in toasts where toast.kind == .error {
             Issue.record("\(label): the server refused \(mutation.call): \(toast.message)", sourceLocation: sourceLocation)
@@ -49,7 +49,7 @@ struct PanelReplayTests {
 
     func undo(_ toasts: [ToastSpec], _ api: CalendromeAPI, _ label: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let call = try #require(toasts.first?.undo, "\(label): no undo offered", sourceLocation: sourceLocation)
-        await run(PanelMutation(call: call, toast: nil), api, "\(label) undo", sourceLocation: sourceLocation)
+        await run(Mutation(call: call, toast: nil), api, "\(label) undo", sourceLocation: sourceLocation)
     }
 
     @Test("rail: snooze an envelope for the week, see it asks 0, bring it back; then undo a snooze")
@@ -100,7 +100,7 @@ struct PanelReplayTests {
         #expect(minutes == prior + 75)
 
         let toasts = await run(BudgetFlows.assign(before.row, minutes: minutes, week: Live.week), w.api, "assign")
-        #expect(toasts.map(\.message) == ["Assigned \(PanelFormat.hours(minutes)) to \(before.title)"])
+        #expect(toasts.map(\.message) == ["Assigned \(Format.hours(minutes)) to \(before.title)"])
         let found7 = try await rows().first { $0.id == before.id }
         let after = try #require(found7)
         #expect(after.row.assigned == minutes)
@@ -130,7 +130,7 @@ struct PanelReplayTests {
         let target = try #require(before.groups.flatMap(\.rows).first { $0.isPullable && !$0.sources.isEmpty }, "the demo week has an overspent project with donors")
         let source = try #require(target.sources.first)
         let toasts = await run(BudgetFlows.cover(target, from: source, week: Live.week), w.api, "pull")
-        #expect(toasts.first?.message == "Covered \(PanelFormat.hours(source.minutes)): \(source.title) → \(target.title)")
+        #expect(toasts.first?.message == "Covered \(Format.hours(source.minutes)): \(source.title) → \(target.title)")
 
         let after = try await model()
         #expect(after.moves.count == before.moves.count + 1)
@@ -149,7 +149,7 @@ struct PanelReplayTests {
     @Test("week plan: change the mode, confirm a committed ceiling, go back to normal")
     func weekMode() async throws {
         let api = try Live.api()
-        let next = PanelFormat.addDays(Live.week, 7) // a week still ahead, as the fixtures use
+        let next = ViewerZone.addDays(Live.week, 7) // a week still ahead, as the fixtures use
         func bar(_ pending: PendingMode? = nil, picked: Set<String> = []) async throws -> WeekPlanBarModel {
             WeekPlanBarModel(plan: try await api.fetchWeekPlan(week: next), pending: pending, picked: picked)
         }
@@ -184,7 +184,7 @@ struct PanelReplayTests {
     @Test("week plan: a finished week refuses a mode change with the server's reason")
     func finishedWeek() async throws {
         let api = try Live.api()
-        let last = PanelFormat.addDays(Live.week, -7)
+        let last = ViewerZone.addDays(Live.week, -7)
         let plan = try await api.fetchWeekPlan(week: last)
         try #require(plan.finished, "the sandbox clock should sit in the demo week, so the week before is over")
         let toasts = await WeekPlanFlows.setMode(.light, week: last).run(with: api)
@@ -198,7 +198,7 @@ struct PanelReplayTests {
     @Test("week plan: lock the week; the button goes away")
     func lock() async throws {
         let api = try Live.api()
-        let next = PanelFormat.addDays(Live.week, 14)
+        let next = ViewerZone.addDays(Live.week, 14)
         let before = WeekPlanBarModel(plan: try await api.fetchWeekPlan(week: next))
         let toasts = await run(WeekPlanFlows.lock(week: next), api, "lock")
         #expect(toasts.map(\.message) == ["Week locked: this is what you set out to do"])
@@ -253,7 +253,7 @@ struct PanelReplayTests {
         let planned = w.week.habitInstances.filter { $0.status == .planned }
         let first = try #require(planned.first, "the demo week has a planned habit instance")
 
-        let done = await run(BlockFlows.complete(first), w.api, "complete habit")
+        let done = await run(TimelinePlanner.completeHabit(first).mutation, w.api, "complete habit")
         #expect(done.first?.message == "Done “\(first.habitTitle)”")
         let found17 = try await instance(first.id)?.status
         #expect(found17 == .complete)
@@ -262,7 +262,7 @@ struct PanelReplayTests {
         #expect(found18 == .planned)
 
         let other = planned.last ?? first
-        let skipped = await run(BlockFlows.skip(other), w.api, "skip habit")
+        let skipped = await run(TimelinePlanner.skipHabit(other).mutation, w.api, "skip habit")
         #expect(skipped.first?.message == "Skipped “\(other.habitTitle)”")
         let found19 = try await instance(other.id)?.status
         #expect(found19 == .skipped)
@@ -275,7 +275,7 @@ struct PanelReplayTests {
     func placeBlock() async throws {
         let w = try await world()
         let zone = try #require(TimeZone(identifier: "America/New_York"))
-        let slot = try #require(PlaceSlot(day: PanelFormat.addDays(Live.week, 4), startMinutes: 17 * 60, timeZone: zone))
+        let slot = try #require(PlaceSlot(day: ViewerZone.addDays(Live.week, 4), startMinutes: 17 * 60, zone: ViewerZone(zone)))
         let picker = PlacePickerModel(tasks: w.tasks, goals: w.week.goals, habits: w.week.habitScores, meta: w.meta, view: .work, slot: slot, query: "luxe")
         let row = try #require(picker.rows.first { $0.kind == .project })
         let before = try await w.api.fetchWeek(start: Live.week).placements.count

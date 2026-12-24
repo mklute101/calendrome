@@ -16,7 +16,7 @@ struct TimelineModelTests {
     @Test("blocks render in the SPA's paint order with its ids")
     func paintOrder() throws {
         let model = try TL.model()
-        #expect(model.days.map(\.date) == (0..<7).map { TimelineZone.addDays(TL.week, $0) })
+        #expect(model.days.map(\.date) == (0..<7).map { ViewerZone.addDays(TL.week, $0) })
         // Fri: one meeting, then four placements. No habits or logs.
         #expect(model.days[4].blocks.map(\.id) == ["m-w3-pitch-final", "p-58", "p-59", "p-78", "p-73"])
         // Sat: habits first, then the goal block.
@@ -33,7 +33,7 @@ struct TimelineModelTests {
         // The morning runs sit at 05:30 in Chicago: before 7 AM.
         #expect(model.days[0].bucket.habits.map(\.id) == [16])
         #expect(!model.days[0].blocks.contains { $0.id == "h-16" })
-        #expect(model.days[0].header.hours == TimelineFormat.hours(model.days[0].bucket.totalMin))
+        #expect(model.days[0].header.hours == Format.hours(model.days[0].bucket.totalMin))
         // In New York the same instance is 06:30: still out. In UTC it is 10:30: drawn.
         let utc = try TL.model(zone: TL.utc)
         #expect(utc.days[0].blocks.contains { $0.id == "h-16" })
@@ -174,8 +174,8 @@ struct TimelineModelTests {
         #expect(model.days[4].header.hoursHelp == "Your hours")
         #expect(model.days[0].header.agentHours == "")
         let agentMin = model.days[4].bucket.agentMin
-        #expect(model.days[4].header.agentHours == TimelineFormat.hours(agentMin))
-        #expect(model.days[4].header.agentHoursHelp == "Agent time \(TimelineFormat.hours(agentMin)): never counted as your hours")
+        #expect(model.days[4].header.agentHours == Format.hours(agentMin))
+        #expect(model.days[4].header.agentHoursHelp == "Agent time \(Format.hours(agentMin)): never counted as your hours")
         // A feeding run shows its arrow only when 40px tall.
         #expect(!model.days[4].lane[0].showsFeedsArrow) // 30 min
         var payload = try TL.payload()
@@ -244,7 +244,7 @@ struct TimelineModelTests {
         #expect(ids.isSuperset(of: ["p-58", "p-59", "p-78", "m-w3-pitch-final", "l-54"]))
         #expect(ids.isDisjoint(with: ["p-73", "p-67", "p-68", "h-13", "h-14", "h-15"]))
         #expect(work.goalsByID.count == 2) // unfiltered
-        let personal = try TL.model(categoryView: "personal")
+        let personal = try TL.model(view: CategoryView(rawValue: "personal"))
         #expect(try block(personal, "p-73").state == .onTrack)
         #expect(!personal.days.flatMap(\.blocks).contains { $0.id == "p-58" })
     }
@@ -252,7 +252,7 @@ struct TimelineModelTests {
     @Test("stripe state rules: uncapped is neutral, snoozed, underfunded, unknown envelope")
     func states() throws {
         let payload = try TL.payload()
-        let lookup = TimelineStateLookup(envelopes: payload.envelopes)
+        let lookup = EnvelopeStateLookup(payload.envelopes)
         #expect(lookup.state(.project, "hollow") == .neutral) // on_track with no assignment
         #expect(lookup.state(.project, "luxe") == .onTrack)
         #expect(lookup.state(.project, "ops") == .snoozed)
@@ -260,30 +260,30 @@ struct TimelineModelTests {
         #expect(lookup.state(.goal, 2) == .underfunded)
         #expect(lookup.state(.project, "nope") == .neutral)
         #expect(lookup.state(.project, String?.none) == .neutral)
-        #expect(lookup.placementState(projectID: "pitch", goalID: 2) == .underfunded) // the goal wins
-        #expect(lookup.habitState(habitID: 1, complete: true) == .done)
-        #expect(lookup.habitState(habitID: 1, complete: false) == .onTrack)
-        #expect(TimelineBlockState.allCases.map(\.cssToken) == [
+        #expect(lookup.blockState(.placement(projectID: "pitch", goalID: 2)) == .underfunded) // the goal wins
+        #expect(lookup.blockState(.habit(habitID: 1, complete: true)) == .done)
+        #expect(lookup.blockState(.habit(habitID: 1, complete: false)) == .onTrack)
+        #expect(EnvState.allCases.map(\.colorToken.cssVariable) == [
             "--st-neutral", "--st-on_track", "--st-underfunded", "--st-overspent", "--st-snoozed", "--st-done",
         ])
-        #expect(TimelineBlockState.onTrack.label == "on track")
+        #expect(EnvState.onTrack.label == "on track")
     }
 
     @Test("project meta: palette fallback by position, grey for unknown")
     func projectMeta() throws {
-        let meta = TimelineProjectMeta(projects: [
+        let meta = ProjectMeta(projects: [
             Project(id: "a", name: "A", prefix: "A", color: "#123456", categoryID: "personal"),
             Project(id: "b", name: "B", prefix: "B", color: nil, categoryID: nil),
             Project(id: "c", name: "C", prefix: "C", color: "", categoryID: ""),
         ])
         #expect(meta.color(of: "a") == "#123456")
-        #expect(meta.color(of: "b") == TimelineProjectMeta.palette[1])
-        #expect(meta.color(of: "c") == TimelineProjectMeta.palette[2])
+        #expect(meta.color(of: "b") == ProjectPalette.colors[1])
+        #expect(meta.color(of: "c") == ProjectPalette.colors[2])
         #expect(meta["b"]?.categoryID == "work")
         #expect(meta.color(of: nil) == "#8b949e")
         #expect(meta.color(of: "zzz") == "#8b949e")
-        #expect(meta.dragColor(of: "zzz") == "#58a6ff")
-        #expect(meta.categoryID(of: "zzz") == "work")
+        #expect(meta.rowColor(of: "zzz") == "#58a6ff")
+        #expect(meta.category(of: "zzz") == "work")
     }
 
     // MARK: Frames

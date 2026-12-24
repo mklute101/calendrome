@@ -1,6 +1,7 @@
-// Every user-facing string of the panels and secondary views, verbatim from
-// the React components under src/gui/app/ (each section names its source).
-// Insights copy is in PanelCopy+Insights.swift, Wrapped copy in PanelCopy+Wrapped.swift.
+// Every user-facing string of the panels and secondary views, and the
+// toasts the timeline shares with them, verbatim from the React components
+// under src/gui/app/ (each section names its source).
+// Insights copy is in Copy+Insights.swift, Wrapped copy in Copy+Wrapped.swift.
 // View models read from here; nothing else spells a label.
 
 import Foundation
@@ -122,8 +123,11 @@ public enum Copy {
 
         // components/WeekView.tsx
         public static func overlaps(_ label: String) -> String { "Overlaps “\(label)” — placed anyway" }
-        public static func placed(_ title: String, day: String, time: String) -> String { "Placed “\(title)” on \(day) \(time)" }
-        public static func placedBlock(_ title: String, day: String, time: String) -> String { "Placed a \(title) block on \(day) \(time)" }
+        /// `when` is "Oct 14 9:00 AM".
+        public static func placed(_ title: String, when: String) -> String { "Placed “\(title)” on \(when)" }
+        public static func placedBlock(_ title: String, when: String) -> String { "Placed a \(title) block on \(when)" }
+        public static func moved(_ title: String, when: String) -> String { "Moved “\(title)” to \(when)" }
+        public static func resized(_ title: String, minutes: Int) -> String { "Resized “\(title)” to \(minutes) min" }
         public static func confirmed(_ label: String) -> String { "Confirmed “\(label)”" }
         public static func skipped(_ label: String) -> String { "Skipped “\(label)”" }
         public static func habitDone(_ title: String) -> String { "Done “\(title)”" }

@@ -57,7 +57,7 @@ public enum TimelineAgentLane {
     /// hour stacks as chips from the top edge, work after the last from
     /// the bottom edge; work that straddles an edge is clipped to the grid.
     /// An item whose timestamps do not parse is left out.
-    public static func layout(_ items: [AgentLaneItem], zone: TimelineZone) -> [Box] {
+    public static func layout(_ items: [AgentLaneItem], zone: ViewerZone) -> [Box] {
         var early = 0
         var late = 0
         var out: [Box] = []
@@ -98,8 +98,8 @@ public enum TimelineAgentLane {
         return parts.joined(separator: "\n")
     }
 
-    public static func label(_ item: AgentLaneItem, zone: TimelineZone) -> String {
-        label(item) { TimelineFormat.time($0, zone: zone) }
+    public static func label(_ item: AgentLaneItem, zone: ViewerZone) -> String {
+        label(item) { Format.time($0, zone: zone) }
     }
 
     /// Most in need of attention first.

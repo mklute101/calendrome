@@ -82,7 +82,7 @@ struct TimelineGeometryTests {
     func timeRoundTrip(tz: String) throws {
         let zone = TL.zone(tz)
         for day in 0..<7 {
-            let date = TimelineZone.addDays(TL.week, day)
+            let date = ViewerZone.addDays(TL.week, day)
             for minutes in stride(from: 420, through: 1305, by: 15) {
                 let iso = try #require(zone.localDateTimeISO(date, minutes: minutes))
                 #expect(zone.minutesOfDay(iso) == minutes)
@@ -107,32 +107,32 @@ struct TimelineGeometryTests {
     func hoursMatchJS() throws {
         let expected = try #require(try Golden.zone("UTC")["fmtHours"] as? [String])
         for (m, want) in expected.enumerated() {
-            #expect(TimelineFormat.hours(m) == want, "\(m) minutes")
+            #expect(Format.hours(m) == want, "\(m) minutes")
         }
         // The cases printf would get wrong (ties to even).
-        #expect(TimelineFormat.hours(15) == "0.3h")
-        #expect(TimelineFormat.hours(75) == "1.3h")
-        #expect(TimelineFormat.hours(45) == "0.8h")
-        #expect(TimelineFormat.hours(60) == "1h")
+        #expect(Format.hours(15) == "0.3h")
+        #expect(Format.hours(75) == "1.3h")
+        #expect(Format.hours(45) == "0.8h")
+        #expect(Format.hours(60) == "1h")
     }
 
     @Test("fmtDuration matches JS for 0...199 minutes")
     func durationMatchesJS() throws {
         let expected = try #require(try Golden.zone("UTC")["fmtDuration"] as? [String])
         for (m, want) in expected.enumerated() {
-            #expect(TimelineFormat.duration(m) == want, "\(m) minutes")
+            #expect(Format.duration(m) == want, "\(m) minutes")
         }
     }
 
     @Test("hour labels and ghost times")
     func labels() {
-        #expect((7..<22).map(TimelineFormat.hourLabel) == [
+        #expect((7..<22).map(Format.hourLabel) == [
             "7a", "8a", "9a", "10a", "11a", "12p", "1p", "2p", "3p", "4p", "5p", "6p", "7p", "8p", "9p",
         ])
-        #expect(TimelineFormat.hourLabel(0) == "12a")
-        #expect(TimelineFormat.ghostTime(555) == "9:15a")
-        #expect(TimelineFormat.ghostTime(720) == "12:00p")
-        #expect(TimelineFormat.ghostTime(1305) == "9:45p")
-        #expect(TimelineFormat.ghostTime(0) == "12:00a")
+        #expect(Format.hourLabel(0) == "12a")
+        #expect(Format.ghostTime(555) == "9:15a")
+        #expect(Format.ghostTime(720) == "12:00p")
+        #expect(Format.ghostTime(1305) == "9:45p")
+        #expect(Format.ghostTime(0) == "12:00a")
     }
 }

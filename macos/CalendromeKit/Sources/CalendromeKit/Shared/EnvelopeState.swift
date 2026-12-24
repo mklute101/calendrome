@@ -52,6 +52,18 @@ public enum EnvState: String, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// How a block's state stripe is drawn (`border-left-style` in styles.css).
+public enum StripeStyle: String, Sendable, Hashable {
+    /// A task placement or a logged entry.
+    case solid
+    /// Meetings: a 4px double rule.
+    case double
+    /// Habits.
+    case dotted
+    /// Goal blocks and deadlines.
+    case dashed
+}
+
 /// What a timeline or compact-grid block is, for `blockState`.
 public enum BlockKind: Sendable, Hashable {
     case placement(projectID: String?, goalID: Int?)

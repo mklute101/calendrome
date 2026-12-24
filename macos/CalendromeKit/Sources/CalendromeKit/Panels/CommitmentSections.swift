@@ -68,13 +68,13 @@ public struct GoalItemModel: Sendable, Hashable, Identifiable {
         (doneMinutes, targetMinutes) = p.flavor == .byDate
             ? (p.confirmedMinutes, p.targetMinutes)
             : (p.weekConfirmed, p.weeklyAsk)
-        progressLabel = Copy.Commitments.progress(PanelFormat.hours(doneMinutes), PanelFormat.hours(targetMinutes))
+        progressLabel = Copy.Commitments.progress(Format.hours(doneMinutes), Format.hours(targetMinutes))
         fraction = targetMinutes > 0 ? min(1, Double(doneMinutes) / Double(targetMinutes)) : 0
         isBehind = p.status == .behind
         if p.status == .behind {
             statusLine = Copy.Commitments.behind
         } else if p.neededThisWeek > 0 {
-            statusLine = Copy.Commitments.neededThisWeek(PanelFormat.hours(p.neededThisWeek))
+            statusLine = Copy.Commitments.neededThisWeek(Format.hours(p.neededThisWeek))
         } else if p.status == .complete {
             statusLine = Copy.Commitments.complete
         } else {

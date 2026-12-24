@@ -86,7 +86,7 @@ struct TimelineAgentLaneTests {
     func matchesJS(tz: String) throws {
         let zone = TL.zone(tz)
         let payload = try TL.payload()
-        let days = TimelineWeekDays.buildDays(payload, weekStart: TL.week, zone: zone)
+        let days = WeekDays.buildDays(payload, weekStart: TL.week, zone: zone)
         let lanes = try #require(try Golden.zone(tz)["lanes"] as? [[[String: Any]]])
         for (day, want) in zip(days, lanes) {
             let got = TimelineAgentLane.layout(day.agent, zone: zone)
@@ -113,7 +113,7 @@ struct TimelineAgentLaneTests {
         let payload = try TL.payload()
         let agentEntryIDs = Set(payload.agentLaneItems.compactMap(\.timeEntryID))
         #expect(Set(payload.placements.map(\.timeEntryID)).isDisjoint(with: agentEntryIDs))
-        let days = TimelineWeekDays.buildDays(payload, weekStart: TL.week, zone: TL.chicago)
+        let days = WeekDays.buildDays(payload, weekStart: TL.week, zone: TL.chicago)
         let fri = try #require(days.first { $0.date == "2026-10-16" })
         // Human total: 90 + 30 + 30 + 60 placed, one 90 min meeting.
         #expect(fri.totalMin == 300)
@@ -126,8 +126,8 @@ struct TimelineAgentLaneTests {
         personal.key = "p-999"
         personal.projectID = "hollow"
         withPersonal.agentLane = payload.agentLaneItems + [personal]
-        let work = TimelineWeekDays.filter(withPersonal, categoryView: "work", meta: try TL.meta())
+        let work = CategoryView(rawValue: "work").filter(withPersonal, meta: try TL.meta())
         #expect(work.agentLaneItems.map(\.key) == payload.agentLaneItems.map(\.key))
-        #expect(TimelineWeekDays.filter(withPersonal, categoryView: "all", meta: try TL.meta()) == withPersonal)
+        #expect(CategoryView(rawValue: "all").filter(withPersonal, meta: try TL.meta()) == withPersonal)
     }
 }

@@ -9,7 +9,7 @@ import Foundation
 public struct TimelineMutationHooks: Sendable {
     /// Patch the local payload (`applyLocal`).
     public var applyLocal: @Sendable (TimelineOptimisticPatch) async -> Void
-    public var show: @Sendable (TimelineToast) async -> Void
+    public var show: @Sendable (ToastSpec) async -> Void
     /// True while a write is in flight: pause the freshness poll, as the
     /// SPA does (`usePolling(refetchAll, 2000, dragActive || mutating)`).
     public var setMutating: @Sendable (Bool) async -> Void
@@ -18,7 +18,7 @@ public struct TimelineMutationHooks: Sendable {
 
     public init(
         applyLocal: @escaping @Sendable (TimelineOptimisticPatch) async -> Void,
-        show: @escaping @Sendable (TimelineToast) async -> Void,
+        show: @escaping @Sendable (ToastSpec) async -> Void,
         setMutating: @escaping @Sendable (Bool) async -> Void,
         refetch: @escaping @Sendable () async -> Void
     ) {
@@ -38,17 +38,17 @@ public enum TimelineMutation {
     @discardableResult
     public static func run(
         _ plan: TimelinePlan, api: CalendromeAPI, hooks: TimelineMutationHooks
-    ) async -> TimelineResponse? {
+    ) async -> APICallResult? {
         if let patch = plan.optimistic { await hooks.applyLocal(patch) }
         if let warning = plan.warning { await hooks.show(warning) }
         await hooks.setMutating(true)
-        var response: TimelineResponse?
+        var response: APICallResult?
         do {
-            let r = try await plan.request.send(api)
+            let r = try await plan.request.send(with: api)
             response = r
             for toast in plan.toasts(for: r) { await hooks.show(toast) }
         } catch {
-            await hooks.show(TimelineToast(kind: .error, message: message(of: error)))
+            await hooks.show(Mutation.errorToast(error))
         }
         await hooks.setMutating(false)
         await hooks.refetch()
@@ -58,14 +58,9 @@ public enum TimelineMutation {
     /// A toast's Undo: send, then refetch. Throws what the request throws;
     /// nothing is refetched then, as in the SPA.
     public static func undo(
-        _ request: TimelineRequest, api: CalendromeAPI, refetch: @Sendable () async -> Void
+        _ request: APICall, api: CalendromeAPI, refetch: @Sendable () async -> Void
     ) async throws {
-        _ = try await request.send(api)
+        _ = try await request.send(with: api)
         await refetch()
-    }
-
-    /// `err instanceof Error ? err.message : String(err)`.
-    static func message(of error: any Error) -> String {
-        (error as? CalendromeAPIError)?.message ?? error.localizedDescription
     }
 }

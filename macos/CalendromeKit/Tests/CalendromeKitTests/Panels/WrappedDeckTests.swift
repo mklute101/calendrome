@@ -319,7 +319,7 @@ struct WrappedDeckTests {
         #expect(loading.placeholder == CardCopy(kicker: "2024 Wrapped", headline: "Counting…", body: ""))
         #expect(loading.current == nil)
         #expect(!loading.canDownload)
-        #expect(WrappedViewModel(payload: nil, now: now, timeZone: TimeZone(identifier: "UTC")!).year == 2026)
+        #expect(WrappedViewModel(payload: nil, now: now, zone: ViewerZone(TimeZone(identifier: "UTC")!)).year == 2026)
         let failed = WrappedViewModel(payload: nil, requestedYear: 2024, error: "400 Bad Request")
         #expect(failed.placeholder == CardCopy(kicker: "Wrapped", headline: "Could not load.", body: "400 Bad Request"))
         let loaded = WrappedViewModel(payload: full, requestedYear: 2024)

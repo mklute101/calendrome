@@ -43,7 +43,7 @@ public struct BudgetCardModel: Sendable, Hashable {
         switch state {
         case .snoozed: assignedText = Copy.Budget.cardSnoozed
         case .uncapped: assignedText = Copy.Budget.cardUncapped
-        case .capped: assignedText = Copy.Budget.cardAssigned(PanelFormat.hours(cap ?? 0))
+        case .capped: assignedText = Copy.Budget.cardAssigned(Format.hours(cap ?? 0))
         }
         var overLabel = ""
         if isOver, let cap {
@@ -61,8 +61,8 @@ public struct BudgetCardModel: Sendable, Hashable {
         over = isOver
         markAt = isOver ? cap.map(w) : nil
         label = Copy.Budget.cardLabel(
-            confirmed: PanelFormat.hours(confirmed),
-            scheduled: PanelFormat.hours(sched),
+            confirmed: Format.hours(confirmed),
+            scheduled: Format.hours(sched),
             assigned: assignedText,
             over: overLabel
         )

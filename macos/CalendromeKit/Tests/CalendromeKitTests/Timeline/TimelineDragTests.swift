@@ -10,7 +10,7 @@ import Testing
 @Suite("Timeline drag")
 struct TimelineDragTests {
     let grid = TL.grid()
-    let meta = TimelineProjectMeta(projects: [Project(id: "acme", name: "Acme", prefix: "ACME", color: "#58a6ff")])
+    let meta = ProjectMeta(projects: [Project(id: "acme", name: "Acme", prefix: "ACME", color: "#58a6ff")])
 
     /// Wed 2026-10-14 09:00 Chicago, 60 min: the block e2e/drag.spec.ts seeds.
     private var wedNine: Placement {

@@ -1,13 +1,13 @@
 // Opt-in end-to-end: fixture week -> layout -> simulated drag -> request,
 // replayed against a SANDBOX server, then the refetched week is laid out
-// again and compared with the preview. Runs only when
-// CALENDROME_TIMELINE_LIVE_URL names a sandbox on the demo database with
-// its clock pinned into the demo week, e.g.
+// again and compared with the preview. Runs only when CALENDROME_LIVE_URL
+// names a sandbox on the demo database with its clock pinned into the
+// demo week and CALENDROME_LIVE_SUITE is `timeline` (see LiveTests.swift):
 //
-//   CALENDROME_TIMELINE_LIVE_URL=http://127.0.0.1:3843 swift test --filter TimelineLiveTests
+//   CALENDROME_LIVE_URL=http://127.0.0.1:<port> CALENDROME_LIVE_SUITE=timeline swift test
 //
-// Port 3737 (the real server) is always refused. Every test undoes its
-// own writes through the toast's undo request.
+// The default port (the real server) is refused by `Live.api()`. Every test
+// undoes its own writes through the toast's undo request.
 
 import CoreGraphics
 import Foundation
@@ -15,21 +15,14 @@ import Testing
 @testable import CalendromeKit
 
 enum TimelineLive {
-    static let url = ProcessInfo.processInfo.environment["CALENDROME_TIMELINE_LIVE_URL"].flatMap(URL.init(string:))
-    static let enabled = url != nil
-
-    static func api() throws -> CalendromeAPI {
-        let url = try #require(url)
-        try #require(url.port != CalendromeAPI.defaultPort, "refusing port 3737: point CALENDROME_TIMELINE_LIVE_URL at a sandbox")
-        return CalendromeAPI(baseURL: url)
-    }
+    static let enabled = Live.runs("timeline")
 }
 
 /// The store's part against a live server: holds the week, refetches it.
 actor LiveStore {
     let api: CalendromeAPI
     private(set) var payload: WeekPayload
-    private(set) var toasts: [TimelineToast] = []
+    private(set) var toasts: [ToastSpec] = []
     private(set) var refetches = 0
     private(set) var duringFlight: WeekPayload?
 
@@ -44,7 +37,7 @@ actor LiveStore {
     }
 
     func patch(_ p: TimelineOptimisticPatch) { payload = p.apply(to: payload) }
-    func show(_ t: TimelineToast) { toasts.append(t) }
+    func show(_ t: ToastSpec) { toasts.append(t) }
     func mutating(_ on: Bool) { if on { duringFlight = payload } }
 
     nonisolated var hooks: TimelineMutationHooks {
@@ -57,13 +50,13 @@ actor LiveStore {
     }
 
     /// Runs a plan and returns its success toast (nil when refused).
-    func run(_ plan: TimelinePlan) async -> TimelineToast? {
+    func run(_ plan: TimelinePlan) async -> ToastSpec? {
         let before = toasts.count
         let response = await TimelineMutation.run(plan, api: api, hooks: hooks)
         return response == nil ? nil : toasts[before...].first { $0.kind == .info }
     }
 
-    func undo(_ toast: TimelineToast?) async throws {
+    func undo(_ toast: ToastSpec?) async throws {
         let request = try #require(toast?.undo, "the toast has no undo")
         try await TimelineMutation.undo(request, api: api) { await self.refetch() }
     }
@@ -74,8 +67,8 @@ struct TimelineLiveTests {
     let zone = TL.chicago
     let grid = TimelineGrid(width: 744, showsAgentLane: false)
 
-    private func model(_ payload: WeekPayload, meta: TimelineProjectMeta) -> TimelineModel {
-        TimelineModel(payload: payload, meta: meta, weekStart: TL.week, categoryView: "all", now: TL.now, zone: zone)
+    private func model(_ payload: WeekPayload, meta: ProjectMeta) -> TimelineModel {
+        TimelineModel(payload: payload, meta: meta, weekStart: TL.week, view: CategoryView(rawValue: "all"), now: TL.now, zone: zone)
     }
 
     private func block(_ model: TimelineModel, _ id: String) throws -> TimelineBlock {
@@ -84,7 +77,7 @@ struct TimelineLiveTests {
 
     /// Presses on `block`, drags by (`days` columns, `dy` px), releases.
     private func drag(
-        _ block: TimelineBlock, resize: Bool = false, days: Int = 0, dy: CGFloat, meta: TimelineProjectMeta
+        _ block: TimelineBlock, resize: Bool = false, days: Int = 0, dy: CGFloat, meta: ProjectMeta
     ) throws -> (TimelineDragSource, TimelineDropTarget, TimelineGhostBlock) {
         let source = try #require(TimelineDragSource.block(block, onResizeHandle: resize, meta: meta))
         let f = grid.frame(of: block)
@@ -102,8 +95,8 @@ struct TimelineLiveTests {
 
     @Test("fixture week -> layout -> drag -> request -> sandbox accepts -> refetched week matches the preview")
     func fixtureDragReplayed() async throws {
-        let api = try TimelineLive.api()
-        let meta = TimelineProjectMeta(projects: try await api.fetchProjects())
+        let api = try Live.api()
+        let meta = ProjectMeta(projects: try await api.fetchProjects())
         // The recorded fixture is the input; the sandbox must hold the same block.
         let fixture = try TL.payload()
         let live = try await api.fetchWeek(start: TL.week)
@@ -123,7 +116,7 @@ struct TimelineLiveTests {
         #expect(grid.frame(of: try block(optimistic, "p-59")) == grid.frame(of: ghost))
 
         // The server accepts the request and stores the canonical instant.
-        let response = try await plan.request.send(api)
+        let response = try await plan.request.send(with: api)
         guard case .movedPlacement(let result) = response else {
             Issue.record("unexpected response \(response)")
             return
@@ -140,15 +133,15 @@ struct TimelineLiveTests {
         // Undo through the toast's request puts it back.
         let undo = try #require(plan.toasts(for: response).first?.undo)
         #expect(undo == .movePlacement(id: 59, start: recorded.startAt, end: recorded.endAt))
-        _ = try await undo.send(api)
+        _ = try await undo.send(with: api)
         let restored = try await api.fetchWeek(start: TL.week)
         #expect(restored.placements.first { $0.timeEntryID == 59 } == recorded)
     }
 
     @Test("resize, habit move and cross-day move through the runner: refetch equals preview, undo restores")
     func runnerFlows() async throws {
-        let api = try TimelineLive.api()
-        let meta = TimelineProjectMeta(projects: try await api.fetchProjects())
+        let api = try Live.api()
+        let meta = ProjectMeta(projects: try await api.fetchProjects())
         let store = try await LiveStore(api: api)
         let original = await store.payload
         // Task 20's placement: entry 58 on a fresh demo copy, a new id
@@ -204,8 +197,8 @@ struct TimelineLiveTests {
 
     @Test("panel drags place a goal block, a project block and a task where the ghost showed; undo removes them")
     func panelFlows() async throws {
-        let api = try TimelineLive.api()
-        let meta = TimelineProjectMeta(projects: try await api.fetchProjects())
+        let api = try Live.api()
+        let meta = ProjectMeta(projects: try await api.fetchProjects())
         let store = try await LiveStore(api: api)
         let original = await store.payload
         var m = model(original, meta: meta)

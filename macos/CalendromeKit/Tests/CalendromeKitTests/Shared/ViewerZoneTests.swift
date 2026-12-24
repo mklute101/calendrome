@@ -6,8 +6,8 @@ import Foundation
 import Testing
 @testable import CalendromeKit
 
-@Suite("Timeline zone and dates")
-struct TimelineZoneTests {
+@Suite("Viewer zone and dates")
+struct ViewerZoneTests {
     // MARK: tests/gui-resize-local-day.test.ts
 
     @Test("sanity: the timezone is actually pinned")
@@ -52,14 +52,14 @@ struct TimelineZoneTests {
             let s = try #require(row["s"] as? String)
             let d = try #require(zone.date(s), "\(s) should parse")
             #expect(Int((d.timeIntervalSince1970 * 1000).rounded()) == Golden.int(row["epochMs"]!), "\(tz) \(s) epoch")
-            #expect(TimelineZone.isoString(d) == row["iso"] as? String, "\(tz) \(s) toISOString")
+            #expect(ViewerZone.isoString(d) == row["iso"] as? String, "\(tz) \(s) toISOString")
             #expect(zone.localISODate(d) == row["localDay"] as? String, "\(tz) \(s) localISODate")
             #expect(zone.minutesOfDay(s) == Golden.int(row["minutesOfDay"]!), "\(tz) \(s) minutesOfDay")
             let offset = try #require(TimelineGeometry.timeToOffset(s, zone: zone))
             #expect(abs(Double(offset) - Golden.double(row["offset"]!)) < 1e-9, "\(tz) \(s) timeToOffset")
             #expect(zone.dayIndex(s) == Golden.int(row["dayIndex"]!), "\(tz) \(s) dayIndex")
             #expect(zone.monday(of: d) == row["monday"] as? String, "\(tz) \(s) getMonday")
-            #expect(TimelineFormat.time(s, zone: zone) == row["fmtTime"] as? String, "\(tz) \(s) fmtTime")
+            #expect(Format.time(s, zone: zone) == row["fmtTime"] as? String, "\(tz) \(s) fmtTime")
             #expect(zone.resizeEndISO(startAt: s, durationMinutes: 75) == row["resizeEnd"] as? String, "\(tz) \(s) resizeEnd")
         }
     }
@@ -78,10 +78,10 @@ struct TimelineZoneTests {
     func dateMathMatchesJS(tz: String) throws {
         for row in try Golden.objects(tz, "dates") {
             let date = try #require(row["date"] as? String)
-            #expect(TimelineFormat.date(date) == row["fmtDate"] as? String)
+            #expect(Format.date(date) == row["fmtDate"] as? String)
             let plus = try #require(row["plus"] as? [String])
             for (n, expected) in zip([-8, -7, -1, 0, 1, 6, 7, 31, 366], plus) {
-                #expect(TimelineZone.addDays(date, n) == expected, "\(date) + \(n)")
+                #expect(ViewerZone.addDays(date, n) == expected, "\(date) + \(n)")
             }
         }
     }
@@ -92,32 +92,32 @@ struct TimelineZoneTests {
             #expect(TL.chicago.date(s) == nil, "\(s)")
         }
         #expect(TL.chicago.localDateTimeISO("garbage", minutes: 60) == nil)
-        #expect(TimelineZone.addDays("garbage", 1) == "garbage")
+        #expect(ViewerZone.addDays("garbage", 1) == "garbage")
     }
 
     // MARK: Week navigation (WeekView.tsx)
 
     @Test("previous / next / today week starts")
     func navigation() throws {
-        #expect(TimelineWeekNavigation.previous("2026-10-12") == "2026-10-05")
-        #expect(TimelineWeekNavigation.next("2026-10-12") == "2026-10-19")
-        #expect(TimelineWeekNavigation.next("2026-12-28") == "2027-01-04")
-        #expect(TimelineWeekNavigation.previous("2026-03-02") == "2026-02-23")
+        #expect(WeekNavigation(weekStart: "2026-10-12").previous == "2026-10-05")
+        #expect(WeekNavigation(weekStart: "2026-10-12").next == "2026-10-19")
+        #expect(WeekNavigation(weekStart: "2026-12-28").next == "2027-01-04")
+        #expect(WeekNavigation(weekStart: "2026-03-02").previous == "2026-02-23")
         // Sun 2026-10-18 23:30 Chicago is already Monday in UTC: the
         // viewer's week is still the 12th.
         let lateSunday = try #require(TL.chicago.date("2026-10-19T04:30:00Z"))
-        #expect(TimelineWeekNavigation.today(now: lateSunday, zone: TL.chicago) == "2026-10-12")
-        #expect(TimelineWeekNavigation.today(now: lateSunday, zone: TL.utc) == "2026-10-19")
-        #expect(TimelineWeekNavigation.today(now: TL.now, zone: TL.chicago) == TL.week)
-        #expect(TimelineWeekNavigation.label(try TL.payload()) == "Oct 12 – Oct 18")
+        #expect(WeekNavigation.today(now: lateSunday, zone: TL.chicago) == "2026-10-12")
+        #expect(WeekNavigation.today(now: lateSunday, zone: TL.utc) == "2026-10-19")
+        #expect(WeekNavigation.today(now: TL.now, zone: TL.chicago) == TL.week)
+        #expect(WeekNavigation.label(for: try TL.payload()) == "Oct 12 – Oct 18")
     }
 
     @Test("prev then next is the identity, and every week start is a Monday")
     func navigationRoundTrip() throws {
         var week = "2025-12-29"
         for _ in 0..<120 {
-            let next = TimelineWeekNavigation.next(week)
-            #expect(TimelineWeekNavigation.previous(next) == week)
+            let next = WeekNavigation(weekStart: week).next
+            #expect(WeekNavigation(weekStart: next).previous == week)
             let noon = try #require(TL.utc.date("\(next)T12:00:00Z"))
             #expect(TL.utc.monday(of: noon) == next)
             week = next

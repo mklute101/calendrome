@@ -93,7 +93,7 @@ public struct TaskRowModel: Sendable, Hashable, Identifiable {
     public init(task: TaskItem, meta: ProjectMeta, hasActions: Bool = true, canDrag: Bool = false) {
         self.task = task
         title = task.title
-        duration = PanelFormat.duration(task.durationMinutes)
+        duration = Format.duration(task.durationMinutes)
         projectName = meta.name(of: task.projectID)
         color = meta.rowColor(of: task.projectID)
         statusLabel = Copy.Tasks.status(task.status)
@@ -275,14 +275,14 @@ public struct SnoozePreset: Sendable, Hashable, Identifiable {
     public var id: String { label }
 
     /// `snoozePresets`: tomorrow, the next Monday (never today), and clear.
-    public static func presets(now: Date = Date(), timeZone: TimeZone = .current) -> [SnoozePreset] {
-        let today = PanelFormat.localISODate(now, timeZone: timeZone)
+    public static func presets(now: Date = Date(), zone: ViewerZone = .current) -> [SnoozePreset] {
+        let today = zone.localISODate(now)
         // getDay(): 0 = Sunday. ((8 - day) % 7) || 7
-        let day = (PanelFormat.weekdayIndex(today) + 1) % 7
+        let day = (ViewerZone.weekdayIndex(today) + 1) % 7
         let toMonday = (8 - day) % 7 == 0 ? 7 : (8 - day) % 7
         return [
-            SnoozePreset(label: Copy.Tasks.snoozePlusOneDay, until: PanelFormat.addDays(today, 1)),
-            SnoozePreset(label: Copy.Tasks.snoozeNextMonday, until: PanelFormat.addDays(today, toMonday)),
+            SnoozePreset(label: Copy.Tasks.snoozePlusOneDay, until: ViewerZone.addDays(today, 1)),
+            SnoozePreset(label: Copy.Tasks.snoozeNextMonday, until: ViewerZone.addDays(today, toMonday)),
             SnoozePreset(label: Copy.Tasks.snoozeClear, until: nil),
         ]
     }
@@ -292,28 +292,28 @@ public struct SnoozePreset: Sendable, Hashable, Identifiable {
 public enum TaskFlows {
     /// Complete; undo reopens to the task's prior status (NEW unless it was
     /// SCHEDULED or IN_PROGRESS).
-    public static func complete(_ task: TaskItem) -> PanelMutation {
+    public static func complete(_ task: TaskItem) -> Mutation {
         let reopenTo: TaskStatus = task.status == .scheduled || task.status == .inProgress ? task.status : .new
-        return PanelMutation(
+        return Mutation(
             call: .completeTask(id: task.id),
             toast: .info(Copy.Toast.completed(task.title), undo: .reopenTask(id: task.id, status: reopenTo))
         )
     }
 
     /// Snooze until a day, or clear with nil; undo restores the previous date.
-    public static func snooze(_ task: TaskItem, until: String?) -> PanelMutation {
+    public static func snooze(_ task: TaskItem, until: String?) -> Mutation {
         let message = (until ?? "").isEmpty
             ? Copy.Toast.clearedSnooze(task.title)
             : Copy.Toast.snoozed(task.title, until: until!)
-        return PanelMutation(
+        return Mutation(
             call: .snoozeTask(id: task.id, until: until),
             toast: .info(message, undo: .snoozeTask(id: task.id, until: task.snoozeUntil))
         )
     }
 
     /// Unplace; undo re-places at the old slot when the server reports one.
-    public static func unplace(_ task: TaskItem) -> PanelMutation {
-        PanelMutation(call: .unplaceTask(id: task.id)) { result in
+    public static func unplace(_ task: TaskItem) -> Mutation {
+        Mutation(call: .unplaceTask(id: task.id)) { result in
             var undo: APICall?
             if case let .unplacedTask(unplaced) = result, let was = unplaced.was {
                 undo = .placeTask(taskID: task.id, start: was.startAt, end: was.endAt)
@@ -324,7 +324,7 @@ public enum TaskFlows {
 
     /// The mutation behind a row action. `.snooze` and `.place` need a
     /// choice first (a preset, a slot) and have their own entry points.
-    public static func mutation(for action: TaskRowAction, task: TaskItem) -> PanelMutation? {
+    public static func mutation(for action: TaskRowAction, task: TaskItem) -> Mutation? {
         switch action {
         case .complete: complete(task)
         case .unplace: unplace(task)

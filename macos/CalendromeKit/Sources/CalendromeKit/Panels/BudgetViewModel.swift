@@ -15,11 +15,11 @@ public struct SupplyStripModel: Sendable, Hashable {
 
     public init(_ supply: SupplyPayload) {
         isOvercommitted = supply.toBeAssignedMinutes < 0
-        self.supply = Copy.Budget.supply(PanelFormat.hours(supply.totalSupplyMinutes))
-        assigned = Copy.Budget.assigned(PanelFormat.hours(supply.assignedMinutes))
+        self.supply = Copy.Budget.supply(Format.hours(supply.totalSupplyMinutes))
+        assigned = Copy.Budget.assigned(Format.hours(supply.assignedMinutes))
         toBeAssigned = isOvercommitted
-            ? Copy.Budget.overcommittedBy(PanelFormat.hours(-supply.toBeAssignedMinutes))
-            : Copy.Budget.toBeAssigned(PanelFormat.hours(supply.toBeAssignedMinutes))
+            ? Copy.Budget.overcommittedBy(Format.hours(-supply.toBeAssignedMinutes))
+            : Copy.Budget.toBeAssigned(Format.hours(supply.toBeAssignedMinutes))
         tooltip = Copy.Budget.supplyTooltip
     }
 }
@@ -87,9 +87,9 @@ public struct BudgetRowModel: Sendable, Hashable, Identifiable {
         let activityTotal = Envelopes.activity(row)
         let assignedMinutes = row.assigned ?? 0
         fraction = assignedMinutes > 0 ? min(1, Double(activityTotal) / Double(assignedMinutes)) : 0
-        assigned = row.assigned.map { PanelFormat.hours($0) } ?? Copy.Budget.noValue
+        assigned = row.assigned.map { Format.hours($0) } ?? Copy.Budget.noValue
         assignInitial = JSNumber.trimmed(Double(assignedMinutes) / 60, 2)
-        activity = PanelFormat.hours(activityTotal)
+        activity = Format.hours(activityTotal)
 
         let shortfall = max(0, activityTotal - assignedMinutes)
         shortfallMinutes = shortfall
@@ -98,11 +98,11 @@ public struct BudgetRowModel: Sendable, Hashable, Identifiable {
         if row.assigned == nil {
             pill = Copy.Budget.noValue
         } else if row.funding == .overspent {
-            pill = PanelFormat.hours(activityTotal - assignedMinutes)
+            pill = Format.hours(activityTotal - assignedMinutes)
         } else if row.funding == .underfunded {
-            pill = PanelFormat.hours(row.neededMinutes)
+            pill = Format.hours(row.neededMinutes)
         } else {
-            pill = PanelFormat.hours(row.available)
+            pill = Format.hours(row.available)
         }
         if isPullable {
             pillTooltip = Copy.Budget.pillPullable(Copy.Budget.funding(row.funding))
@@ -112,14 +112,14 @@ public struct BudgetRowModel: Sendable, Hashable, Identifiable {
             pillTooltip = Copy.Budget.funding(row.funding)
         }
 
-        pullHeading = Copy.Budget.coverFrom(PanelFormat.hours(shortfall))
+        pullHeading = Copy.Budget.coverFrom(Format.hours(shortfall))
         let key = Envelopes.key(row)
         sources = visible.filter { Envelopes.key($0) != key && $0.available > 0 }.map { source in
             PullSourceModel(
                 source: source,
                 id: Envelopes.key(source),
                 title: source.title,
-                free: Copy.Budget.free(PanelFormat.hours(source.available)),
+                free: Copy.Budget.free(Format.hours(source.available)),
                 minutes: min(shortfall, source.available)
             )
         }
@@ -174,7 +174,7 @@ public struct BudgetViewModel: Sendable, Hashable {
         pullOpenKey: String? = nil
     ) {
         self.weekStart = weekStart
-        weekLabel = PanelFormat.weekRange(weekStart)
+        weekLabel = Format.weekRange(weekStart)
         self.supply = supply.map(SupplyStripModel.init)
         let visible = Envelopes.filter(envelopes, view: view, meta: meta)
         self.visible = visible
@@ -195,7 +195,7 @@ public struct BudgetViewModel: Sendable, Hashable {
             MoveRowModel(
                 move: m,
                 id: m.id,
-                minutes: PanelFormat.hours(m.minutes),
+                minutes: Format.hours(m.minutes),
                 path: "\(sideName(m.fromType, m.fromID)) \(Copy.Budget.movesArrow) \(sideName(m.toType, m.toID))",
                 note: (m.note ?? "").isEmpty ? nil : m.note
             )
@@ -210,7 +210,7 @@ public struct BudgetViewModel: Sendable, Hashable {
     }
 
     /// `undoMove`: the reverse pull, with a toast naming the original direction.
-    public func undo(_ move: EnvelopeMove) -> PanelMutation {
+    public func undo(_ move: EnvelopeMove) -> Mutation {
         BudgetFlows.undo(move, fromName: sideName(move.fromType, move.fromID), toName: sideName(move.toType, move.toID))
     }
 }
@@ -239,10 +239,10 @@ public enum AssignInput {
 
 public enum BudgetFlows {
     /// `commitAssign`: assign minutes to an envelope for the week.
-    public static func assign(_ row: BudgetEnvelope, minutes: Int, week: String) -> PanelMutation {
-        PanelMutation(
+    public static func assign(_ row: BudgetEnvelope, minutes: Int, week: String) -> Mutation {
+        Mutation(
             call: .assignEnvelope(envelopeType: row.envelopeType, envelopeID: row.envelopeID, week: week, minutes: minutes),
-            toast: .info(Copy.Toast.assigned(PanelFormat.hours(minutes), to: row.title))
+            toast: .info(Copy.Toast.assigned(Format.hours(minutes), to: row.title))
         )
     }
 
@@ -266,28 +266,28 @@ public enum BudgetFlows {
 
     /// `runPull`: move minutes between envelopes; nil is unassigned supply.
     /// Undo is the reverse pull, noted "undo".
-    public static func pull(from: BudgetEnvelope?, to: BudgetEnvelope?, minutes: Int, note: String, week: String) -> PanelMutation {
-        PanelMutation(
+    public static func pull(from: BudgetEnvelope?, to: BudgetEnvelope?, minutes: Int, note: String, week: String) -> Mutation {
+        Mutation(
             call: .pullEnvelope(week: week, from: ref(from), to: ref(to), minutes: minutes, note: note),
             toast: .info(
-                Copy.Toast.covered(PanelFormat.hours(minutes), from: from?.title ?? Copy.Budget.unassigned, to: to?.title ?? Copy.Budget.unassigned),
+                Copy.Toast.covered(Format.hours(minutes), from: from?.title ?? Copy.Budget.unassigned, to: to?.title ?? Copy.Budget.unassigned),
                 undo: .pullEnvelope(week: week, from: ref(to), to: ref(from), minutes: minutes, note: Copy.Budget.undoNote)
             )
         )
     }
 
     /// A click in the "Cover from…" menu: cover `target`'s overage from `source`.
-    public static func cover(_ target: BudgetRowModel, from source: PullSourceModel, week: String) -> PanelMutation {
+    public static func cover(_ target: BudgetRowModel, from source: PullSourceModel, week: String) -> Mutation {
         pull(from: source.source, to: target.row, minutes: source.minutes, note: Copy.Budget.coverNote(target.row.title), week: week)
     }
 
     /// `undoMove`: the reverse of a recorded move. A side missing its type or id is unassigned supply.
-    public static func undo(_ move: EnvelopeMove, fromName: String, toName: String) -> PanelMutation {
+    public static func undo(_ move: EnvelopeMove, fromName: String, toName: String) -> Mutation {
         func side(_ type: EnvelopeType?, _ id: String?) -> EnvelopeRef? {
             guard let type, let id, !id.isEmpty, !type.rawValue.isEmpty else { return nil }
             return EnvelopeRef(type: type, id: id)
         }
-        return PanelMutation(
+        return Mutation(
             call: .pullEnvelope(
                 week: move.weekStart,
                 from: side(move.toType, move.toID),
@@ -295,7 +295,7 @@ public enum BudgetFlows {
                 minutes: move.minutes,
                 note: Copy.Budget.undoNote
             ),
-            toast: .info(Copy.Toast.undid(PanelFormat.hours(move.minutes), from: fromName, to: toName))
+            toast: .info(Copy.Toast.undid(Format.hours(move.minutes), from: fromName, to: toName))
         )
     }
 }

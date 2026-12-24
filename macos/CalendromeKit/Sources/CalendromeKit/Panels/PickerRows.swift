@@ -36,7 +36,18 @@ public struct PickerRow: Sendable, Hashable, Identifiable {
         case task(TaskItem)
         case goal(Goal)
         case habit(HabitScore)
+        /// A task-less block against a project.
         case project(BlockProject)
+
+        /// The length it places at; also the slot preview while highlighted.
+        public var durationMinutes: Int {
+            switch self {
+            case let .task(task): task.durationMinutes
+            case let .goal(goal): goal.minChunkMinutes ?? PickerRows.defaultGoalBlockMinutes
+            case let .habit(habit): habit.durationMinutes
+            case .project: PickerRows.projectBlockMinutes
+            }
+        }
     }
 
     /// "t-1", "g-7", "h-3", "p-acme"
@@ -60,7 +71,7 @@ public struct PickerRow: Sendable, Hashable, Identifiable {
     /// The right-hand text: "2 left" for a habit, the duration otherwise.
     public var detail: String {
         if case let .habit(score) = item { return Copy.Commitments.left(score.remaining) }
-        return PanelFormat.duration(durationMinutes)
+        return Format.duration(durationMinutes)
     }
 }
 
@@ -94,7 +105,7 @@ public enum PickerRows {
         }
         var rows: [PickerRow] = []
         for t in tasks where (t.status == .new || t.status == .inProgress) && matches(t.title, t.projectID) {
-            rows.append(PickerRow(key: "t-\(t.id)", title: t.title, projectID: t.projectID, durationMinutes: t.durationMinutes, item: .task(t)))
+            rows.append(PickerRow(key: "t-\(t.id)", title: t.title, projectID: t.projectID, durationMinutes: PickerRow.Item.task(t).durationMinutes, item: .task(t)))
         }
         for g in goals where matches(g.title, g.projectID) {
             rows.append(PickerRow(key: "g-\(g.id)", title: g.title, projectID: g.projectID, durationMinutes: g.minChunkMinutes ?? defaultGoalBlockMinutes, item: .goal(g)))
@@ -138,17 +149,18 @@ public struct PlaceSlot: Sendable, Hashable {
     /// "9:00 AM"
     public var timeLabel: String
 
-    public init(day: String, startISO: String, timeZone: TimeZone = .current) {
+    public init(day: String, startISO: String, zone: ViewerZone = .current) {
         self.day = day
         self.startISO = startISO
-        dayLabel = PanelFormat.date(day)
-        timeLabel = PanelFormat.time(startISO, timeZone: timeZone)
+        dayLabel = Format.date(day)
+        timeLabel = Format.time(startISO, zone: zone)
     }
 
-    /// A slot from a local day and minutes past local midnight.
-    public init?(day: String, startMinutes: Int, timeZone: TimeZone = .current) {
-        guard let date = PanelFormat.localInstant(day: day, minutes: startMinutes, timeZone: timeZone) else { return nil }
-        self.init(day: day, startISO: CanonicalUTC.string(from: date), timeZone: timeZone)
+    /// A slot from a local day and minutes past local midnight. The start
+    /// is written as the SPA's `toISOString()` does (`...:00.000Z`).
+    public init?(day: String, startMinutes: Int, zone: ViewerZone = .current) {
+        guard let startISO = zone.localDateTimeISO(day, minutes: startMinutes) else { return nil }
+        self.init(day: day, startISO: startISO, zone: zone)
     }
 }
 
@@ -245,38 +257,24 @@ public struct PlacePickerModel: Sendable, Hashable {
     }
 }
 
-/// Placing at a slot. The overlap warning (`warnOverlap`) is the timeline's;
-/// these are the request and the toasts that follow it.
+/// Placing at a slot with no grid at hand: the request and the toasts of
+/// `TimelinePlanner`'s placement plans, without the overlap warning
+/// (`warnOverlap` needs the rendered day; `TimelinePlanner.pick` and
+/// `.drop` add it).
 public enum PlaceFlows {
-    private static func noteToast(_ note: String?) -> [ToastSpec] {
-        // The informational out-of-window / over-block mention: never a gate.
-        (note ?? "").isEmpty ? [] : [.info(note!)]
-    }
-
     /// `placeTaskAt`: undo unplaces the task.
-    public static func place(task: TaskItem, at slot: PlaceSlot) -> PanelMutation {
-        PanelMutation(call: .placeTask(taskID: task.id, start: slot.startISO, end: nil)) { result in
-            var note: String?
-            if case let .placedTask(placed) = result { note = placed.note }
-            return [.info(Copy.Toast.placed(task.title, day: slot.dayLabel, time: slot.timeLabel), undo: .unplaceTask(id: task.id))] + noteToast(note)
-        }
+    public static func place(task: TaskItem, at slot: PlaceSlot) -> Mutation {
+        TimelinePlanner.place(.task(task), at: slot).mutation
     }
 
     /// `placeGoalAt`: undo skips the new entry.
-    public static func place(goal: Goal, at slot: PlaceSlot, durationMinutes: Int? = nil) -> PanelMutation {
-        let minutes = durationMinutes ?? goal.minChunkMinutes ?? PickerRows.defaultGoalBlockMinutes
-        return PanelMutation(call: .placeGoalBlock(goalID: goal.id, start: slot.startISO, durationMinutes: minutes)) { result in
-            guard case let .placedBlock(placed) = result else { return [] }
-            return [.info(Copy.Toast.placed(goal.title, day: slot.dayLabel, time: slot.timeLabel), undo: .skipPlacement(id: placed.entry.id))] + noteToast(placed.note)
-        }
+    public static func place(goal: Goal, at slot: PlaceSlot, durationMinutes: Int? = nil) -> Mutation {
+        TimelinePlanner.place(.goal(goal), at: slot, durationMinutes: durationMinutes).mutation
     }
 
     /// `placeHabitAt`: undo unplaces the new instance.
-    public static func place(habit: HabitScore, at slot: PlaceSlot) -> PanelMutation {
-        PanelMutation(call: .placeHabitInstance(habitID: habit.habitID, start: slot.startISO)) { result in
-            guard case let .placedHabit(placed) = result else { return [] }
-            return [.info(Copy.Toast.placed(habit.title, day: slot.dayLabel, time: slot.timeLabel), undo: .unplaceHabitInstance(id: placed.instance.id))] + noteToast(placed.note)
-        }
+    public static func place(habit: HabitScore, at slot: PlaceSlot) -> Mutation {
+        TimelinePlanner.place(.habit(habit), at: slot).mutation
     }
 
     /// `placeBlockAt`: a task-less block against a project or goal; undo skips it.
@@ -286,21 +284,16 @@ public enum PlaceFlows {
         title: String,
         at slot: PlaceSlot,
         durationMinutes: Int = PickerRows.projectBlockMinutes
-    ) -> PanelMutation {
-        PanelMutation(call: .placeBlock(envelopeType: envelopeType, envelopeID: envelopeID, start: slot.startISO, durationMinutes: durationMinutes)) { result in
-            guard case let .placedBlock(placed) = result else { return [] }
-            return [.info(Copy.Toast.placedBlock(title, day: slot.dayLabel, time: slot.timeLabel), undo: .skipPlacement(id: placed.entry.id))] + noteToast(placed.note)
-        }
+    ) -> Mutation {
+        TimelinePlanner.placeBlock(
+            envelopeType: envelopeType, envelopeID: envelopeID, title: title, startISO: slot.startISO,
+            when: "\(slot.dayLabel) \(slot.timeLabel)", durationMinutes: durationMinutes, warning: nil
+        ).mutation
     }
 
     /// What picking a row does (`pick` in PlacePicker + the onPick handlers in WeekView).
-    public static func place(row: PickerRow, at slot: PlaceSlot) -> PanelMutation {
-        switch row.item {
-        case let .task(task): place(task: task, at: slot)
-        case let .goal(goal): place(goal: goal, at: slot)
-        case let .habit(habit): place(habit: habit, at: slot)
-        case let .project(project): placeBlock(envelopeType: .project, envelopeID: project.projectID, title: project.name, at: slot)
-        }
+    public static func place(row: PickerRow, at slot: PlaceSlot) -> Mutation {
+        TimelinePlanner.place(row.item, at: slot).mutation
     }
 
     /// A project or goal row dragged off the envelope rail (`startBlockDrag`):

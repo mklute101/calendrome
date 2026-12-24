@@ -7,10 +7,14 @@ only. A SwiftUI view renders `TimelineModel`, feeds pointer positions to
 
 Ported from `src/gui/app/`: `components/WeekTimeline.tsx`,
 `components/WeekView.tsx`, `hooks/useTimelineDrag.ts`, `hooks/useNow.ts`,
-`lib/geometry.ts`, `lib/dates.ts`, `lib/weekdays.ts`, `lib/clock.ts`,
-`lib/block-content.ts`, `lib/agent-lane.ts`, `lib/colors.ts`, and the
-block-stripe half of `lib/envelope-state.ts`. Each Swift file names its
-source in its header.
+`lib/geometry.ts`, `lib/clock.ts`, `lib/block-content.ts`,
+`lib/agent-lane.ts`. Each Swift file names its source in its header.
+
+Shared with the panels, in `../Shared/` and `../Design/`: `ViewerZone` and
+`Format` (`lib/dates.ts`, the JS `Date` rules), `WeekDays` and `DayBucket`
+(`lib/weekdays.ts`), `EnvState` and `EnvelopeStateLookup`
+(`lib/envelope-state.ts`), `ProjectMeta` (`lib/colors.ts`), `CategoryView`,
+`APICall` / `APICallResult`, `Mutation`, `ToastSpec`, `Copy`.
 
 ## Coordinates
 
@@ -26,9 +30,9 @@ every frame. Pass `model.showsAgentLane`.
 Render:
 
 ```swift
-let meta = TimelineProjectMeta(projects: projects)          // /api/projects
+let meta = ProjectMeta(projects: projects)                  // /api/projects
 let model = TimelineModel(payload: week, meta: meta, weekStart: monday,
-                          categoryView: "work", now: now, zone: .current,
+                          view: .work, now: now, zone: .current,
                           dragOrigin: session?.isDragging == true ? session?.source : nil)
 let grid = TimelineGrid(width: size.width, showsAgentLane: model.showsAgentLane)
 
@@ -88,18 +92,24 @@ if let anchor = TimelinePicker.anchor(at: point, model: model, grid: grid,
                                       isDragging: session?.isDragging ?? false) { open(anchor) }
 let slot = TimelinePicker.slotHighlight(anchor: anchor, highlightedDuration: row?.durationMinutes)
 // grid.frame(of: slot)
-let plan = TimelinePlanner.pick(.task(task), at: anchor, days: model.buckets)
-//   .goal(goal)  .habit(score)  .project(projectID:name:)
+let plan = TimelinePlanner.pick(row.item, at: anchor, days: model.buckets)
+//   a PickerRow.Item: .task(task)  .goal(goal)  .habit(score)  .project(BlockProject)
 ```
 
 Block buttons: `TimelinePlanner.action(action, on: block)`.
 
-Week navigation: `TimelineWeekNavigation.previous(_:)`, `.next(_:)`,
-`.today(now:zone:)`, `.label(payload)`.
+The picker's rows, filter and keyboard handling are `PlacePickerModel`
+(`../Panels/PickerRows.swift`), built from `anchor.slot`.
+
+Week navigation: `WeekNavigation(weekStart:).previous`, `.next`,
+`WeekNavigation.today(now:zone:)`, `.label(for: payload)`
+(`../Panels/PanelRoute.swift`).
 
 ## Mutations
 
-A `TimelinePlan` is everything one gesture does:
+A `TimelinePlan` is everything one gesture does. Its `request` is an
+`APICall`, its toasts are `ToastSpec`s (feed them to a `ToastQueue`), and
+`plan.mutation` is the same write as the `Mutation` the panels run:
 
 | Gesture | Request | Optimistic patch | Undo |
 | --- | --- | --- | --- |
@@ -119,10 +129,10 @@ overlap warning, set mutating, send, toast the result (or the server's
 error message), clear mutating, refetch. The refetch is the rollback:
 server truth always replaces the overlay. Pause the `FreshnessPoller`
 while `session.passedThreshold` or mutating is true, as the SPA does.
-A toast's Undo is `TimelineMutation.undo(request, api:refetch:)`.
+A toast's Undo is `TimelineMutation.undo(call, api:refetch:)`.
 
 Local-day rule (#181, #82): a block's day and time of day always come
-from its instant read in the viewer's zone (`TimelineZone`), never from
+from its instant read in the viewer's zone (`ViewerZone`), never from
 the first ten characters of its UTC string. A resize sends the block's
 own `start_at` and that instant plus the new duration.
 
@@ -159,11 +169,11 @@ requests.
 
 ## Differences from the TypeScript
 
-- The viewer's timezone is a parameter (`TimelineZone`), default
+- The viewer's timezone is a parameter (`ViewerZone`), default
   `.current`, so tests can pin it.
 - The dragged block is dimmed by identity. The SPA matches the ghost's
   label, which dims every block with the same title.
-- `TimelineFormat.time` writes a plain space before AM/PM where the
+- `Format.time` writes a plain space before AM/PM where the
   browser writes U+202F.
 - Timestamps this builds are `toISOString()` form
   (`2026-10-16T20:30:00.000Z`), as the SPA sends; the server stores them
@@ -209,20 +219,22 @@ All in `TimelineMetrics` and `TimelineGeometry`. Sources are
 | `dragThreshold` | 4 | `useTimelineDrag.ts` `THRESHOLD_PX` |
 | `dropSlackAbove` | 20 | `useTimelineDrag.ts` `y > -20` |
 | `TimelineBlockContent.padV`, `lineHeight`, `longTitle` | 6, 14, 22 | `block-content.ts` `BLOCK_PAD_V`, `BLOCK_LINE_H`, `LONG_TITLE` |
-| `TimelinePicker.projectBlockMinutes` | 60 | `picker-rows.ts` `PROJECT_BLOCK_MINUTES` |
+| `PickerRows.projectBlockMinutes` | 60 | `picker-rows.ts` `PROJECT_BLOCK_MINUTES` |
 
 With the agent lane showing, a block's and the slot highlight's right
 inset is `agentLaneWidth + 3` (`.has-agent-lane .timeline-body >
 .timeline-block { right }`).
 
-State colours: `TimelineBlockState.hex` holds the light and dark values
-of `--st-<state>`; project colours are the server's hex strings, with
-`TimelineProjectMeta.palette` as the fallback.
+State colours: `EnvState.colorToken` names `--st-<state>`, and
+`ThemePalette.light` / `.dark` (`../Design/ColorToken.swift`) hold its
+values; project colours are the server's hex strings, with
+`ProjectPalette.colors` as the fallback.
 
 ## Tests
 
-`Tests/CalendromeKitTests/Timeline/`. `TimelineGolden.swift` is generated
+`Tests/CalendromeKitTests/Timeline/`, plus `../Shared/ViewerZoneTests.swift`
+and `WeekDaysTests.swift`. `TimelineGolden.swift` is generated
 by `macos/scripts/timeline-golden.mjs`, which runs the TypeScript lib
 under four timezones; rerun it after changing `src/gui/app/lib`.
 `TimelineLiveTests` is opt-in and needs a sandbox server:
-`CALENDROME_TIMELINE_LIVE_URL=http://127.0.0.1:<port> swift test --filter TimelineLiveTests`.
+`CALENDROME_LIVE_URL=http://127.0.0.1:<port> CALENDROME_LIVE_SUITE=timeline swift test`.

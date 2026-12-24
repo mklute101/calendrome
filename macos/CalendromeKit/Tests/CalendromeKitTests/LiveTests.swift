@@ -4,7 +4,13 @@
 // it. CALENDROME_LIVE_WEEK overrides the Monday (default: the demo week).
 // CALENDROME_LIVE_WRITES=1 also runs a net-zero write (place a block, skip
 // it), which proves a POST with no Origin header passes the write guard.
-// Port 3737 (the real server) is always refused.
+// The default port (the real server) is always refused.
+//
+// Three live suites share CALENDROME_LIVE_URL; CALENDROME_LIVE_SUITE picks
+// the one that runs: `contract` (this file, the default), `panels`
+// (Panels/PanelReplayTests.swift) or `timeline`
+// (Timeline/TimelineLiveTests.swift). Only one runs per invocation: this
+// suite asserts a quiet server, and the other two write while they read.
 
 import Foundation
 import Testing
@@ -14,7 +20,9 @@ enum Live {
     static let env = ProcessInfo.processInfo.environment
     static let url: URL? = env["CALENDROME_LIVE_URL"].flatMap(URL.init(string:))
     static let enabled = url != nil
-    static let writesEnabled = enabled && env["CALENDROME_LIVE_WRITES"] == "1"
+    static let suite = env["CALENDROME_LIVE_SUITE"] ?? "contract"
+    static func runs(_ name: String) -> Bool { enabled && suite == name }
+    static let writesEnabled = runs("contract") && env["CALENDROME_LIVE_WRITES"] == "1"
     static let week = env["CALENDROME_LIVE_WEEK"] ?? "2026-10-12"
     /// Mondays swept by `everyWeek`: the demo week, a finished one, an
     /// empty future one, and one long before any data. Override with
@@ -24,12 +32,12 @@ enum Live {
 
     static func api() throws -> CalendromeAPI {
         let url = try #require(url)
-        try #require(url.port != CalendromeAPI.defaultPort, "refusing port 3737: point CALENDROME_LIVE_URL at a sandbox")
+        try #require(url.port != CalendromeAPI.defaultPort, "refusing the default port (the real server): point CALENDROME_LIVE_URL at a sandbox")
         return CalendromeAPI(baseURL: url)
     }
 }
 
-@Suite("Live sandbox", .enabled(if: Live.enabled), .serialized)
+@Suite("Live sandbox", .enabled(if: Live.runs("contract")), .serialized)
 struct LiveTests {
     @Test("every GET route decodes from a live server")
     func everyGetRoute() async throws {

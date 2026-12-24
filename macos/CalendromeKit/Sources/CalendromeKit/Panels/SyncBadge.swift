@@ -45,7 +45,7 @@ public struct SyncBadgeModel: Sendable, Hashable {
             return
         }
         // Date.parse of an unreadable stamp is NaN: never stale by age, age prints as 0m.
-        let age = PanelInstant.date(from: lastSync.syncedAt).map { now.timeIntervalSince($0) }
+        let age = ViewerZone.current.date(lastSync.syncedAt).map { now.timeIntervalSince($0) }
         let stale = (age ?? 0) > Self.staleAfter || !lastSync.coversRange
         let warned = !lastSync.warnings.isEmpty
         let counts = Copy.Sync.counts(received: lastSync.received, inserted: lastSync.inserted, updated: lastSync.updated, deleted: lastSync.deleted)

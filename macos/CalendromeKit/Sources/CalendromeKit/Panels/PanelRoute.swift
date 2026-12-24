@@ -112,7 +112,7 @@ public enum RouteHash {
     /// `normalizeWeek`: a week param snapped to its Monday; nil for nil or an impossible date.
     public static func normalizeWeek(_ week: String?) -> String? {
         guard let week else { return nil }
-        return PanelFormat.mondayOf(week)
+        return ViewerZone.mondayOf(week)
     }
 
     /// `routeWeek`: the hash's week as a Monday.
@@ -141,24 +141,24 @@ public struct WeekNavigation: Sendable, Hashable {
     }
 
     /// Initial week: the route's, else this week (`routeWeek() ?? getMonday(new Date())`).
-    public init(hash: String = "", now: Date = Date(), timeZone: TimeZone = .current) {
-        weekStart = RouteHash.routeWeek(hash) ?? PanelFormat.getMonday(now, timeZone: timeZone)
+    public init(hash: String = "", now: Date = Date(), zone: ViewerZone = .current) {
+        weekStart = RouteHash.routeWeek(hash) ?? zone.monday(of: now)
     }
 
-    public var previous: String { PanelFormat.addDays(weekStart, -7) }
-    public var next: String { PanelFormat.addDays(weekStart, 7) }
+    public var previous: String { ViewerZone.addDays(weekStart, -7) }
+    public var next: String { ViewerZone.addDays(weekStart, 7) }
 
     /// `gotoToday`: the current week; the route drops its week param.
-    public static func today(now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        PanelFormat.getMonday(now, timeZone: timeZone)
+    public static func today(now: Date = Date(), zone: ViewerZone = .current) -> String {
+        zone.monday(of: now)
     }
 
     /// Budget and insights: "Oct 12 – Oct 18" from the week start.
-    public var label: String { PanelFormat.weekRange(weekStart) }
+    public var label: String { Format.weekRange(weekStart) }
 
     /// Week view: the payload's own range, "…" while loading.
     public static func label(for data: WeekPayload?) -> String {
         guard let data else { return Copy.TopBar.weekLoading }
-        return "\(PanelFormat.date(data.start)) – \(PanelFormat.date(data.end))"
+        return "\(Format.date(data.start)) – \(Format.date(data.end))"
     }
 }

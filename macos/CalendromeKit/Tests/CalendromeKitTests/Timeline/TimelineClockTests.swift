@@ -105,7 +105,7 @@ actor TickLog {
         if ticks.count >= count { return }
         await withCheckedContinuation { waiters.append((count, $0)) }
     }
-    var iso: [String] { ticks.map(TimelineZone.isoString) }
+    var iso: [String] { ticks.map(ViewerZone.isoString) }
 }
 
 @Suite("Timeline clock (#199)")

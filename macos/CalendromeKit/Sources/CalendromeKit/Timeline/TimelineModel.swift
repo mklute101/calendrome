@@ -6,18 +6,6 @@
 import CoreGraphics
 import Foundation
 
-/// The left stripe's line style (styles.css border-left-style).
-public enum TimelineStripe: String, Sendable, Hashable {
-    /// A task placement or a logged entry.
-    case solid
-    /// A goal block.
-    case dashed
-    /// A habit instance.
-    case dotted
-    /// A meeting: 4px wide.
-    case double
-}
-
 /// The hover buttons a block carries.
 public enum TimelineBlockAction: String, Sendable, Hashable {
     case confirm
@@ -77,8 +65,8 @@ public struct TimelineBlock: Sendable, Hashable, Identifiable {
     /// What fits at this height.
     public var content: TimelineBlockContent
 
-    public var state: TimelineBlockState
-    public var stripe: TimelineStripe
+    public var state: EnvState
+    public var stripe: StripeStyle
     /// A goal block (dashed stripe).
     public var isGoal: Bool
     /// A completed habit: dimmed.
@@ -121,7 +109,7 @@ public struct TimelineDeadline: Sendable, Hashable, Identifiable {
     public var title: String
     public var meta: String
     public var projectColor: String
-    public var state: TimelineBlockState
+    public var state: EnvState
 }
 
 public struct TimelineDayHeader: Sendable, Hashable {
@@ -147,7 +135,7 @@ public struct TimelineDay: Sendable, Hashable, Identifiable {
     public var lane: [TimelineAgentLane.Box]
     /// px from the top of the body; set on today inside the visible hours.
     public var nowLineTop: CGFloat?
-    public var bucket: TimelineDayBucket
+    public var bucket: DayBucket
 
     public var id: String { date }
 }
@@ -162,7 +150,7 @@ public struct TimelineGhostBlock: Sendable, Hashable {
     public var meta: String
     public var color: String
     /// Always `on_track` in the SPA.
-    public var state: TimelineBlockState
+    public var state: EnvState
 
     /// Nil when the ghost is not over a valid drop: nothing is drawn.
     public init?(_ ghost: TimelineDragGhost) {
@@ -171,7 +159,7 @@ public struct TimelineGhostBlock: Sendable, Hashable {
         top = TimelineGeometry.minutesToOffset(ghost.startMinutes)
         height = max(TimelineGeometry.durationToPx(ghost.durationMinutes), TimelineMetrics.blockMinHeight)
         title = ghost.label
-        meta = "\(TimelineFormat.ghostTime(ghost.startMinutes)) · \(ghost.durationMinutes)m"
+        meta = "\(Format.ghostTime(ghost.startMinutes)) · \(ghost.durationMinutes)m"
         color = ghost.color
         state = .onTrack
     }
@@ -224,32 +212,32 @@ public struct TimelineModel: Sendable, Hashable {
     /// The view's category filter applied to the payload.
     public var filtered: WeekPayload
     public var goalsByID: [Int: Goal]
-    public var states: TimelineStateLookup
-    public var meta: TimelineProjectMeta
-    public var zone: TimelineZone
+    public var states: EnvelopeStateLookup
+    public var meta: ProjectMeta
+    public var zone: ViewerZone
 
-    public var buckets: [TimelineDayBucket] { days.map(\.bucket) }
+    public var buckets: [DayBucket] { days.map(\.bucket) }
 
     /// - Parameters:
     ///   - payload: `/api/week`, unfiltered (with any optimistic patch applied).
-    ///   - categoryView: `work` (the default view), `personal`, ..., or `all`.
+    ///   - view: `.work` (the default view), another category, or `.all`.
     ///   - now: the wall clock (`TimelineClock`), not a render-time read.
     ///   - dragOrigin: the source of a drag whose ghost is showing, to dim its block.
     public init(
         payload: WeekPayload,
-        meta: TimelineProjectMeta,
+        meta: ProjectMeta,
         weekStart: String,
-        categoryView: String = "work",
+        view: CategoryView = .work,
         now: Date,
-        zone: TimelineZone = .current,
+        zone: ViewerZone = .current,
         dragOrigin: TimelineDragSource? = nil
     ) {
-        let filtered = TimelineWeekDays.filter(payload, categoryView: categoryView, meta: meta)
-        let buckets = TimelineWeekDays.buildDays(filtered, weekStart: weekStart, zone: zone)
+        let filtered = view.filter(payload, meta: meta)
+        let buckets = WeekDays.buildDays(filtered, weekStart: weekStart, zone: zone)
         // Goal lookup and envelope state come from the unfiltered payload.
         var goals: [Int: Goal] = [:]
         for g in payload.goals { goals[g.id] = g }
-        let states = TimelineStateLookup(envelopes: payload.envelopes)
+        let states = EnvelopeStateLookup(payload.envelopes)
         let agentItems = buckets.flatMap(\.agent)
         let showLane = !agentItems.isEmpty
         let fed = TimelineAgentLane.fedStates(agentItems)
@@ -266,7 +254,7 @@ public struct TimelineModel: Sendable, Hashable {
         self.hourLabels = (0..<TimelineGeometry.hourCount).map { i in
             TimelineHourLabel(
                 hour: TimelineGeometry.hourStart + i,
-                text: TimelineFormat.hourLabel(TimelineGeometry.hourStart + i),
+                text: Format.hourLabel(TimelineGeometry.hourStart + i),
                 top: CGFloat(i) * TimelineGeometry.hourPx
             )
         }
@@ -275,7 +263,7 @@ public struct TimelineModel: Sendable, Hashable {
                 id: "fd-\(t.id)",
                 task: t,
                 title: t.title,
-                meta: "due \(TimelineFormat.date(String((t.due ?? "").prefix(10)))) · \(t.projectID)",
+                meta: "due \(Format.date(String((t.due ?? "").prefix(10)))) · \(t.projectID)",
                 projectColor: meta.color(of: t.projectID),
                 state: states.state(.project, t.projectID)
             )
@@ -307,12 +295,12 @@ public struct TimelineModel: Sendable, Hashable {
                 date: d.date,
                 isToday: isToday,
                 header: TimelineDayHeader(
-                    label: "\(TimelineFormat.days[i]) \(TimelineFormat.date(d.date))",
-                    hours: TimelineFormat.hours(d.totalMin),
+                    label: "\(Format.days[i]) \(Format.date(d.date))",
+                    hours: Format.hours(d.totalMin),
                     hoursHelp: showLane ? "Your hours" : nil,
-                    agentHours: showLane ? (d.agentMin > 0 ? TimelineFormat.hours(d.agentMin) : "") : nil,
+                    agentHours: showLane ? (d.agentMin > 0 ? Format.hours(d.agentMin) : "") : nil,
                     agentHoursHelp: showLane
-                        ? "Agent time \(TimelineFormat.hours(d.agentMin)): never counted as your hours" : nil
+                        ? "Agent time \(Format.hours(d.agentMin)): never counted as your hours" : nil
                 ),
                 blocks: blocks,
                 lane: showLane ? TimelineAgentLane.layout(d.agent, zone: zone) : [],
@@ -328,8 +316,8 @@ public struct TimelineModel: Sendable, Hashable {
     private static func rendered(_ px: CGFloat) -> CGFloat { max(px, TimelineMetrics.blockMinHeight) }
 
     static func habitBlock(
-        _ hi: HabitInstance, day: Int, meta: TimelineProjectMeta, states: TimelineStateLookup,
-        now: Date, zone: TimelineZone, dragOrigin: TimelineDragSource?
+        _ hi: HabitInstance, day: Int, meta: ProjectMeta, states: EnvelopeStateLookup,
+        now: Date, zone: ViewerZone, dragOrigin: TimelineDragSource?
     ) -> TimelineBlock? {
         // Position from start_at (the linked entry), not the immutable slot (#118).
         guard let top = TimelineGeometry.timeToOffset(hi.startAt, zone: zone), TimelineGeometry.inRange(top) else {
@@ -343,13 +331,13 @@ public struct TimelineModel: Sendable, Hashable {
         if case .moveHabit(let dragged)? = dragOrigin?.payload { origin = dragged.id == hi.id }
         return TimelineBlock(
             id: "h-\(hi.id)", kind: .habit, source: .habit(hi), dayIndex: day, top: top, height: rendered(px),
-            title: hi.habitTitle, titlePrefix: complete ? "✓ " : nil,
-            meta: "\(TimelineFormat.hours(hi.habitDuration)) · habit",
+            title: hi.habitTitle, titlePrefix: complete ? Copy.Compact.habitCompletePrefix : nil,
+            meta: Copy.Compact.habitMeta(Format.hours(hi.habitDuration)),
             projectColor: color, chip: nil,
             content: TimelineBlockContent(height: rendered(px), title: hi.habitTitle),
-            state: states.habitState(habitID: hi.habitID, complete: complete),
+            state: states.blockState(.habit(habitID: hi.habitID, complete: complete)),
             stripe: .dotted, isGoal: false, isComplete: complete,
-            needsReview: TimelineWeekDays.isOverdue(hi, now: now, zone: zone),
+            needsReview: WeekDays.isOverdue(hi, now: now, zone: zone),
             fed: nil, isDragOrigin: origin,
             // Done/skip for PLANNED only; no resize: a habit's chunk size
             // is its instance duration.
@@ -359,8 +347,8 @@ public struct TimelineModel: Sendable, Hashable {
     }
 
     static func meetingBlock(
-        _ ce: CalendarEvent, day: Int, meta: TimelineProjectMeta, fed: [Int: AgentLaneState],
-        now: Date, zone: TimelineZone
+        _ ce: CalendarEvent, day: Int, meta: ProjectMeta, fed: [Int: AgentLaneState],
+        now: Date, zone: ViewerZone
     ) -> TimelineBlock? {
         guard let top = TimelineGeometry.timeToOffset(ce.start, zone: zone), TimelineGeometry.inRange(top) else {
             return nil
@@ -371,11 +359,11 @@ public struct TimelineModel: Sendable, Hashable {
         return TimelineBlock(
             id: "m-\(ce.id)", kind: .meeting, source: .meeting(ce), dayIndex: day, top: top, height: rendered(px),
             title: ce.summary, titlePrefix: nil,
-            meta: tag?.text ?? "\(TimelineFormat.time(ce.start, zone: zone)) – \(TimelineFormat.time(ce.end, zone: zone))",
+            meta: tag?.text ?? Copy.Compact.timeRange(Format.time(ce.start, zone: zone), Format.time(ce.end, zone: zone)),
             projectColor: hasProject ? meta.color(of: ce.projectID) : nil, chip: nil,
             content: TimelineBlockContent(height: rendered(px), title: ce.summary),
             state: .neutral, stripe: .double, isGoal: false, isComplete: false,
-            needsReview: TimelineWeekDays.isOverdue(ce, now: now, zone: zone),
+            needsReview: WeekDays.isOverdue(ce, now: now, zone: zone),
             fed: tag, isDragOrigin: false,
             // No handles: the server guards are the backstop, the missing
             // affordance is the UX.
@@ -384,14 +372,14 @@ public struct TimelineModel: Sendable, Hashable {
     }
 
     static func placementBlock(
-        _ p: Placement, day: Int, meta: TimelineProjectMeta, states: TimelineStateLookup, goals: [Int: Goal],
-        fed: [Int: AgentLaneState], now: Date, zone: TimelineZone, dragOrigin: TimelineDragSource?
+        _ p: Placement, day: Int, meta: ProjectMeta, states: EnvelopeStateLookup, goals: [Int: Goal],
+        fed: [Int: AgentLaneState], now: Date, zone: ViewerZone, dragOrigin: TimelineDragSource?
     ) -> TimelineBlock? {
         guard let top = TimelineGeometry.timeToOffset(p.startAt, zone: zone), TimelineGeometry.inRange(top) else {
             return nil
         }
         let px = TimelineGeometry.durationToPx(p.durationMinutes)
-        let title = TimelineWeekDays.label(p)
+        let title = WeekDays.label(p)
         let goal = p.goalID.flatMap { goals[$0] }
         let tag = fed[p.timeEntryID].map(TimelineAgentLane.fedTag)
         var origin = false
@@ -403,28 +391,28 @@ public struct TimelineModel: Sendable, Hashable {
             id: "p-\(p.timeEntryID)", kind: .placement, source: .placement(p), dayIndex: day, top: top,
             height: rendered(px),
             title: title, titlePrefix: nil,
-            meta: tag?.text ?? "\(TimelineFormat.hours(p.durationMinutes)) · \(p.projectID ?? "")",
+            meta: tag?.text ?? "\(Format.hours(p.durationMinutes)) · \(p.projectID ?? "")",
             projectColor: meta.color(of: p.projectID),
-            chip: goal.map { TimelineWeekDays.goalChip($0.progress) },
+            chip: goal.map { WeekDays.goalChip($0.progress) },
             content: TimelineBlockContent(height: rendered(px), title: title),
-            state: states.placementState(projectID: p.projectID, goalID: p.goalID),
+            state: states.blockState(.placement(projectID: p.projectID, goalID: p.goalID)),
             stripe: p.goalID != nil ? .dashed : .solid, isGoal: p.goalID != nil, isComplete: false,
-            needsReview: TimelineWeekDays.isOverdue(p, now: now, zone: zone),
+            needsReview: WeekDays.isOverdue(p, now: now, zone: zone),
             fed: tag, isDragOrigin: origin,
             actions: [.confirm, .skip], isDraggable: true, isResizable: true, timeEntryID: p.timeEntryID
         )
     }
 
-    static func logBlock(_ log: TimeLog, day: Int, meta: TimelineProjectMeta, zone: TimelineZone) -> TimelineBlock? {
+    static func logBlock(_ log: TimeLog, day: Int, meta: ProjectMeta, zone: ViewerZone) -> TimelineBlock? {
         guard let top = TimelineGeometry.timeToOffset(log.startedAt, zone: zone), TimelineGeometry.inRange(top) else {
             return nil
         }
         let px = TimelineGeometry.durationToPx(log.durationMinutes)
-        let title = TimelineWeekDays.label(log)
+        let title = WeekDays.label(log)
         return TimelineBlock(
             id: "l-\(log.id)", kind: .logged, source: .log(log), dayIndex: day, top: top, height: rendered(px),
             title: title, titlePrefix: nil,
-            meta: "\(TimelineFormat.hours(log.durationMinutes)) logged",
+            meta: "\(Format.hours(log.durationMinutes)) logged",
             projectColor: meta.color(of: log.projectID), chip: nil,
             content: TimelineBlockContent(height: rendered(px), title: title),
             state: .done, stripe: .solid, isGoal: false, isComplete: false, needsReview: false,

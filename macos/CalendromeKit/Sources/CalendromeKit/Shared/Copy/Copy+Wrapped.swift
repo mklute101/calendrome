@@ -154,7 +154,7 @@ extension Copy {
         public static func dayWord(_ iso: String) -> String {
             let parts = iso.split(separator: "-").map { Int($0) }
             guard parts.count >= 3, let m = parts[1], let d = parts[2], (1...12).contains(m) else { return iso }
-            return "\(PanelFormat.months[m - 1]) \(d)"
+            return "\(Format.months[m - 1]) \(d)"
         }
 
         /// `asWorkdays`: working-day equivalents, the unit that makes an hour count land.

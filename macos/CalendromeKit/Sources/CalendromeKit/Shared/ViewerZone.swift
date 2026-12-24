@@ -1,4 +1,4 @@
-// Port of the JS `Date` behaviour the timeline relies on, plus
+// Port of the JS `Date` behaviour the SPA relies on, plus
 // src/gui/app/lib/dates.ts (localISODate, getMonday, addDays) and the
 // timestamp builders in src/gui/app/lib/geometry.ts (localDateTimeIso,
 // resizeEndIso). The SPA reads every instant in the viewer's local zone;
@@ -8,7 +8,7 @@
 import Foundation
 
 /// The viewer's wall clock: what `new Date(x).getHours()` is in the SPA.
-public struct TimelineZone: Sendable, Hashable {
+public struct ViewerZone: Sendable, Hashable {
     public var timeZone: TimeZone
 
     public init(_ timeZone: TimeZone = .current) {
@@ -16,7 +16,7 @@ public struct TimelineZone: Sendable, Hashable {
     }
 
     /// The viewer's current zone (the SPA's only option).
-    public static var current: TimelineZone { TimelineZone(.current) }
+    public static var current: ViewerZone { ViewerZone(.current) }
 
     var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
@@ -109,19 +109,40 @@ public struct TimelineZone: Sendable, Hashable {
         return Civil.addDays(year: y, month: m, day: d, n)
     }
 
+    /// The Monday of the week holding a `YYYY-MM-DD` day; nil when the
+    /// string is not a date.
+    public static func mondayOf(_ dateStr: String) -> String? {
+        let day = String(dateStr.prefix(10))
+        // A rolled-over day (Feb 31) is not a date.
+        guard let (y, m, d) = Civil.parse(day),
+              Civil.fromDays(Civil.days(year: y, month: m, day: d)) == (y, m, d) else { return nil }
+        return addDays(day, -weekdayIndex(day))
+    }
+
+    /// 0 = Monday ... 6 = Sunday for a `YYYY-MM-DD` day; 0 when it is not a date.
+    public static func weekdayIndex(_ dateStr: String) -> Int {
+        guard let (y, m, d) = Civil.parse(String(dateStr.prefix(10))) else { return 0 }
+        // 1970-01-01 was a Thursday (index 3).
+        return ((Civil.days(year: y, month: m, day: d) + 3) % 7 + 7) % 7
+    }
+
     // MARK: Building timestamps (geometry.ts)
 
-    /// geometry.ts `localDateTimeIso`: local `dateStr` at `minutes` since
-    /// midnight, as `toISOString()` writes it. Minutes past 24h roll into
-    /// the next day, as the JS Date constructor does.
-    public func localDateTimeISO(_ dateStr: String, minutes: Int) -> String? {
+    /// The instant of local `dateStr` at `minutes` since midnight.
+    public func instant(day dateStr: String, minutes: Int) -> Date? {
         guard let (y, m, d) = Civil.parse(dateStr) else { return nil }
         var c = DateComponents()
         c.year = y; c.month = m; c.day = d
         c.hour = Int((Double(minutes) / 60).rounded(.down))
         c.minute = minutes % 60
-        guard let date = calendar.date(from: c) else { return nil }
-        return Self.isoString(date)
+        return calendar.date(from: c)
+    }
+
+    /// geometry.ts `localDateTimeIso`: local `dateStr` at `minutes` since
+    /// midnight, as `toISOString()` writes it. Minutes past 24h roll into
+    /// the next day, as the JS Date constructor does.
+    public func localDateTimeISO(_ dateStr: String, minutes: Int) -> String? {
+        instant(day: dateStr, minutes: minutes).map(Self.isoString)
     }
 
     /// geometry.ts `resizeEndIso` (#181): the block's own start instant plus

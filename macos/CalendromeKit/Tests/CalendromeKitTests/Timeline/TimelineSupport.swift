@@ -11,26 +11,26 @@ enum TL {
     static let week = "2026-10-12"
     /// The sandbox clock: Fri 2026-10-16 07:45 in Chicago.
     static let now = Date(timeIntervalSince1970: 1_792_154_700) // 2026-10-16T12:45:00Z
-    static let chicago = TimelineZone(TimeZone(identifier: "America/Chicago")!)
-    static let utc = TimelineZone(TimeZone(identifier: "UTC")!)
+    static let chicago = ViewerZone(TimeZone(identifier: "America/Chicago")!)
+    static let utc = ViewerZone(TimeZone(identifier: "UTC")!)
 
-    static func zone(_ id: String) -> TimelineZone { TimelineZone(TimeZone(identifier: id)!) }
+    static func zone(_ id: String) -> ViewerZone { ViewerZone(TimeZone(identifier: id)!) }
 
     static func payload(_ name: String = "week") throws -> WeekPayload {
         try JSONDecoder().decode(WeekPayload.self, from: Fixtures.get(name))
     }
 
-    static func meta() throws -> TimelineProjectMeta {
-        TimelineProjectMeta(projects: try JSONDecoder().decode([Project].self, from: Fixtures.get("projects")))
+    static func meta() throws -> ProjectMeta {
+        ProjectMeta(projects: try JSONDecoder().decode([Project].self, from: Fixtures.get("projects")))
     }
 
     static func model(
-        _ payload: WeekPayload? = nil, categoryView: String = "all", now: Date = TL.now,
-        zone: TimelineZone = TL.chicago, dragOrigin: TimelineDragSource? = nil
+        _ payload: WeekPayload? = nil, view: CategoryView = .all, now: Date = TL.now,
+        zone: ViewerZone = TL.chicago, dragOrigin: TimelineDragSource? = nil
     ) throws -> TimelineModel {
         TimelineModel(
             payload: try payload ?? TL.payload(), meta: try meta(), weekStart: week,
-            categoryView: categoryView, now: now, zone: zone, dragOrigin: dragOrigin
+            view: view, now: now, zone: zone, dragOrigin: dragOrigin
         )
     }
 
@@ -44,7 +44,7 @@ enum TL {
 
     static func placement(
         id: Int = 1, taskID: Int? = 10, goalID: Int? = nil, start: String, minutes: Int,
-        title: String? = "Block", project: String? = "acme", zone: TimelineZone = TL.chicago
+        title: String? = "Block", project: String? = "acme", zone: ViewerZone = TL.chicago
     ) -> Placement {
         Placement(
             timeEntryID: id, taskID: taskID, goalID: goalID, startAt: start,

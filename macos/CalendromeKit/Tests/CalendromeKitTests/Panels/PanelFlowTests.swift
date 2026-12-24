@@ -59,7 +59,7 @@ struct PanelFlowTests {
     /// The mutation's call is exactly the recorded request, both as described
     /// (`method` / `path` / `body()`) and as sent; returns the toasts the
     /// recorded response produces.
-    func replay(_ mutation: PanelMutation, _ exchangeName: String, sourceLocation: SourceLocation = #_sourceLocation) async throws -> [ToastSpec] {
+    func replay(_ mutation: Mutation, _ exchangeName: String, sourceLocation: SourceLocation = #_sourceLocation) async throws -> [ToastSpec] {
         let exchange = try Fixtures.exchange(exchangeName)
         let (sent, result) = try await Wire.send(mutation.call, response: exchange.response.body)
         #expect(sent.method == exchange.request.method, sourceLocation: sourceLocation)
@@ -83,7 +83,7 @@ struct PanelFlowTests {
         #expect(toasts == [.info("Completed “LUXE: brand guidelines draft”", undo: .reopenTask(id: 11, status: .scheduled))])
         // The undo is the recorded reopen.
         let undo = try #require(toasts[0].undo)
-        _ = try await replay(PanelMutation(call: undo, toast: nil), "reopen-task")
+        _ = try await replay(Mutation(call: undo, toast: nil), "reopen-task")
     }
 
     @Test("complete: a NEW task reopens to NEW, an IN_PROGRESS one to IN_PROGRESS")
@@ -138,24 +138,24 @@ struct PanelFlowTests {
 
     @Test("complete and skip a habit instance: both undo through reopen")
     func habitInstances() async throws {
-        let done = try await replay(BlockFlows.complete(try instance(14)), "complete-habit-instance")
+        let done = try await replay(TimelinePlanner.completeHabit(try instance(14)).mutation, "complete-habit-instance")
         #expect(done == [.info("Done “Call Aunt Dot”", undo: .reopenHabitInstance(id: 14))])
-        _ = try await replay(PanelMutation(call: try #require(done[0].undo), toast: nil), "reopen-habit-instance")
-        let skipped = try await replay(BlockFlows.skip(try instance(17)), "skip-habit-instance")
+        _ = try await replay(Mutation(call: try #require(done[0].undo), toast: nil), "reopen-habit-instance")
+        let skipped = try await replay(TimelinePlanner.skipHabit(try instance(17)).mutation, "skip-habit-instance")
         #expect(skipped == [.info("Skipped “Morning run”", undo: .reopenHabitInstance(id: 17))])
     }
 
     @Test("skip a placement: undo re-places the task at the deleted span; confirm has no undo")
     func placements() async throws {
         let p = Placement(timeEntryID: 79, taskID: 21, startAt: "2026-10-16T19:30:00Z", endAt: "2026-10-16T20:15:00Z", status: .unconfirmed, durationMinutes: 45, taskTitle: "OPS: timesheets", projectID: "ops")
-        let skipped = try await replay(BlockFlows.skip(p), "skip-placement")
+        let skipped = try await replay(TimelinePlanner.skip(p).mutation, "skip-placement")
         #expect(skipped == [.info("Skipped “OPS: timesheets”", undo: .placeTask(taskID: 21, start: "2026-10-16T19:30:00Z", end: "2026-10-16T20:15:00Z"))])
         // A task-less block has nothing to re-place.
         let block = Placement(timeEntryID: 5, startAt: "2026-10-16T19:30:00Z", endAt: "2026-10-16T20:15:00Z", status: .unconfirmed, durationMinutes: 45, notes: "Deep work")
-        let none = BlockFlows.skip(block).toasts(.skippedPlacement(SkipPlacementResult(deleted: DeletedPlacement(taskID: nil, startAt: "a", endAt: "b"))))
+        let none = TimelinePlanner.skip(block).mutation.toasts(.skippedPlacement(SkipPlacementResult(deleted: DeletedPlacement(taskID: nil, startAt: "a", endAt: "b"))))
         #expect(none == [.info("Skipped “Deep work”")])
         // api.ts confirms with an empty object from the block action.
-        let confirm = BlockFlows.confirm(p)
+        let confirm = TimelinePlanner.confirm(p).mutation
         #expect(confirm.call == .confirmPlacement(id: 79))
         let confirmBody = try #require(try confirm.call.body())
         #expect(try JSON(data: confirmBody) == .object([:]))
@@ -167,7 +167,7 @@ struct PanelFlowTests {
     @Test("place from the picker: a task, a goal block, a habit instance, a project block")
     func place() async throws {
         let zone = try #require(TimeZone(identifier: "America/New_York"))
-        let slot = PlaceSlot(day: "2026-10-16", startISO: "2026-10-16T18:30:00Z", timeZone: zone)
+        let slot = PlaceSlot(day: "2026-10-16", startISO: "2026-10-16T18:30:00Z", zone: ViewerZone(zone))
         #expect(slot.dayLabel == "Oct 16")
         #expect(slot.timeLabel == "2:30 PM")
 
@@ -187,29 +187,29 @@ struct PanelFlowTests {
         #expect(placeTask.toasts(noted).map(\.message) == ["Placed “OPS: timesheets” on Oct 16 2:30 PM", note])
 
         let goal = try #require(week.goals.first { $0.id == 2 })
-        let goalSlot = PlaceSlot(day: "2026-10-18", startISO: "2026-10-18T20:00:00Z", timeZone: zone)
+        let goalSlot = PlaceSlot(day: "2026-10-18", startISO: "2026-10-18T20:00:00Z", zone: ViewerZone(zone))
         let placedGoal = try await replay(PlaceFlows.place(goal: goal, at: goalSlot), "place-goal-block")
         #expect(placedGoal.first == .info("Placed “Learn the Hollow Inn pie” on Oct 18 4:00 PM", undo: .skipPlacement(id: 83)))
 
         let habit = try #require(week.habitScores.first { $0.habitID == 3 })
-        let habitSlot = PlaceSlot(day: "2026-10-17", startISO: "2026-10-17T11:00:00Z", timeZone: zone)
+        let habitSlot = PlaceSlot(day: "2026-10-17", startISO: "2026-10-17T11:00:00Z", zone: ViewerZone(zone))
         let placedHabit = try await replay(PlaceFlows.place(habit: habit, at: habitSlot), "place-habit-instance")
         #expect(placedHabit.first == .info("Placed “Morning run” on Oct 17 7:00 AM", undo: .unplaceHabitInstance(id: 37)))
 
-        let blockSlot = PlaceSlot(day: "2026-10-16", startISO: "2026-10-16T15:30:00Z", timeZone: zone)
+        let blockSlot = PlaceSlot(day: "2026-10-16", startISO: "2026-10-16T15:30:00Z", zone: ViewerZone(zone))
         let row = PickerRow(key: "p-luxe", title: "Aurelia Luxe rebrand", projectID: "luxe", durationMinutes: 60, item: .project(BlockProject(projectID: "luxe", name: "Aurelia Luxe rebrand")))
         let placedBlock = try await replay(PlaceFlows.place(row: row, at: blockSlot), "place-block-project")
         #expect(placedBlock.first == .info("Placed a Aurelia Luxe rebrand block on Oct 16 11:30 AM", undo: .skipPlacement(id: 84)))
     }
 
-    @Test("a slot from a local day and minutes sends canonical UTC")
+    @Test("a slot from a local day and minutes sends the instant as toISOString() writes it")
     func slot() throws {
         let zone = try #require(TimeZone(identifier: "America/New_York"))
-        let slot = try #require(PlaceSlot(day: "2026-10-14", startMinutes: 9 * 60, timeZone: zone))
-        #expect(slot.startISO == "2026-10-14T13:00:00Z")
+        let slot = try #require(PlaceSlot(day: "2026-10-14", startMinutes: 9 * 60, zone: ViewerZone(zone)))
+        #expect(slot.startISO == "2026-10-14T13:00:00.000Z")
         #expect(slot.timeLabel == "9:00 AM")
-        let winter = try #require(PlaceSlot(day: "2026-12-01", startMinutes: 9 * 60 + 15, timeZone: zone))
-        #expect(winter.startISO == "2026-12-01T14:15:00Z")
+        let winter = try #require(PlaceSlot(day: "2026-12-01", startMinutes: 9 * 60 + 15, zone: ViewerZone(zone)))
+        #expect(winter.startISO == "2026-12-01T14:15:00.000Z")
     }
 
     @Test("a rail row dragged onto the grid: projects place an hour, goals their chunk, habits nothing")
@@ -236,7 +236,7 @@ struct PanelFlowTests {
         let back = try await replay(EnvelopeFlows.unsnooze(row, week: weekStart), "unsnooze-envelope")
         #expect(back == [.info("“Morning run” is back for this week")])
         // The undo of a snooze is that same unsnooze.
-        _ = try await replay(PanelMutation(call: try #require(snoozed[0].undo), toast: nil), "unsnooze-envelope")
+        _ = try await replay(Mutation(call: try #require(snoozed[0].undo), toast: nil), "unsnooze-envelope")
     }
 
     @Test("a snooze that cascades names how many activities went with it")
@@ -295,7 +295,7 @@ struct PanelFlowTests {
     @Test("an explicit null assignment is still sent as null")
     func assignNull() async throws {
         let call = APICall.assignEnvelope(envelopeType: .goal, envelopeID: "2", week: weekStart, minutes: nil)
-        _ = try await replay(PanelMutation(call: call, toast: nil), "assign-envelope-null")
+        _ = try await replay(Mutation(call: call, toast: nil), "assign-envelope-null")
     }
 
     @Test("cover an overspent cap from a donor: request, toast, reverse-pull undo")
@@ -332,14 +332,14 @@ struct PanelFlowTests {
         let recorded = try Fixtures.exchange("pull-envelope-from-supply")
         #expect(try recorded.request.ref("from") == nil)
         let call = APICall.pullEnvelope(week: weekStart, from: nil, to: EnvelopeRef(type: .project, id: "pitch"), minutes: 30, note: nil)
-        _ = try await replay(PanelMutation(call: call, toast: nil), "pull-envelope-from-supply")
+        _ = try await replay(Mutation(call: call, toast: nil), "pull-envelope-from-supply")
 
         let moves = try Fixtures.decode(MovesPayload.self, get: "moves-after-writes").moves
         #expect(!moves.isEmpty)
         let model = BudgetViewModel(weekStart: weekStart, envelopes: week.envelopes, supply: week.supply, moves: moves, meta: meta, view: .work)
         #expect(model.noMovesText == nil)
         for (row, move) in zip(model.moves, moves) {
-            #expect(row.minutes == PanelFormat.hours(move.minutes))
+            #expect(row.minutes == Format.hours(move.minutes))
             let undo = model.undo(move)
             guard case let .pullEnvelope(week, from, to, minutes, note) = undo.call else { Issue.record("undo is not a pull"); continue }
             #expect(week == move.weekStart)
@@ -481,6 +481,9 @@ struct PanelFlowTests {
         .snoozeEnvelope(envelopeType: .habit, envelopeID: "3", week: "2026-10-12"), .unsnoozeEnvelope(envelopeType: .habit, envelopeID: "3", week: "2026-10-12"),
         .setWeekMode(week: "2026-10-12", mode: .perfect, confirmCeilings: nil), .setWeekMode(week: "2026-10-12", mode: .light, confirmCeilings: ["luxe"]),
         .lockWeek(week: "2026-10-12"),
+        .movePlacement(id: 59, start: "2026-10-15T20:00:00.000Z"),
+        .movePlacement(id: 59, start: "2026-10-15T20:00:00Z", end: "2026-10-15T21:00:00.000Z"),
+        .moveHabitInstance(id: 13, start: "2026-10-18T14:00:00.000Z"),
     ])
     func describes(_ call: APICall) async throws {
         // The response does not decode; only the request matters here.

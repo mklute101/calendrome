@@ -6,10 +6,10 @@ import Foundation
 import Testing
 @testable import CalendromeKit
 
-@Suite("Timeline day buckets")
-struct TimelineWeekDaysTests {
-    private func days(_ payload: WeekPayload) -> [TimelineDayBucket] {
-        TimelineWeekDays.buildDays(payload, weekStart: "2026-07-13", zone: TL.chicago)
+@Suite("Week day buckets")
+struct WeekDaysTests {
+    private func days(_ payload: WeekPayload) -> [DayBucket] {
+        WeekDays.buildDays(payload, weekStart: "2026-07-13", zone: TL.chicago)
     }
 
     // MARK: tests/gui-weekdays-tz.test.ts
@@ -65,9 +65,9 @@ struct TimelineWeekDaysTests {
     @Test("a SKIPPED habit instance never renders or counts")
     func skippedHabit() throws {
         var payload = try TL.payload()
-        let before = TimelineWeekDays.buildDays(payload, weekStart: TL.week, zone: TL.chicago)
+        let before = WeekDays.buildDays(payload, weekStart: TL.week, zone: TL.chicago)
         payload.habitInstances[1].status = .skipped // Tue morning run, 30 min
-        let after = TimelineWeekDays.buildDays(payload, weekStart: TL.week, zone: TL.chicago)
+        let after = WeekDays.buildDays(payload, weekStart: TL.week, zone: TL.chicago)
         #expect(after[1].habits.count == before[1].habits.count - 1)
         #expect(after[1].totalMin == before[1].totalMin - 30)
     }
@@ -75,7 +75,7 @@ struct TimelineWeekDaysTests {
     @Test("buckets match JS on the demo week", arguments: TimelineGolden.zones)
     func bucketsMatchJS(tz: String) throws {
         let zone = TL.zone(tz)
-        let got = TimelineWeekDays.buildDays(try TL.payload(), weekStart: TL.week, zone: zone)
+        let got = WeekDays.buildDays(try TL.payload(), weekStart: TL.week, zone: zone)
         let want = try Golden.objects(tz, "days")
         #expect(got.count == 7)
         for (g, w) in zip(got, want) {
@@ -94,11 +94,11 @@ struct TimelineWeekDaysTests {
     @Test("findOverlap matches JS across the demo week", arguments: TimelineGolden.zones)
     func overlapMatchesJS(tz: String) throws {
         let zone = TL.zone(tz)
-        let days = TimelineWeekDays.buildDays(try TL.payload(), weekStart: TL.week, zone: zone)
+        let days = WeekDays.buildDays(try TL.payload(), weekStart: TL.week, zone: zone)
         var clashes = 0
         for row in try Golden.rows(tz, "overlaps") {
             let (day, s, e) = (Golden.int(row[0]), Golden.int(row[1]), Golden.int(row[2]))
-            let got = TimelineWeekDays.findOverlap(in: days[day], startMin: s, endMin: e, zone: zone)
+            let got = WeekDays.findOverlap(in: days[day], startMin: s, endMin: e, zone: zone)
             #expect(got == row[3] as? String, "\(tz) day \(day) \(s)-\(e)")
             if got != nil { clashes += 1 }
         }
@@ -107,38 +107,38 @@ struct TimelineWeekDaysTests {
 
     @Test("a moving block does not collide with itself")
     func overlapExcludesSelf() throws {
-        let days = TimelineWeekDays.buildDays(try TL.payload(), weekStart: TL.week, zone: TL.chicago)
+        let days = WeekDays.buildDays(try TL.payload(), weekStart: TL.week, zone: TL.chicago)
         let fri = days[4]
         // Entry 58 sits 12:00-13:30 in Chicago.
-        #expect(TimelineWeekDays.findOverlap(in: fri, startMin: 720, endMin: 780, zone: TL.chicago) == "LUXE: handoff notes")
-        #expect(TimelineWeekDays.findOverlap(in: fri, startMin: 720, endMin: 780, excludeEntryID: 58, zone: TL.chicago) == nil)
+        #expect(WeekDays.findOverlap(in: fri, startMin: 720, endMin: 780, zone: TL.chicago) == "LUXE: handoff notes")
+        #expect(WeekDays.findOverlap(in: fri, startMin: 720, endMin: 780, excludeEntryID: 58, zone: TL.chicago) == nil)
         // Touching edges do not overlap.
-        #expect(TimelineWeekDays.findOverlap(in: fri, startMin: 660, endMin: 720, excludeEntryID: nil, zone: TL.chicago) == nil)
+        #expect(WeekDays.findOverlap(in: fri, startMin: 660, endMin: 720, excludeEntryID: nil, zone: TL.chicago) == nil)
         // A goal block has no task title: it reads "placement".
-        #expect(TimelineWeekDays.findOverlap(in: fri, startMin: 990, endMin: 1020, zone: TL.chicago) == "placement")
+        #expect(WeekDays.findOverlap(in: fri, startMin: 990, endMin: 1020, zone: TL.chicago) == "placement")
         // A habit excludes itself by its linked entry.
         let sat = days[5]
-        #expect(TimelineWeekDays.findOverlap(in: sat, startMin: 480, endMin: 510, zone: TL.chicago) == "Saturday farmers market")
-        #expect(TimelineWeekDays.findOverlap(in: sat, startMin: 480, endMin: 510, excludeEntryID: 60, zone: TL.chicago) == nil)
+        #expect(WeekDays.findOverlap(in: sat, startMin: 480, endMin: 510, zone: TL.chicago) == "Saturday farmers market")
+        #expect(WeekDays.findOverlap(in: sat, startMin: 480, endMin: 510, excludeEntryID: 60, zone: TL.chicago) == nil)
     }
 
     @Test("goal chips match JS; labels fall back task, goal, notes, untitled")
     func labels() throws {
         let payload = try TL.payload()
         let chips = try #require(try Golden.zone("UTC")["goalChips"] as? [String])
-        #expect(payload.goals.map { TimelineWeekDays.goalChip($0.progress) } == chips)
-        #expect(TimelineWeekDays.placementLabel(taskTitle: "T", goalTitle: "G", notes: "N") == "T")
-        #expect(TimelineWeekDays.placementLabel(taskTitle: nil, goalTitle: "G", notes: "N") == "G")
-        #expect(TimelineWeekDays.placementLabel(taskTitle: nil, goalTitle: nil, notes: "N") == "N")
-        #expect(TimelineWeekDays.placementLabel(taskTitle: nil, goalTitle: nil, notes: nil) == "(untitled)")
+        #expect(payload.goals.map { WeekDays.goalChip($0.progress) } == chips)
+        #expect(WeekDays.placementLabel(taskTitle: "T", goalTitle: "G", notes: "N") == "T")
+        #expect(WeekDays.placementLabel(taskTitle: nil, goalTitle: "G", notes: "N") == "G")
+        #expect(WeekDays.placementLabel(taskTitle: nil, goalTitle: nil, notes: "N") == "N")
+        #expect(WeekDays.placementLabel(taskTitle: nil, goalTitle: nil, notes: nil) == "(untitled)")
     }
 
     @Test("the category filter keeps unassigned rows and drops the other category")
     func filter() throws {
         let payload = try TL.payload()
         let meta = try TL.meta()
-        let work = TimelineWeekDays.filter(payload, categoryView: "work", meta: meta)
-        let personal = TimelineWeekDays.filter(payload, categoryView: "personal", meta: meta)
+        let work = CategoryView(rawValue: "work").filter(payload, meta: meta)
+        let personal = CategoryView(rawValue: "personal").filter(payload, meta: meta)
         #expect(work.placements.map(\.timeEntryID) == [58, 59, 78])
         #expect(personal.placements.map(\.timeEntryID) == [73, 67, 68])
         #expect(work.placements.count + personal.placements.count == payload.placements.count)
@@ -149,7 +149,7 @@ struct TimelineWeekDaysTests {
         #expect(work.envelopes == payload.envelopes)
         var unassigned = payload
         unassigned.placements[0].projectID = nil
-        #expect(TimelineWeekDays.filter(unassigned, categoryView: "personal", meta: meta).placements.map(\.timeEntryID).contains(58))
+        #expect(CategoryView(rawValue: "personal").filter(unassigned, meta: meta).placements.map(\.timeEntryID).contains(58))
     }
 
     @Test("overdue cues: started and still unconfirmed / planned")
@@ -157,15 +157,15 @@ struct TimelineWeekDaysTests {
         let payload = try TL.payload()
         let z = TL.chicago
         let meeting = try #require(payload.calendarEvents.first { $0.id == "w3-pitch-final" }) // 14:00Z, UNCONFIRMED
-        #expect(!TimelineWeekDays.isOverdue(meeting, now: TL.now, zone: z))
-        #expect(TimelineWeekDays.isOverdue(meeting, now: TL.now.addingTimeInterval(2 * 3600), zone: z))
+        #expect(!WeekDays.isOverdue(meeting, now: TL.now, zone: z))
+        #expect(WeekDays.isOverdue(meeting, now: TL.now.addingTimeInterval(2 * 3600), zone: z))
         let confirmed = try #require(payload.calendarEvents.first { $0.status == .confirmed })
-        #expect(!TimelineWeekDays.isOverdue(confirmed, now: TL.now.addingTimeInterval(86_400 * 30), zone: z))
+        #expect(!WeekDays.isOverdue(confirmed, now: TL.now.addingTimeInterval(86_400 * 30), zone: z))
         let planned = try #require(payload.habitInstances.first { $0.id == 17 }) // Tue, PLANNED
-        #expect(TimelineWeekDays.isOverdue(planned, now: TL.now, zone: z))
+        #expect(WeekDays.isOverdue(planned, now: TL.now, zone: z))
         let complete = try #require(payload.habitInstances.first { $0.id == 16 })
-        #expect(!TimelineWeekDays.isOverdue(complete, now: TL.now, zone: z))
-        #expect(!TimelineWeekDays.isOverdue(payload.placements[0], now: TL.now, zone: z))
-        #expect(TimelineWeekDays.isOverdue(payload.placements[0], now: TL.now.addingTimeInterval(5 * 3600), zone: z))
+        #expect(!WeekDays.isOverdue(complete, now: TL.now, zone: z))
+        #expect(!WeekDays.isOverdue(payload.placements[0], now: TL.now, zone: z))
+        #expect(WeekDays.isOverdue(payload.placements[0], now: TL.now.addingTimeInterval(5 * 3600), zone: z))
     }
 }

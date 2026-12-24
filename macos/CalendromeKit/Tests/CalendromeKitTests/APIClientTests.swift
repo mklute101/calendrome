@@ -10,12 +10,12 @@ struct APIClientTests {
     // MARK: - Base URL and port (src/gui/launcher.ts guiPort)
 
     @Test func portResolution() {
-        #expect(CalendromeAPI.port(environment: [:]) == 3737)
+        #expect(CalendromeAPI.port(environment: [:]) == CalendromeAPI.defaultPort)
         #expect(CalendromeAPI.port(environment: ["PORT": "3838"]) == 3838)
         #expect(CalendromeAPI.port(environment: ["CALENDROME_GUI_PORT": "4000", "PORT": "3838"]) == 4000)
-        #expect(CalendromeAPI.port(environment: ["PORT": "not-a-port"]) == 3737)
-        #expect(CalendromeAPI.port(environment: ["PORT": "70000"]) == 3737)
-        #expect(CalendromeAPI.defaultBaseURL(environment: [:]).absoluteString == "http://127.0.0.1:3737")
+        #expect(CalendromeAPI.port(environment: ["PORT": "not-a-port"]) == CalendromeAPI.defaultPort)
+        #expect(CalendromeAPI.port(environment: ["PORT": "70000"]) == CalendromeAPI.defaultPort)
+        #expect(CalendromeAPI.defaultBaseURL(environment: [:]).absoluteString == "http://127.0.0.1:\(CalendromeAPI.defaultPort)")
         #expect(CalendromeAPI.defaultBaseURL(environment: ["PORT": "3841"]).absoluteString == "http://127.0.0.1:3841")
     }
 

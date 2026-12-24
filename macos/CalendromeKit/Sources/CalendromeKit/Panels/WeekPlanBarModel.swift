@@ -186,8 +186,8 @@ public enum WeekPlanFlows {
     /// ceilings come back under `needsConfirmation`, untouched; a second
     /// call names the ticked ones in `confirmCeilings`. After a success set
     /// the pending state to `PendingMode(mode:result:)`.
-    public static func setMode(_ mode: WeekMode, week: String, confirmCeilings: [String]? = nil) -> PanelMutation {
-        PanelMutation(call: .setWeekMode(week: week, mode: mode, confirmCeilings: confirmCeilings)) { result in
+    public static func setMode(_ mode: WeekMode, week: String, confirmCeilings: [String]? = nil) -> Mutation {
+        Mutation(call: .setWeekMode(week: week, mode: mode, confirmCeilings: confirmCeilings)) { result in
             guard case let .weekMode(res) = result else { return [] }
             return [.info(Copy.Toast.modeApplied(
                 Copy.Plan.mode(mode),
@@ -199,7 +199,7 @@ public enum WeekPlanFlows {
     }
 
     /// "Scale selected": the same call, naming the ticked ceilings.
-    public static func confirmCeilings(_ confirm: PlanConfirmModel, week: String) -> PanelMutation {
+    public static func confirmCeilings(_ confirm: PlanConfirmModel, week: String) -> Mutation {
         setMode(confirm.mode, week: week, confirmCeilings: confirm.pickedIDs)
     }
 
@@ -210,7 +210,7 @@ public enum WeekPlanFlows {
     }
 
     /// `lockWeek`: snapshots the week's intent.
-    public static func lock(week: String) -> PanelMutation {
-        PanelMutation(call: .lockWeek(week: week), toast: .info(Copy.Toast.weekLocked))
+    public static func lock(week: String) -> Mutation {
+        Mutation(call: .lockWeek(week: week), toast: .info(Copy.Toast.weekLocked))
     }
 }

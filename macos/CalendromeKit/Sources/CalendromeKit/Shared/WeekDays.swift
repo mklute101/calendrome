@@ -1,11 +1,13 @@
 // Port of src/gui/app/lib/weekdays.ts: week payload -> per-day buckets
-// (buildDays), the category filter (filterWeekData), the "needs review"
-// cues, block labels, the goal chip and the warn-don't-block overlap check.
+// (buildDays), the "needs review" cues, block labels, the goal chip and
+// the warn-don't-block overlap check. `filterWeekData` is
+// `CategoryView.filter` (CategoryView.swift). Shared by the timeline and
+// the compact grid.
 
 import Foundation
 
 /// One rendered day of the week.
-public struct TimelineDayBucket: Sendable, Hashable {
+public struct DayBucket: Sendable, Hashable {
     public var date: String
     public var placed: [Placement] = []
     public var deadlines: [TaskItem] = []
@@ -24,7 +26,7 @@ public struct TimelineDayBucket: Sendable, Hashable {
     }
 }
 
-public enum TimelineWeekDays {
+public enum WeekDays {
     /// A due that is a date, not an instant: a plain date or a UTC-midnight stamp.
     private static var dateOnlyDue: Regex<(Substring, Substring?, Substring?, Substring?)> {
         /^\d{4}-\d{2}-\d{2}(T00:00(:00(\.\d+)?)?Z)?$/
@@ -32,15 +34,15 @@ public enum TimelineWeekDays {
 
     /// weekdays.ts `dueDay`: the calendar day a `task.due` names. A due
     /// with a real time is an instant and buckets like one.
-    public static func dueDay(_ due: String, zone: TimelineZone) -> String? {
+    public static func dueDay(_ due: String, zone: ViewerZone) -> String? {
         (try? dateOnlyDue.wholeMatch(in: due)) != nil ? String(due.prefix(10)) : zone.localDay(due)
     }
 
     /// weekdays.ts `buildDays`. Entries bucket by the viewer's LOCAL day
     /// (#82), never the raw UTC date. `task.due` never positions a block
     /// (#79): an unplaced task due in the week is a deadline marker only.
-    public static func buildDays(_ data: WeekPayload, weekStart: String, zone: TimelineZone) -> [TimelineDayBucket] {
-        var days = (0..<7).map { TimelineDayBucket(date: TimelineZone.addDays(weekStart, $0)) }
+    public static func buildDays(_ data: WeekPayload, weekStart: String, zone: ViewerZone) -> [DayBucket] {
+        var days = (0..<7).map { DayBucket(date: ViewerZone.addDays(weekStart, $0)) }
         func index(_ day: String?) -> Int? {
             guard let day else { return nil }
             return days.firstIndex { $0.date == day }
@@ -83,46 +85,23 @@ public enum TimelineWeekDays {
         return days
     }
 
-    /// weekdays.ts `filterWeekData`: the server returns everything, the
-    /// client drops what the category view hides. `work` is the
-    /// screen-share-safe default; unassigned items always show.
-    public static func filter(_ data: WeekPayload, categoryView: String, meta: TimelineProjectMeta) -> WeekPayload {
-        if categoryView == "all" { return data }
-        func visible(_ projectID: String?) -> Bool {
-            guard let projectID, !projectID.isEmpty else { return true }
-            return meta.categoryID(of: projectID) == categoryView
-        }
-        var out = data
-        out.tasks = data.tasks.filter { visible($0.projectID) }
-        out.habitInstances = data.habitInstances.filter { visible($0.projectID) }
-        out.placements = data.placements.filter { visible($0.projectID) }
-        out.timeLogs = data.timeLogs.filter { visible($0.projectID) }
-        out.calendarEvents = data.calendarEvents.filter { visible($0.projectID) }
-        out.budgets = data.budgets.filter { visible($0.projectID) }
-        out.goals = data.goals.filter { visible($0.projectID) }
-        out.habitScores = data.habitScores.filter { visible($0.projectID) }
-        // The SPA writes `agent_lane: []` even when the server sent none.
-        out.agentLane = data.agentLaneItems.filter { visible($0.projectID) }
-        return out
-    }
-
     // MARK: "Needs review" cues
 
     /// A gcal-sync event whose start has passed while still UNCONFIRMED.
-    public static func isOverdue(_ ce: CalendarEvent, now: Date, zone: TimelineZone) -> Bool {
+    public static func isOverdue(_ ce: CalendarEvent, now: Date, zone: ViewerZone) -> Bool {
         ce.status == .unconfirmed && started(ce.start, now: now, zone: zone)
     }
 
-    public static func isOverdue(_ p: Placement, now: Date, zone: TimelineZone) -> Bool {
+    public static func isOverdue(_ p: Placement, now: Date, zone: ViewerZone) -> Bool {
         p.status == .unconfirmed && started(p.startAt, now: now, zone: zone)
     }
 
     /// Same cue for habit instances (#118): started but neither done nor skipped.
-    public static func isOverdue(_ hi: HabitInstance, now: Date, zone: TimelineZone) -> Bool {
+    public static func isOverdue(_ hi: HabitInstance, now: Date, zone: ViewerZone) -> Bool {
         hi.status == .planned && started(hi.startAt, now: now, zone: zone)
     }
 
-    private static func started(_ iso: String, now: Date, zone: TimelineZone) -> Bool {
+    private static func started(_ iso: String, now: Date, zone: ViewerZone) -> Bool {
         guard let start = zone.date(iso) else { return false }
         return start < now
     }
@@ -134,7 +113,7 @@ public enum TimelineWeekDays {
     /// timeline, toasts and the drag ghost so a block never changes name
     /// mid-gesture.
     public static func placementLabel(taskTitle: String?, goalTitle: String?, notes: String?) -> String {
-        taskTitle ?? goalTitle ?? notes ?? "(untitled)"
+        taskTitle ?? goalTitle ?? notes ?? Copy.Compact.untitled
     }
 
     public static func label(_ p: Placement) -> String {
@@ -151,8 +130,8 @@ public enum TimelineWeekDays {
         let (done, target) = progress.flavor == .byDate
             ? (progress.confirmedMinutes, progress.targetMinutes)
             : (progress.weekConfirmed, progress.weeklyAsk)
-        func h(_ m: Int) -> String { TimelineFormat.oneDecimal(Double(m) / 60) }
-        return "\(h(done))/\(h(target))h"
+        func h(_ m: Int) -> String { JSNumber.trimmed(Double(m) / 60, 1) }
+        return Copy.Compact.goalChip(h(done), h(target))
     }
 
     // MARK: Overlap
@@ -162,11 +141,11 @@ public enum TimelineWeekDays {
     /// mentions what it collides with. A moving block excludes itself by
     /// its time_entry id.
     public static func findOverlap(
-        in day: TimelineDayBucket,
+        in day: DayBucket,
         startMin: Int,
         endMin: Int,
         excludeEntryID: Int? = nil,
-        zone: TimelineZone
+        zone: ViewerZone
     ) -> String? {
         var spans: [(start: Int, end: Int, label: String)] = []
         for p in day.placed {
