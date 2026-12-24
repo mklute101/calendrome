@@ -235,9 +235,15 @@ public final class AppScript {
             }
             guard written else { throw Failure("could not write \(path)") }
         default:
-            throw Failure("unknown step")
+            guard let extra = Self.extraSteps[words[0]] else { throw Failure("unknown step") }
+            try await extra(context, args)
         }
     }
+
+    /// Steps and `expect` keys a feature adds (the Shell: onboarding,
+    /// the database choice, Connect).
+    public static var extraSteps: [String: @MainActor (AppContext, [String]) async throws -> Void] = [:]
+    public static var extraValues: [String: @MainActor (AppContext) -> String] = [:]
 
     /// Waits for writes and loads to finish (5 seconds at most), then one
     /// more beat for the views.
@@ -277,7 +283,9 @@ public final class AppScript {
         case "today": return context.clock.today
         case "terminal-requests":
             return String((context.terminal as? PendingTerminalBridge)?.requests.count ?? context.terminal.sessions.count)
-        default: throw Failure("unknown key")
+        default:
+            guard let extra = Self.extraValues[key] else { throw Failure("unknown key") }
+            return extra(context)
         }
     }
 

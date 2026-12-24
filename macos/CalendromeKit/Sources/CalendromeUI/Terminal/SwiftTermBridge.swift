@@ -339,6 +339,11 @@ public final class SwiftTermBridge: TerminalBridge {
     /// A planner skill: runs at once, or opens the composer when the
     /// skill wants a sentence.
     public func launch(_ quick: ClaudeQuickLaunch, sentence: String? = nil) {
+        // Without the plugin the skill is an unknown command in that session.
+        if let context, ShellServices.of(context).claude.blocksSkills {
+            ShellServices.of(context).offerConnect()
+            return
+        }
         if quick.takesSentence, sentence == nil {
             composer = Composer(mode: .quick(quick), chip: quick.slashCommand, placeholder: quick.placeholder)
             reveal()
@@ -360,6 +365,11 @@ public final class SwiftTermBridge: TerminalBridge {
     /// "Ask Claude about this": opens the composer on the subject, so the
     /// user says what they want. A `question` sends at once.
     public func ask(about subject: ClaudeSubject, question: String? = nil) {
+        // Without the MCP server Claude cannot see the week it is asked about.
+        if let context, ShellServices.of(context).claude.blocksQuestions {
+            ShellServices.of(context).offerConnect()
+            return
+        }
         if let question {
             claude(prompt: prompt(about: subject, question: question))
         } else {

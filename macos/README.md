@@ -101,6 +101,30 @@ The script vocabulary (`route`, `drag`, `click-slot`, `pick`, `task`,
 under "The automation script". Single views render offscreen from
 fixtures with `swift run calendrome-snap --list`.
 
+## The downloaded app
+
+With a server at `Calendrome.app/Contents/Resources/server/` the app needs no
+checkout and no system node: it starts that server on
+`~/Library/Application Support/Calendrome/calendrome.db` (or the database
+picked in onboarding / Settings > Server), and Settings > Claude connects
+Claude Code to it. Details, the split-brain warnings and the ownership rules:
+SHELL.md, "The server inside the app, the database, Claude Code".
+
+To try it from a developer build, stage the layout and point the app at it,
+with everything else throwaway:
+
+```sh
+STAGE=/tmp/calendrome-stage
+mkdir -p $STAGE/server && cp "$(command -v node)" $STAGE/server/node
+cp -R dist package.json $STAGE/server/ && ln -s "$PWD/node_modules" $STAGE/server/node_modules
+echo dev > $STAGE/server/VERSION
+CALENDROME_BUNDLED_SERVER_DIR=$STAGE/server CALENDROME_APP_SUPPORT_DIR=$STAGE/support \
+CALENDROME_GUI_PORT=3861 CLAUDE_CONFIG_DIR=$STAGE/claude \
+  macos/build/CalendromeSandbox.app/Contents/MacOS/Calendrome --defaults-suite dev.calendrome.mac.sandbox.stage
+```
+
+The server it starts outlives the app: its pid is in `$STAGE/support/server-3861.json`.
+
 ## Rehearse onboarding
 
 ```sh
@@ -130,7 +154,7 @@ is granted).
 | Window frame and split positions | the same domain, AppKit's own `NSWindow Frame ...` keys. `run-sandbox.sh` runs the copy whose domain is `dev.calendrome.mac.sandbox`; the real bundle started by hand with a sandbox flag writes them to `dev.calendrome.mac` and undoes exactly those keys on quit, Ctrl-C or `kill` (not on a crash or `kill -9`) |
 | Widget data | `~/Library/Application Support/Calendrome/Widgets/snapshot.json` (`CALENDROME_WIDGET_DIR` redirects it) |
 | Planner data | the server's database; the app holds none |
-| Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr) |
+| Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_APP_SUPPORT_DIR`, `CALENDROME_BUNDLED_SERVER_DIR`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr) |
 
 Reset everything: `defaults delete dev.calendrome.mac`, or launch once
 with `--reset-defaults`.

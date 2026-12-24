@@ -74,7 +74,8 @@ final class FakeServerWorld: @unchecked Sendable {
     ) -> SupervisorStep {
         ServerSupervisorLogic.decide(
             probe: probe, endpoint: ServerEndpoint(port: port, repoDirectory: repo, databasePath: db),
-            autoStart: autoStart, scriptExists: scriptExists, node: node,
+            source: repo.map { .checkout($0, origin: .override) },
+            autoStart: autoStart, scriptExists: scriptExists, node: node, database: db,
             baseEnvironment: environment, sandboxed: sandboxed, log: Self.log
         )
     }

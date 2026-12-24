@@ -7,16 +7,17 @@ import Observation
 import CalendromeKit
 
 public enum OnboardingStep: String, Sendable, Hashable, CaseIterable, Identifiable {
-    case welcome, server, setup, notifications, claude, handoff
+    case welcome, database, server, setup, notifications, claude, handoff
     public var id: String { rawValue }
 
     public var symbol: String {
         switch self {
         case .welcome: "calendar.day.timeline.left"
+        case .database: "externaldrive"
         case .server: "bolt.horizontal.circle"
         case .setup: "square.stack.3d.up"
         case .notifications: "bell.badge"
-        case .claude: "folder.badge.gearshape"
+        case .claude: "link"
         case .handoff: "sparkles"
         }
     }
@@ -25,9 +26,14 @@ public enum OnboardingStep: String, Sendable, Hashable, CaseIterable, Identifiab
 public enum OnboardingFlow {
     /// The steps worth showing. A server that already answers and
     /// notifications that are already allowed are not asked about again.
-    public static func steps(serverReady: Bool, notifications: NotificationAuthorization) -> [OnboardingStep] {
+    /// The database is asked about once: when nothing was ever chosen
+    /// and the app brings its own server (a checkout runs on its own file).
+    public static func steps(
+        serverReady: Bool, notifications: NotificationAuthorization, databaseNeeded: Bool = false
+    ) -> [OnboardingStep] {
         OnboardingStep.allCases.filter { step in
             switch step {
+            case .database: databaseNeeded
             case .server: !serverReady
             case .notifications: notifications != .authorized
             default: true
@@ -113,6 +119,16 @@ public struct OnboardingSummary: Sendable, Hashable {
     }
 }
 
+/// The answer to "start fresh, or use a database you already have".
+public enum DatabaseChoice: Sendable, Hashable {
+    /// The default file in Application Support.
+    case fresh
+    /// A file the user picked.
+    case existing(String)
+    /// A server was already running: use what it has open.
+    case running(String)
+}
+
 public enum ClaudeLookup: Sendable, Hashable {
     case looking
     case found(String)
@@ -130,6 +146,7 @@ public final class OnboardingModel {
     public private(set) var movedBack = false
     public var claudeDirectory: URL
     public var claude: ClaudeLookup = .looking
+    public var databaseChoice: DatabaseChoice = .fresh
     /// Onboarding had already been finished when this run began (Help >
     /// Replay Onboarding): the welcome speaks to someone who knows the app.
     public private(set) var isReplay = false
@@ -185,6 +202,8 @@ public final class OnboardingModel {
         movedBack = false
         notificationAnswer = nil
         claudeDirectory = context.endpoint.claudeDirectory
+        databaseChoice = services?.supervisor.state.database.map(DatabaseChoice.running) ?? .fresh
+        Task { await services?.claude.refresh() }
         Task {
             await services?.notifications.refreshAuthorization()
             await loadSummary()
@@ -198,14 +217,57 @@ public final class OnboardingModel {
             // Decide once, on the way in, so a step never vanishes under the pointer.
             steps = OnboardingFlow.steps(
                 serverReady: services?.supervisor.state.isUsable ?? context.store.reachability.isUp,
-                notifications: services?.notifications.authorization ?? .notDetermined
+                notifications: services?.notifications.authorization ?? .notDetermined,
+                databaseNeeded: databaseNeeded
             )
+            databaseChoice = services?.supervisor.state.database.map(DatabaseChoice.running) ?? databaseChoice
+        }
+        if step == .database {
+            guard canLeaveDatabase else { return }
+            applyDatabaseChoice()
         }
         guard let next = OnboardingFlow.step(after: step, in: steps) else { return }
         movedBack = false
         step = next
         if next == .setup { Task { await loadSummary() } }
         if next == .server { Task { await context.supervisor.ensureRunning() } }
+    }
+
+    /// Nothing chosen yet and the server is the one inside the app.
+    public var databaseNeeded: Bool {
+        guard let context, let supervisor = services?.supervisor else { return false }
+        return context.endpoint.databaseOrigin == .fallback && supervisor.source?.isBundled == true
+    }
+
+    /// Where "start fresh" would put the file; nil when this launch has nowhere.
+    public var freshDatabase: String? { previewFresh ?? services?.supervisor.support?.defaultDatabase.path }
+    /// A snapshot's stand-in for the Application Support path.
+    @ObservationIgnored var previewFresh: String?
+
+    public var freshDatabaseExists: Bool {
+        freshDatabase.map { FileManager.default.fileExists(atPath: $0) } ?? false
+    }
+
+    /// False while the choice names nothing usable.
+    public var canLeaveDatabase: Bool {
+        switch databaseChoice {
+        case .fresh: freshDatabase != nil
+        case .existing(let path): FileManager.default.fileExists(atPath: path)
+        case .running: true
+        }
+    }
+
+    /// Names the file to the server. Nothing is copied, moved or created here.
+    private func applyDatabaseChoice() {
+        guard let context, let supervisor = services?.supervisor else { return }
+        let path: String? = switch databaseChoice {
+        case .fresh: freshDatabase
+        case .existing(let path), .running(let path): path
+        }
+        guard let path else { return }
+        // Set before the server step asks for the server.
+        context.endpoint.chooseDatabase(path, prefs: context.prefs)
+        Task { await supervisor.chooseDatabase(path) }
     }
 
     public func back() {
@@ -259,6 +321,9 @@ public final class OnboardingModel {
         }
         context.layout.completeOnboarding()
         context.router.go(.timeline)
+        startWaitingServer()
+        // Without the plugin a skill has nowhere to land: just the week.
+        guard services?.claude.blocksSkills != true else { return }
         switch handoff {
         case .onboard: services?.openClaude(prompt: ShellCopy.Onboarding.onboardPrompt)
         case .plan: services?.openClaude(prompt: ShellCopy.Onboarding.weekPrompt)
@@ -276,5 +341,12 @@ public final class OnboardingModel {
             context.endpoint.save(to: context.prefs)
         }
         context.layout.completeOnboarding()
+        startWaitingServer()
+    }
+
+    /// Setup ended without the database step: the server starts on the default.
+    private func startWaitingServer() {
+        guard let context, services?.supervisor.state == .waitingForSetup else { return }
+        Task { await context.supervisor.ensureRunning() }
     }
 }
