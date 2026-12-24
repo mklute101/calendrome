@@ -308,7 +308,7 @@ public final class PanelsState {
 
     /// Enter or blur: a number assigns, anything else closes the editor (`AssignInput`).
     public func commitAssign(_ row: BudgetEnvelope) async {
-        guard let store, assignKey == Envelopes.key(row) else { return }
+        guard assignKey == Envelopes.key(row) else { return }
         let outcome = AssignInput.parse(assignText)
         cancelAssign()
         guard case .commit(let minutes) = outcome else { return }

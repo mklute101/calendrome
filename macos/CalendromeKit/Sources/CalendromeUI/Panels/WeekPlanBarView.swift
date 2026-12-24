@@ -196,8 +196,7 @@ public struct WeekPlanBarView: View {
         VStack(alignment: .leading, spacing: 4) {
             theme.color(.borderSoft).frame(height: 1).padding(.bottom, 2)
             ForEach(model.detail) { line in
-                (Text(line.title).font(theme.font(TextStyles.planLineTitle)).foregroundStyle(theme.color(.text))
-                    + Text(" \(line.line)").font(theme.font(TextStyles.planBar)).foregroundStyle(theme.color(color(line.tone))))
+                Text("\(Text(line.title).font(theme.font(TextStyles.planLineTitle)).foregroundStyle(theme.color(.text))) \(Text(line.line).font(theme.font(TextStyles.planBar)).foregroundStyle(theme.color(color(line.tone))))")
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("plan.line.\(line.id)")
             }
@@ -230,8 +229,7 @@ struct OvercommitHintView: View {
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                (Text(hint.headline).font(theme.font(TextStyles.planLineTitle)).foregroundStyle(theme.color(.text))
-                    + Text(" \(hint.fix)").font(theme.font(TextStyles.planBar)).foregroundStyle(theme.color(.text2)))
+                Text("\(Text(hint.headline).font(theme.font(TextStyles.planLineTitle)).foregroundStyle(theme.color(.text))) \(Text(hint.fix).font(theme.font(TextStyles.planBar)).foregroundStyle(theme.color(.text2)))")
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     ForEach(hint.suggestions) { suggestion in
