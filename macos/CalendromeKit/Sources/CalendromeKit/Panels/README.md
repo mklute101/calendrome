@@ -70,8 +70,8 @@ error toast the SPA shows (the server's message).
 - The timeline, its drag hook and the overlap warning (`WeekTimeline.tsx`,
   `useTimelineDrag.ts`, `findOverlap`): see `../Timeline/`.
 - Rendering the Wrapped share image (`lib/wrapped-share.ts`): `ShareSpec`
-  and `WrappedShare.splitNumbers` are its input; see the TODO in
-  `WrappedDeck.swift`.
+  and `WrappedShare.splitNumbers` are its input; the renderer is
+  `WrappedShareImage` in `CalendromeUI/Views/` (it needs SwiftUI).
 
 ## Tests
 

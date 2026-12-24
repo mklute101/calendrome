@@ -5,11 +5,10 @@
 // The server decides which cards exist (`payload.deck`, already in deck
 // order after its skip rules); this only attaches copy and visuals.
 //
-// TODO(share image): lib/wrapped-share.ts renders a ShareSpec to a
-// 1080 x 1920 PNG on a canvas: card gradient, kicker, headline, optional
-// bars, body, footnote, footer, with every numeric token (`splitNumbers`)
-// blurred. The native renderer belongs in the app target (CoreGraphics or
-// ImageRenderer); `ShareSpec` and `WrappedShare.splitNumbers` are its input.
+// The share image (lib/wrapped-share.ts) is drawn by CalendromeUI:
+// `WrappedShareImage.render` in Views/WrappedShareImage.swift takes a
+// `ShareSpec` and `WrappedShare.splitNumbers` and returns the 1080 x 1920
+// PNG with every numeric token blurred.
 
 import Foundation
 
