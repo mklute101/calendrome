@@ -1,3 +1,5 @@
+# build output: DerivedData, the apps, the Node tarball cache (build/cache),
+# the staged server (build/server, build/stage), release zips (build/release)
 build/
 Calendrome.xcodeproj/
 Calendrome/Info.plist

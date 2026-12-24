@@ -11,7 +11,8 @@
 #
 # Environment:
 #   CALENDROME_SANDBOX_DIR   where the DB copy and logs go (default: a temp dir)
-#   CALENDROME_SERVER_JS     the built server (default: <repo>/dist/src/gui/server.js)
+#   CALENDROME_SERVER_JS     the built server (default: the one inside the app when it
+#                            carries one, run by its own node; else <repo>/dist/src/gui/server.js)
 #   CALENDROME_SANDBOX_NOW   the pinned clock (default 2026-10-16T12:45:00Z, the demo week)
 #   CALENDROME_SANDBOX_KEEP  1 keeps the DB copy from the last run instead of a fresh one
 #   CALENDROME_SANDBOX_EMPTY 1 starts from an empty database on the real clock: what a
@@ -34,7 +35,6 @@ if [ "$PORT" = "3737" ]; then
 fi
 
 DIR="${CALENDROME_SANDBOX_DIR:-$(mktemp -d -t calendrome-sandbox)}"
-SERVER_JS="${CALENDROME_SERVER_JS:-$REPO/dist/src/gui/server.js}"
 EMPTY="${CALENDROME_SANDBOX_EMPTY:-0}"
 if [ "$EMPTY" = "1" ]; then NOW="${CALENDROME_SANDBOX_NOW:-}"; else NOW="${CALENDROME_SANDBOX_NOW:-2026-10-16T12:45:00Z}"; fi
 SUITE="dev.calendrome.mac.sandbox.$PORT"
@@ -44,6 +44,18 @@ SANDBOX_ID="dev.calendrome.mac.sandbox"
 # The same binary under another bundle identifier: AppKit's own keys go
 # to $SANDBOX_ID, so even a killed run leaves dev.calendrome.mac alone.
 APP="$("$MACOS/scripts/make-sandbox-app.sh")"
+# A bundled server runs under the node it was built for; a checkout's
+# dist/ under the node on PATH.
+BUNDLED="$APP/Contents/Resources/server"
+NODE_BIN=node
+if [ -n "${CALENDROME_SERVER_JS:-}" ]; then
+  SERVER_JS="$CALENDROME_SERVER_JS"
+elif [ -x "$BUNDLED/node" ] && [ -f "$BUNDLED/dist/src/gui/server.js" ]; then
+  SERVER_JS="$BUNDLED/dist/src/gui/server.js"
+  NODE_BIN="$BUNDLED/node"
+else
+  SERVER_JS="$REPO/dist/src/gui/server.js"
+fi
 [ -f "$SERVER_JS" ] || { echo "run-sandbox: no server at $SERVER_JS (npm run build, or set CALENDROME_SERVER_JS)" >&2; exit 1; }
 if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "run-sandbox: port $PORT is already in use" >&2
@@ -70,10 +82,10 @@ if [ "${CALENDROME_SANDBOX_CLAUDE:-0}" = "1" ]; then
   CLAUDE_CONFIG_DIR="$CLAUDE_HOME" claude mcp remove -s user calendrome >/dev/null 2>&1 || true
   if [ -n "$NOW" ]; then
     CLAUDE_CONFIG_DIR="$CLAUDE_HOME" claude mcp add -s user calendrome \
-      -e CALENDROME_DB="$DIR/demo.db" -e CALENDROME_NOW="$NOW" -- node "$MCP_JS" >/dev/null
+      -e CALENDROME_DB="$DIR/demo.db" -e CALENDROME_NOW="$NOW" -- "$NODE_BIN" "$MCP_JS" >/dev/null
   else
     CLAUDE_CONFIG_DIR="$CLAUDE_HOME" claude mcp add -s user calendrome \
-      -e CALENDROME_DB="$DIR/demo.db" -- node "$MCP_JS" >/dev/null
+      -e CALENDROME_DB="$DIR/demo.db" -- "$NODE_BIN" "$MCP_JS" >/dev/null
   fi
   defaults write "$SUITE" calendrome-terminal-extra-args "--plugin-dir $REPO/plugin"
   # The plugin's GUI hook keeps a pid file under ~/.calendrome by default.
@@ -87,7 +99,7 @@ fi
 
 if [ -n "$NOW" ]; then export CALENDROME_NOW="$NOW"; else unset CALENDROME_NOW; fi
 CALENDROME_DB="$DIR/demo.db" PORT="$PORT" \
-  node "$SERVER_JS" >"$DIR/server.log" 2>&1 &
+  "$NODE_BIN" "$SERVER_JS" >"$DIR/server.log" 2>&1 &
 SERVER_PID=$!
 cleanup() {
   kill "$SERVER_PID" 2>/dev/null || true

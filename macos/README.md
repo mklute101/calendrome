@@ -44,6 +44,74 @@ bundle). To undo, name the path it lists, usually one of:
 The sandbox copy (`build/CalendromeSandbox.app`, below) has no extension,
 so sandbox runs register nothing.
 
+## Download and install
+
+The downloadable app is self-contained: nothing cloned, nothing built,
+no Node on the machine. Apple silicon only.
+
+```sh
+macos/scripts/package-release.sh
+# -> macos/build/release/Calendrome-<version>-arm64.zip and .zip.sha256
+```
+
+That is a Release build with the server inside, zipped with `ditto` so
+signatures and symlinks survive. The version is `package.json`'s
+(`scripts/version.sh`): `CFBundleShortVersionString` is that,
+`CFBundleVersion` the commit count.
+
+Inside the bundle, staged by `scripts/stage-server.sh`:
+
+```
+Calendrome.app/Contents/Resources/server/
+  node                      official nodejs.org darwin-arm64 build, version and SHA-256 pinned in the script
+  dist/src/gui/server.js    the GUI server, the SPA and schema.sql beside it
+  dist/src/mcp/server.js    the MCP stdio server
+  node_modules/             production dependencies; better-sqlite3's addon built for that node
+  package.json, VERSION     VERSION: app version, node version, commit
+```
+
+About 190 MB installed, 57 MB zipped: node itself is 116 MB, node_modules 39 MB, the app 34 MB. The
+tarball is cached in `build/cache`, so a rebuild is offline once that
+and the npm cache are warm. `CALENDROME_BUNDLE_SERVER=false
+scripts/build-app.sh Release` leaves the server out (Debug's default;
+`=true` puts it in a Debug build).
+
+Signing: every Mach-O in the bundle (the app, node, the sqlite addon) is
+signed ad hoc, and the app passes `codesign --verify --deep --strict`.
+The hardened runtime is off. It only matters for notarization, which
+needs a Developer ID; with it off, node's JIT needs no entitlements.
+When the app is notarized, node will need
+`com.apple.security.cs.allow-jit` and
+`com.apple.security.cs.allow-unsigned-executable-memory`, and
+`com.apple.security.cs.disable-library-validation` to load the addon
+unless both carry the same team's signature.
+
+### Opening a downloaded copy
+
+The app is not notarized, so on macOS 15 and later (26 included)
+Gatekeeper refuses the first open of a copy that came through a
+browser. The download carries `com.apple.quarantine`, and so does the
+app unzipped from it. The dialog reads "Apple could not verify
+'Calendrome' is free of malware that may harm your Mac or compromise
+your privacy", with Done and Move to Trash. Control-click > Open no
+longer gets past it.
+
+1. Unzip, move `Calendrome.app` to `/Applications`, open it, choose Done.
+2. System Settings > Privacy & Security, scroll to Security:
+   "'Calendrome' was blocked to protect your Mac." Click **Open Anyway**
+   (offered for about an hour after the refused open), then confirm
+   with Open Anyway again and Touch ID or a password. Once per download.
+
+Or, in Terminal, before the first open:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Calendrome.app
+```
+
+A copy made without a browser (`curl`, `scp`, a build on the same Mac)
+has no quarantine flag and opens directly. Check a download against
+its `.sha256` with `shasum -a 256 -c Calendrome-<version>-arm64.zip.sha256`.
+
 ## Run
 
 ```sh
