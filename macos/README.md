@@ -70,7 +70,7 @@ Calendrome.app/Contents/Resources/server/
   package.json, VERSION     VERSION: app version, node version, commit
 ```
 
-About 160 MB installed, 55 MB zipped; node itself is 116 MB of it. The
+About 190 MB installed, 57 MB zipped: node itself is 116 MB, node_modules 39 MB, the app 34 MB. The
 tarball is cached in `build/cache`, so a rebuild is offline once that
 and the npm cache are warm. `CALENDROME_BUNDLE_SERVER=false
 scripts/build-app.sh Release` leaves the server out (Debug's default;
