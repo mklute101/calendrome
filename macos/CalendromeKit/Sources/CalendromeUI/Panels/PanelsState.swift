@@ -44,6 +44,12 @@ public final class PanelsState {
     public var assignText = ""
     /// The envelope whose "Cover from" list is open.
     public private(set) var coverKey: String?
+    /// What the assign field held when it opened: a blur that changed
+    /// nothing posts nothing.
+    private var assignOpeningText = ""
+    /// The week the open editor or list belongs to. A write goes there,
+    /// whatever week is selected by then (the SPA's closure does the same).
+    private var editorWeek: String?
     /// Hover reveals a row's actions; snapshots set it.
     public var hoveredRailKey: String?
 
@@ -60,6 +66,9 @@ public final class PanelsState {
     init(context: AppContext) {
         self.context = context
         hintDismissedWeek = context.prefs.string(Self.hintKey)
+        // The rail's editors hold the freshness poll, so they must not
+        // outlive the row they belong to.
+        context.store.onSelectionChange { [weak self] in self?.reconcileEditors() }
     }
 
     // MARK: Lookup
@@ -296,7 +305,9 @@ public final class PanelsState {
         if store.railCollapsed { store.railCollapsed = false }
         closeEditors()
         assignText = budgetRow(for: row)?.assignInitial ?? "0"
+        assignOpeningText = assignText
         assignKey = Envelopes.key(row)
+        editorWeek = store.weekStart
         store.beginEditing()
     }
 
@@ -306,23 +317,42 @@ public final class PanelsState {
         store?.endEditing()
     }
 
-    /// Enter or blur: a number assigns, anything else closes the editor (`AssignInput`).
+    /// Enter: a number assigns, anything else closes the editor (`AssignInput`).
     public func commitAssign(_ row: BudgetEnvelope) async {
         guard assignKey == Envelopes.key(row) else { return }
-        let outcome = AssignInput.parse(assignText)
+        let text = assignText
+        let outcome = AssignInput.parse(text)
+        let week = editorWeek
         cancelAssign()
-        guard case .commit(let minutes) = outcome else { return }
-        await assign(row, minutes: minutes)
+        guard case .commit(let minutes) = outcome else {
+            if let message = AssignInput.rejection(text) { context?.toasts.error(message) }
+            return
+        }
+        await assign(row, minutes: minutes, week: week)
+    }
+
+    /// The field lost focus. As on the budget page, an untouched value
+    /// posts nothing: clicking the fraction of an uncapped row and then
+    /// away must not turn "no cap" into a 0h cap.
+    public func blurAssign(_ row: BudgetEnvelope) async {
+        guard assignKey == Envelopes.key(row) else { return }
+        if assignText.trimmingCharacters(in: .whitespaces) == assignOpeningText {
+            cancelAssign()
+        } else {
+            await commitAssign(row)
+        }
     }
 
     /// The assignment itself, with the optimistic overlay the SPA shows.
-    public func assign(_ row: BudgetEnvelope, minutes: Int) async {
+    /// - Parameter week: the week the editor opened on; nil is the selected one.
+    public func assign(_ row: BudgetEnvelope, minutes: Int, week: String? = nil) async {
         guard let store else { return }
-        if var week = store.week.value {
+        let target = week ?? store.weekStart
+        if target == store.weekStart, var week = store.week.value {
             week.envelopes = BudgetFlows.applyAssign(week.envelopes, row: row, minutes: minutes)
             store.week.value = week
         }
-        await store.run(BudgetFlows.assign(row, minutes: minutes, week: store.weekStart))
+        await store.run(BudgetFlows.assign(row, minutes: minutes, week: target))
     }
 
     /// Opens or closes a row's "Cover from" list; the poll holds while it is open.
@@ -332,6 +362,7 @@ public final class PanelsState {
         closeEditors()
         guard !wasOpen else { return }
         coverKey = key
+        editorWeek = store?.weekStart
         store?.beginEditing()
     }
 
@@ -341,16 +372,29 @@ public final class PanelsState {
         store?.endEditing()
     }
 
-    private func closeEditors() {
+    /// Closes the assign field and the cover list, releasing the poll.
+    public func closeEditors() {
         cancelAssign()
         closeCover()
+    }
+
+    /// Closes an editor whose row is no longer on screen: the route left
+    /// the week, the week changed, the rail collapsed, or the category
+    /// view (or a refetch) took the row away. Nothing is posted.
+    public func reconcileEditors() {
+        guard assignKey != nil || coverKey != nil, let store else { return }
+        let gone = store.activeRoute != .week || store.railCollapsed || editorWeek != store.weekStart
+        let shown = gone ? [] : Set(railModel()?.groups.flatMap(\.rows).map(\.id) ?? [])
+        if let key = assignKey, !shown.contains(key) { cancelAssign() }
+        if let key = coverKey, !shown.contains(key) { closeCover() }
     }
 
     /// A click in "Cover from": the overage moves from the donor.
     public func cover(_ target: BudgetRowModel, from source: PullSourceModel) async {
         guard let store else { return }
+        let week = editorWeek ?? store.weekStart
         closeCover()
-        await store.run(BudgetFlows.cover(target, from: source, week: store.weekStart))
+        await store.run(BudgetFlows.cover(target, from: source, week: week))
     }
 
     // MARK: Picker (PlacePicker.tsx)

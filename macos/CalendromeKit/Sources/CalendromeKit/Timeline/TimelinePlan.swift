@@ -176,7 +176,9 @@ public enum TimelinePlanner {
         days: [DayBucket],
         zone: ViewerZone = .current
     ) -> TimelinePlan? {
-        guard days.indices.contains(anchor.dayIndex) else { return nil }
+        // The anchor must belong to these days: a picker left open across a
+        // week change would otherwise place in the week that was left.
+        guard days.indices.contains(anchor.dayIndex), days[anchor.dayIndex].date == anchor.slot.day else { return nil }
         let target = anchor.target(durationMinutes: item.durationMinutes)
         return place(
             item, at: anchor.slot,

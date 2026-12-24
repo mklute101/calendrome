@@ -31,6 +31,10 @@ public struct EnvelopeRailView: View {
         }
         .padding(.leading, 10)
         .padding(.vertical, 10)
+        // An open editor holds the poll: it goes when its row does.
+        .onChange(of: state.railModel()?.groups.flatMap(\.rows).map(\.id) ?? []) { _, _ in state.reconcileEditors() }
+        .onChange(of: folded) { _, folded in if folded { state.closeEditors() } }
+        .onDisappear { state.closeEditors() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Copy.Rail.title)
         .accessibilityIdentifier("envelopeRail")

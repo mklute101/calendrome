@@ -122,12 +122,14 @@ import CalendromeKit
         #expect(state.assignKey == Envelopes.key(row))
         #expect(context.store.isEditing)
         #expect(!state.assignText.isEmpty)
-        // Not a number: the editor closes and nothing is assigned.
+        // Not a number: the editor closes, nothing is assigned, and the
+        // user is told why instead of the value vanishing.
         state.assignText = "lots"
         await state.commitAssign(row)
         #expect(state.assignKey == nil)
         #expect(!context.store.isEditing)
-        #expect(context.toasts.toasts.isEmpty)
+        #expect(context.toasts.toasts.map(\.kind) == [.error])
+        #expect(context.toasts.toasts.last?.message == Copy.Native.assignRejected("lots"))
         // Escape.
         state.beginAssign(row)
         state.cancelAssign()

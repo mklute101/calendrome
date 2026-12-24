@@ -18,6 +18,13 @@ public struct TimelinePickerAnchor: Sendable, Hashable {
     /// The slot a pick places at: day, start instant and the picker's heading labels.
     public var slot: PlaceSlot
 
+    public init(dayIndex: Int, startMinutes: Int, point: CGPoint, slot: PlaceSlot) {
+        self.dayIndex = dayIndex
+        self.startMinutes = startMinutes
+        self.point = point
+        self.slot = slot
+    }
+
     /// `Oct 14`.
     public var dayLabel: String { slot.dayLabel }
     /// `9:00 AM`.

@@ -12,6 +12,7 @@ public struct MainWindowView: View {
     @Environment(AppRouter.self) private var router
     @Environment(WindowLayout.self) private var layout
     @Environment(PlacePickerPresentation.self) private var picker
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.theme) private var theme
 
     public init() {}
@@ -62,6 +63,14 @@ public struct MainWindowView: View {
                 .environment(\.railFolded, fit.railFolded)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+                // Toasts belong to the week they describe, never on top
+                // of the terminal's prompt.
+                .overlay(alignment: .bottomTrailing) { ToastOverlay() }
+                // The panel is switched on and there is no room: say so
+                // instead of doing nothing.
+                .onChange(of: fit.taskPanelHidden) { _, hidden in
+                    if hidden { toasts.show(.info(Copy.Native.taskPanelNoRoom)) }
+                }
                 if let width = fit.terminal {
                     PaneDivider(
                         width: layout.terminalWidth, range: WindowLayout.terminalWidthRange, name: "terminal"
@@ -74,18 +83,22 @@ public struct MainWindowView: View {
         }
         .background(theme.color(.bg))
         .overlay(alignment: .topLeading) {
-            if picker.isOpen {
+            // The picker belongs to the grid it was opened on.
+            if picker.isOpen, router.destination == .timeline {
                 PlacePickerView()
                     .offset(x: picker.windowPoint.x, y: picker.windowPoint.y)
             }
         }
-        .overlay(alignment: .bottomTrailing) { ToastOverlay() }
         .overlay(alignment: .top) {
             if layout.paletteOpen { CommandPaletteView().padding(.top, 60) }
         }
+        .onChange(of: layout.paletteOpen) { _, open in if open { picker.close() } }
         .coordinateSpace(PlacementDragCoordinator.coordinateSpace)
         .toolbar { TopBarToolbar() }
+        // The window keeps its name (Mission Control, the Window menu),
+        // but the toolbar does not spend 110pt repeating it.
         .navigationTitle(Copy.TopBar.brand)
+        .toolbar(removing: .title)
     }
 
     /// The panes' widths for this column: wishes clamped to what fits.

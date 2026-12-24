@@ -11,7 +11,7 @@ import CalendromeKit
 public final class WindowLayout {
     public static let taskPanelWidthRange: ClosedRange<Double> = 280...520
     public static let terminalWidthRange: ClosedRange<Double> = 320...1100
-    public static let defaultTerminalWidth: Double = 520
+    public static let defaultTerminalWidth: Double = 420
     /// The smallest the week content may get before a pane stops growing.
     public static let minContentWidth: Double = 560
     public static let minWindowSize = CGSize(width: 980, height: 620)
@@ -62,17 +62,37 @@ public final class WindowLayout {
 
     /// The grid's floor inside the week route.
     public static let minGridWidth: Double = 460
+    /// The grid width that keeps seven day columns readable (about 90pt
+    /// a day): the rail folds and the terminal narrows to keep it.
+    public static let comfortableGridWidth: Double = 700
+    /// What the terminal may be squeezed to in a window too small for
+    /// its 320pt and the grid's floor together (the minimum window with
+    /// the sidebar showing).
+    public static let terminalHardFloor: Double = 280
 
     /// What the panes actually get in a detail column `available` wide.
-    /// The remembered widths are wishes. When they cannot all be met the
-    /// envelope rail folds to its strip first, then the terminal gives
-    /// way, then the task panel; the grid never drops under its floor
-    /// (a task panel that still cannot fit is not drawn until it can).
+    /// The remembered widths are wishes. With a pane open beside the
+    /// week, the envelope rail folds to its strip as soon as the grid
+    /// would be narrower than `comfortableGridWidth`, then the terminal
+    /// narrows towards 320pt to keep the grid that wide. When even that
+    /// is not enough the grid shrinks to `minGridWidth`, and only then
+    /// does the terminal go under 320pt, never under `terminalHardFloor`.
+    /// A task panel that cannot fit beside all that is not drawn
+    /// (`taskPanelHidden` says so).
     public struct PaneFit: Sendable, Hashable {
         public var terminal: Double?
         public var taskPanel: Double?
         /// The rail is drawn as its strip although it is not collapsed.
         public var railFolded = false
+        /// The task panel is open but there is no room to draw it.
+        public var taskPanelHidden = false
+
+        public init(terminal: Double? = nil, taskPanel: Double? = nil, railFolded: Bool = false, taskPanelHidden: Bool = false) {
+            self.terminal = terminal
+            self.taskPanel = taskPanel
+            self.railFolded = railFolded
+            self.taskPanelHidden = taskPanelHidden
+        }
     }
 
     /// The rail's column on the week route: its width now, and as a strip.
@@ -92,22 +112,39 @@ public final class WindowLayout {
         // Each divider is one point.
         let terminalFloor = terminal == nil ? 0 : terminalWidthRange.lowerBound + 1
         let panelFloor = (rail != nil && taskPanel != nil) ? taskPanelWidthRange.lowerBound + 1 : 0
-        var weekFloor = rail.map { $0.width + minGridWidth }
-        if let rail, let floor = weekFloor, floor + terminalFloor + panelFloor > available, rail.strip < rail.width {
+        var railWidth = rail?.width
+        let paneOpen = terminalFloor + panelFloor > 0
+        if let rail, paneOpen, rail.strip < rail.width,
+           rail.width + comfortableGridWidth + terminalFloor + panelFloor > available {
             fit.railFolded = true
-            weekFloor = rail.strip + minGridWidth
+            railWidth = rail.strip
         }
-        let contentFloor = weekFloor ?? minContentWidth
+        let weekFloor = railWidth.map { $0 + minGridWidth }
+        func terminalWidth(_ wish: Double, besidePanel panelFloor: Double) -> Double {
+            guard let railWidth else {
+                return max(terminalWidthRange.lowerBound, min(wish, available - minContentWidth - 1))
+            }
+            // Narrow towards 320 to keep the grid comfortable...
+            let comfortable = available - railWidth - comfortableGridWidth - panelFloor - 1
+            // ...and under it only when the grid's floor is at stake.
+            let hard = available - railWidth - minGridWidth - panelFloor - 1
+            return min(wish, max(terminalWidthRange.lowerBound, comfortable), max(terminalHardFloor, hard))
+        }
         var content = available
         if let terminal {
-            let room = available - contentFloor - panelFloor - 1
-            let width = max(terminalWidthRange.lowerBound, min(terminal, room))
+            let width = terminalWidth(terminal, besidePanel: panelFloor)
             fit.terminal = width
             content -= width + 1
         }
         if let weekFloor, let taskPanel {
             let room = content - weekFloor - 1
-            if room >= taskPanelWidthRange.lowerBound { fit.taskPanel = min(taskPanel, room) }
+            if room >= taskPanelWidthRange.lowerBound {
+                fit.taskPanel = min(taskPanel, room)
+            } else {
+                // No room for the panel: the terminal need not make any.
+                fit.taskPanelHidden = true
+                if let terminal { fit.terminal = terminalWidth(terminal, besidePanel: 0) }
+            }
         }
         return fit
     }

@@ -109,6 +109,16 @@ public final class AppContext {
         // A valid drop: Kit plans it, the store runs it.
         drag.onDrop = { [weak self] source, target in self?.drop(source, at: target) }
         router.performCommand = { [weak commands] id in commands?.perform(id) }
+        // The picker is anchored to a slot of the week and grid on screen:
+        // when either changes it closes, so a pick can never land in the
+        // week the user left.
+        var shown = PickerScope(store)
+        store.onSelectionChange { [weak store, weak picker] in
+            guard let store else { return }
+            let now = PickerScope(store)
+            if now != shown { picker?.close() }
+            shown = now
+        }
     }
 
     // MARK: The two placement paths (WeekView.tsx onDrop / onPick…)
@@ -129,6 +139,19 @@ public final class AppContext {
               let plan = TimelinePlanner.pick(item, at: anchor, days: days, zone: store.zone)
         else { return }
         Task { await store.run(plan) }
+    }
+}
+
+/// What an open place picker is anchored to.
+private struct PickerScope: Equatable {
+    var week: String
+    var route: AppRoute
+    var viewMode: WeekViewMode
+
+    @MainActor init(_ store: AppStore) {
+        week = store.weekStart
+        route = store.activeRoute
+        viewMode = store.viewMode
     }
 }
 

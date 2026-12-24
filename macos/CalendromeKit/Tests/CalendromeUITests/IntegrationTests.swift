@@ -41,9 +41,22 @@ import CalendromeKit
         let one = WindowLayout.fit(available: 1252, rail: rail, terminal: nil, taskPanel: 330)
         #expect(one == WindowLayout.PaneFit(terminal: nil, taskPanel: 330))
 
-        // The smallest window: the terminal keeps its floor, the panel waits.
+        // The smallest window: the grid keeps its floor, the terminal goes
+        // under 320 for it, and the panel waits (and says so).
         let tight = WindowLayout.fit(available: 800, rail: rail, terminal: 520, taskPanel: 330)
-        #expect(tight == WindowLayout.PaneFit(terminal: 320, taskPanel: nil, railFolded: true))
+        #expect(tight == WindowLayout.PaneFit(terminal: 295, taskPanel: nil, railFolded: true, taskPanelHidden: true))
+        #expect(800 - 295 - 1 - rail.strip == grid)
+
+        // The terminal alone at the default window size: the rail folds
+        // and the terminal narrows so seven days stay readable.
+        let beside = WindowLayout.fit(available: 1252, rail: rail, terminal: 520, taskPanel: nil)
+        let besideTerminal = try #require(beside.terminal)
+        #expect(beside.railFolded)
+        #expect(1252 - besideTerminal - 1 - rail.strip >= WindowLayout.comfortableGridWidth)
+        #expect(besideTerminal >= WindowLayout.terminalWidthRange.lowerBound)
+        // A wide window keeps the rail open and the terminal its width.
+        let wide = WindowLayout.fit(available: 1700, rail: rail, terminal: 520, taskPanel: nil)
+        #expect(wide == WindowLayout.PaneFit(terminal: 520))
 
         // Off the week route there is no rail and no task panel.
         let budget = WindowLayout.fit(available: 1000, rail: nil, terminal: 520, taskPanel: nil)

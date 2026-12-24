@@ -145,9 +145,9 @@ struct RailRowView: View {
         .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.field).strokeBorder(theme.color(.accent), lineWidth: 1))
         .help(Copy.Native.assignFieldHint)
         .onAppear { fieldFocused = true }
-        // Blur commits, as the SPA's input does.
+        // Blur commits a changed value, as the budget page's field does.
         .onChange(of: fieldFocused) { _, focused in
-            if !focused, state.assignKey == model.id { act { await state.commitAssign(model.row) } }
+            if !focused, state.assignKey == model.id { act { await state.blurAssign(model.row) } }
         }
     }
 

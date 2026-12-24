@@ -226,10 +226,30 @@ public enum AssignInput {
 
     /// `Number(value)` then `Math.round(hours * 60)`. An empty field is 0, as in JS.
     public static func parse(_ text: String) -> Outcome {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hours: Double? = trimmed.isEmpty ? 0 : Double(trimmed)
-        guard let hours, hours.isFinite, hours >= 0 else { return .cancel }
+        guard let hours = number(text), hours.isFinite, hours >= 0 else { return .cancel }
         return .commit(minutes: Int(JSNumber.round(hours * 60)))
+    }
+
+    /// The hours a field's text means, nil when it is not a number.
+    ///
+    /// The SPA's `<input type="number">` never hands over "7,5": the
+    /// browser normalises it. A plain text field does, on every Mac whose
+    /// region writes decimals with a comma, so a lone comma is read as
+    /// the decimal separator. Everything else is `Number(value)`.
+    public static func number(_ text: String) -> Double? {
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return 0 }
+        if !trimmed.contains("."), trimmed.filter({ $0 == "," }).count == 1 {
+            trimmed = trimmed.replacingOccurrences(of: ",", with: ".")
+        }
+        return Double(trimmed)
+    }
+
+    /// What to tell the user when the text was thrown away: nil when it
+    /// parsed, or when it is a negative number (a quiet cancel, as in the SPA).
+    public static func rejection(_ text: String) -> String? {
+        guard number(text) == nil else { return nil }
+        return Copy.Native.assignRejected(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// The field's stepper increment and floor, in hours.

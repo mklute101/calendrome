@@ -1,0 +1,156 @@
+// Regression tests for the review findings in the panels, the place
+// picker and the server supervisor.
+
+import Foundation
+import Testing
+import CalendromeKit
+@testable import CalendromeUI
+
+@MainActor
+@Suite struct ReviewPanelsTests {
+    func loaded() async throws -> (AppContext, PanelsState) {
+        let context = try AppContext.fixtures()
+        context.store.categoryView = .all
+        await context.store.refetch()
+        return (context, PanelsState.of(context))
+    }
+
+    // MARK: Rail editors never outlive their row
+
+    @Test func anOpenCoverListDoesNotHoldThePollAfterLeavingTheWeek() async throws {
+        let (context, state) = try await loaded()
+        let over = try #require(context.store.week.value?.envelopes.first { $0.funding == .overspent })
+        state.toggleCover(over)
+        #expect(context.store.isPollingPaused)
+        context.router.go(.tasks)
+        #expect(state.coverKey == nil)
+        #expect(!context.store.isPollingPaused)
+    }
+
+    @Test func anOpenCoverListDoesNotHoldThePollWhenItsRowIsFilteredAway() async throws {
+        let (context, state) = try await loaded()
+        let rows = context.store.week.value?.envelopes ?? []
+        func shown() -> Set<String> { Set(state.railModel()?.groups.flatMap(\.rows).map(\.id) ?? []) }
+        let all = shown()
+        context.store.categoryView = .work
+        let work = shown()
+        context.store.categoryView = .all
+        let row = try #require(rows.first { all.contains(Envelopes.key($0)) && !work.contains(Envelopes.key($0)) })
+        state.toggleCover(row)
+        context.store.categoryView = .work
+        #expect(!context.store.isPollingPaused)
+    }
+
+    @Test func collapsingTheRailOrChangingTheWeekClosesTheAssignField() async throws {
+        let (context, state) = try await loaded()
+        let row = try #require(context.store.week.value?.envelopes.first { ($0.assigned ?? 0) > 0 })
+        state.beginAssign(row)
+        context.store.railCollapsed = true
+        #expect(state.assignKey == nil && !context.store.isPollingPaused)
+
+        state.beginAssign(row)
+        #expect(state.assignKey != nil)
+        context.store.showNextWeek()
+        #expect(state.assignKey == nil && !context.store.isPollingPaused)
+
+        // The same row still on screen keeps its editor.
+        context.store.showToday()
+        await context.store.refetch()
+        state.beginAssign(row)
+        state.reconcileEditors()
+        #expect(state.assignKey == Envelopes.key(row))
+        state.closeEditors()
+        #expect(!context.store.isPollingPaused)
+    }
+
+    // MARK: Rail assign: blur and the week
+
+    @Test func anUntouchedAssignFieldPostsNothingOnBlur() async throws {
+        let (context, state) = try await loaded()
+        let uncapped = try #require(context.store.week.value?.envelopes.first { $0.assigned == nil })
+        state.beginAssign(uncapped)
+        #expect(state.assignText == "0")
+        await state.blurAssign(uncapped)
+        #expect(state.assignKey == nil)
+        #expect(context.toasts.toasts.isEmpty)   // nothing ran: no "Assigned 0h" toast
+        #expect(context.store.week.value?.envelopes.first { Envelopes.key($0) == Envelopes.key(uncapped) }?.assigned == nil)
+
+        // A changed value still commits on blur.
+        state.beginAssign(uncapped)
+        state.assignText = "2"
+        await state.blurAssign(uncapped)
+        #expect(context.toasts.toasts.last?.message == Copy.Toast.assigned(Format.hours(120), to: uncapped.title))
+    }
+
+    @Test func anAssignGoesToTheWeekItsEditorOpenedOn() async throws {
+        let (context, state) = try await loaded()
+        let row = try #require(context.store.week.value?.envelopes.first { ($0.assigned ?? 0) > 0 })
+        // The explicit week wins over the selected one, and the overlay
+        // is not painted onto another week's rows.
+        context.store.showNextWeek()
+        await context.store.refetch()
+        await state.assign(row, minutes: 600, week: "2026-10-12")
+        #expect(context.store.weekStart == "2026-10-19")
+        let mutation = BudgetFlows.assign(row, minutes: 600, week: "2026-10-12")
+        guard case .assignEnvelope(_, _, let week, _) = mutation.call else {
+            Issue.record("assign is an assignEnvelope call")
+            return
+        }
+        #expect(week == "2026-10-12")
+    }
+
+    // MARK: Decimal comma
+
+    @Test func aDecimalCommaIsReadAsADecimal() {
+        #expect(AssignInput.parse("7,5") == .commit(minutes: 450))
+        #expect(AssignInput.parse(" 0,25 ") == .commit(minutes: 15))
+        #expect(AssignInput.parse("7.5") == .commit(minutes: 450))
+        #expect(AssignInput.parse("") == .commit(minutes: 0))
+        // Still JS `Number()` everywhere else.
+        #expect(AssignInput.parse("1,234.5") == .cancel)
+        #expect(AssignInput.parse("1,2,3") == .cancel)
+        #expect(AssignInput.parse("1.5h") == .cancel)
+        #expect(AssignInput.parse("-1") == .cancel)
+        #expect(AssignInput.rejection("1.5h") != nil)
+        #expect(AssignInput.rejection("-1") == nil)
+        #expect(AssignInput.rejection("7,5") == nil)
+    }
+
+    // MARK: Place picker
+
+    @Test func thePickerClosesWhenTheWeekOrRouteChanges() async throws {
+        let (context, _) = try await loaded()
+        let slot = try #require(PlaceSlot(day: "2026-10-14", startMinutes: 16 * 60, zone: context.store.zone))
+        let anchor = TimelinePickerAnchor(dayIndex: 2, startMinutes: 16 * 60, point: .zero, slot: slot)
+        context.picker.open(anchor, at: .zero)
+        context.store.showNextWeek()
+        #expect(!context.picker.isOpen)
+
+        context.store.showToday()
+        context.picker.open(anchor, at: .zero)
+        context.router.go(.insights)
+        #expect(!context.picker.isOpen)
+
+        context.router.go(.timeline)
+        context.picker.open(anchor, at: .zero)
+        context.router.go(.compact)
+        #expect(!context.picker.isOpen)
+
+        // The rail collapsing is not a reason to close it.
+        context.router.go(.timeline)
+        context.picker.open(anchor, at: .zero)
+        context.store.railCollapsed.toggle()
+        #expect(context.picker.isOpen)
+    }
+
+    @Test func aPickNeverLandsInAWeekThatIsNotOnScreen() async throws {
+        let (context, _) = try await loaded()
+        let slot = try #require(PlaceSlot(day: "2026-10-14", startMinutes: 16 * 60, zone: context.store.zone))
+        let anchor = TimelinePickerAnchor(dayIndex: 2, startMinutes: 16 * 60, point: .zero, slot: slot)
+        let task = try #require(context.store.tasks.value?.first)
+        let days = try #require(context.store.dayBuckets)
+        #expect(TimelinePlanner.pick(.task(task), at: anchor, days: days, zone: context.store.zone) != nil)
+        let next = WeekDays.buildDays(try #require(context.store.week.value), weekStart: "2026-10-19", zone: context.store.zone)
+        #expect(TimelinePlanner.pick(.task(task), at: anchor, days: next, zone: context.store.zone) == nil)
+    }
+}

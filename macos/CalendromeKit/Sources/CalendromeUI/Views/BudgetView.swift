@@ -47,7 +47,10 @@ public struct BudgetActions {
     public func commitAssign(_ row: BudgetRowModel, text: String) async {
         guard state.editingKey == row.id else { return }
         state.editingKey = nil
-        guard case let .commit(minutes) = AssignInput.parse(text) else { return }
+        guard case let .commit(minutes) = AssignInput.parse(text) else {
+            if let message = AssignInput.rejection(text) { store.toasts.error(message) }
+            return
+        }
         // Optimistic: the new assignment shows while the POST flies.
         if var payload = store.envelopes.value {
             payload.envelopes = BudgetFlows.applyAssign(payload.envelopes, row: row.row, minutes: minutes)
@@ -478,7 +481,7 @@ private struct AssignField: View {
     }
 
     private func step(_ delta: Double) -> KeyPress.Result {
-        guard let hours = Double(text.trimmingCharacters(in: .whitespaces)) ?? (text.isEmpty ? 0 : nil) else { return .ignored }
+        guard let hours = AssignInput.number(text) else { return .ignored }
         text = JSNumber.trimmed(max(AssignInput.minimum, hours + delta), 2)
         return .handled
     }

@@ -49,6 +49,12 @@ public final class ViewsState {
     public static func of(_ context: AppContext) -> ViewsState {
         if let state = objc_getAssociatedObject(context, key) as? ViewsState { return state }
         let state = ViewsState()
+        // An open Assigned cell or "Cover from…" menu belongs to the week
+        // it opened on: a week or route change closes it unposted.
+        context.store.onSelectionChange { [weak state] in
+            state?.editingKey = nil
+            state?.pullOpenKey = nil
+        }
         objc_setAssociatedObject(context, key, state, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return state
     }
