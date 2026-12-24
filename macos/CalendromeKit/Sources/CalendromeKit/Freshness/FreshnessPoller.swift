@@ -144,6 +144,13 @@ public actor FreshnessPoller {
         }
     }
 
+    /// Somebody else's request found the server gone. Recorded without an
+    /// event (the caller already knows), so the next successful check
+    /// reports `.reachability(true)` as the transition it is.
+    public func noteUnreachable() {
+        reachable = false
+    }
+
     private func setReachable(_ value: Bool) {
         guard reachable != value else { return }
         reachable = value

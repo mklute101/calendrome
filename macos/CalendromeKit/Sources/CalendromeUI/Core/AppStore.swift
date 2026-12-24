@@ -66,16 +66,25 @@ public final class AppStore {
         didSet {
             guard categoryView != oldValue else { return }
             prefs.categoryView = categoryView
+            selectionChanged()
             if activeRoute == .wrapped { Task { await load(.wrapped) } }
         }
     }
 
     public var viewMode: WeekViewMode {
-        didSet { if viewMode != oldValue { prefs.viewMode = viewMode } }
+        didSet {
+            guard viewMode != oldValue else { return }
+            prefs.viewMode = viewMode
+            selectionChanged()
+        }
     }
 
     public var railCollapsed: Bool {
-        didSet { if railCollapsed != oldValue { prefs.railCollapsed = railCollapsed } }
+        didSet {
+            guard railCollapsed != oldValue else { return }
+            prefs.railCollapsed = railCollapsed
+            selectionChanged()
+        }
     }
 
     public var themePref: ThemePref {
@@ -127,6 +136,10 @@ public final class AppStore {
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var pauseChain: Task<Void, Never>?
     @ObservationIgnored private var optimisticBase: WeekPayload?
+    @ObservationIgnored private var projectsLoad: Task<Void, Never>?
+    /// The clock crossed into a new week while something was in progress.
+    @ObservationIgnored private var weekRollPending = false
+    @ObservationIgnored private var selectionObservers: [@MainActor () -> Void] = []
 
     /// - Parameters:
     ///   - week: the Monday to open on; nil is the clock's current week.
@@ -150,7 +163,7 @@ public final class AppStore {
         themePref = prefs.theme
         if let monday = RouteHash.normalizeWeek(week) {
             weekStart = monday
-            followsToday = false
+            followsToday = monday == clock.currentMonday
         } else {
             weekStart = clock.currentMonday
         }
@@ -216,11 +229,36 @@ public final class AppStore {
     }
 
     private func dayChanged() {
-        if followsToday, weekStart != clock.currentMonday {
-            weekStart = clock.currentMonday
-            weekPlan.value = nil
-        }
+        rollWeek()
         Task { await refetch() }
+    }
+
+    /// Follows the clock into a new week, but never out from under a
+    /// drag, a write or an open editor: the jump waits until they end.
+    private func rollWeek() {
+        guard followsToday, weekStart != clock.currentMonday else {
+            weekRollPending = false
+            return
+        }
+        if isPollingPaused {
+            weekRollPending = true
+            return
+        }
+        weekRollPending = false
+        weekStart = clock.currentMonday
+        weekPlan.value = nil
+        selectionChanged()
+    }
+
+    /// Called, synchronously, whenever the week, the route, the category
+    /// view or the rail's collapse changes: whoever holds an editor that
+    /// belongs to the old selection closes it here.
+    public func onSelectionChange(_ observer: @escaping @MainActor () -> Void) {
+        selectionObservers.append(observer)
+    }
+
+    private func selectionChanged() {
+        for observer in selectionObservers { observer() }
     }
 
     // MARK: Week and route
@@ -228,7 +266,9 @@ public final class AppStore {
     /// Selects a week (any day of it). The SPA's `gotoWeek`.
     public func setWeek(_ week: String) {
         guard let monday = RouteHash.normalizeWeek(week) else { return }
-        followsToday = false
+        // Coming back to the current week (Back, next after previous, a
+        // notification's Open) is not a pick: keep following the clock.
+        followsToday = monday == clock.currentMonday
         select(monday)
     }
 
@@ -247,6 +287,7 @@ public final class AppStore {
         // WeekView.tsx clears the plan on a week change; the bar hides
         // until the new one arrives.
         weekPlan.value = nil
+        selectionChanged()
         Task { await refetch() }
     }
 
@@ -255,6 +296,7 @@ public final class AppStore {
         let changed = route != activeRoute || year != wrappedYear
         activeRoute = route
         wrappedYear = year
+        if changed { selectionChanged() }
         if changed, isStarted { Task { await refetch() } }
     }
 
@@ -265,9 +307,15 @@ public final class AppStore {
         case .tasks: [.projects, .tasks]
         case .budget: [.projects, .envelopes, .moves, .supply]
         case .insights: [.projects, .insights]
-        case .wrapped: [.wrapped]
+        // Projects ride along: the menu bar and the Dock filter the
+        // current week through them whatever the route.
+        case .wrapped: [.projects, .wrapped]
         }
     }
+
+    /// Payloads that mean nothing without the projects: every one the
+    /// category view filters. They are never fetched ahead of them.
+    static let projectIndependent: Set<Resource> = [.projects, .wrapped, .categories, .health]
 
     /// What `refetch()` loads now.
     public var activeResources: Set<Resource> {
@@ -301,27 +349,74 @@ public final class AppStore {
         await load(activeResources)
     }
 
+    /// The SPA loads projects and the week as one unit (`Promise.all` in
+    /// useWeekData.ts) and shows neither when either fails. Here the
+    /// projects go first and the rest follow only on fresh projects, so
+    /// the work view never filters a week through missing or stale
+    /// metadata: an unknown project reads as "work".
     public func load(_ resources: Set<Resource>) async {
+        var rest = resources
+        if rest.remove(.projects) != nil || !rest.isSubset(of: Self.projectIndependent) {
+            await loadProjects()
+        }
         await withTaskGroup(of: Void.self) { group in
-            for resource in resources {
-                group.addTask { await self.load(resource) }
+            for resource in rest {
+                group.addTask { await self.load(resource, projectsChecked: true) }
             }
         }
     }
 
     public func load(_ resource: Resource) async {
+        await load(resource, projectsChecked: false)
+    }
+
+    /// One projects fetch at a time; a second caller waits for the first.
+    private func loadProjects() async {
+        if let projectsLoad {
+            await projectsLoad.value
+            return
+        }
+        let api = api
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.fetch(\.projects) { try await api.fetchProjects() }
+            if let list = self.projects.value {
+                let next = ProjectMeta(projects: list)
+                if next != self.meta { self.meta = next }
+            }
+        }
+        projectsLoad = task
+        await task.value
+        projectsLoad = nil
+    }
+
+    /// The projects answered and nothing failed since.
+    private var projectsAreFresh: Bool { projects.value != nil && projects.error == nil }
+
+    private func load(_ resource: Resource, projectsChecked: Bool) async {
         let api = api
         let week = weekStart
+        if resource == .projects {
+            await loadProjects()
+            return
+        }
+        if !Self.projectIndependent.contains(resource) {
+            if !projectsChecked, !projectsAreFresh { await loadProjects() }
+            guard projectsAreFresh else {
+                // Fail closed: keep what was there (it matches the old
+                // projects) and say why nothing newer is shown.
+                setError(projects.error ?? Self.downMessage(api.baseURL), for: resource)
+                return
+            }
+        }
         switch resource {
         case .projects:
-            await fetch(\.projects) { try await api.fetchProjects() }
-            if let list = projects.value {
-                let next = ProjectMeta(projects: list)
-                if next != meta { meta = next }
-            }
+            break
         case .week:
-            await fetch(\.week) { try await api.fetchWeek(start: week) }
-            if self.week.error == nil { optimisticBase = nil }
+            let applied = await fetch(\.week) { try await api.fetchWeek(start: week) }
+            // Only an answer that became the value retires the rollback
+            // base: a fetch dropped as stale says nothing about the write.
+            if applied { optimisticBase = nil }
         case .tasks:
             await fetch(\.tasks) { try await api.fetchTasks().tasks }
         case .weekPlan:
@@ -356,28 +451,52 @@ public final class AppStore {
 
     /// One sequence-guarded fetch: a response that a newer fetch overtook
     /// is dropped (`if (mySeq !== seq.current) return`).
+    private func setError(_ message: String, for resource: Resource) {
+        switch resource {
+        case .projects, .wrapped, .categories, .health: break
+        case .week: week.error = message
+        case .tasks: tasks.error = message
+        case .weekPlan: weekPlan.value = nil
+        case .envelopes: envelopes.error = message
+        case .moves: moves.error = message
+        case .supply: supply.error = message
+        case .insights: insights.error = message
+        case .agentTasks: agentTasks.error = message
+        case .agentRuns: agentRuns.error = message
+        case .currentWeek: currentWeek.error = message
+        }
+    }
+
+    /// Returns whether the answer became the slot's value.
+    @discardableResult
     private func fetch<Value: Sendable>(
         _ slot: ReferenceWritableKeyPath<AppStore, Loadable<Value>>,
         _ operation: @Sendable () async throws -> Value
-    ) async {
+    ) async -> Bool {
         let token = self[keyPath: slot].sequence.begin()
         self[keyPath: slot].isLoading = true
         do {
             let value = try await operation()
-            guard self[keyPath: slot].sequence.isCurrent(token) else { return }
+            guard self[keyPath: slot].sequence.isCurrent(token) else { return false }
             self[keyPath: slot].value = value
             self[keyPath: slot].error = nil
             self[keyPath: slot].isLoading = false
             if reachability != .up { reachability = .up }
+            return true
         } catch {
-            guard self[keyPath: slot].sequence.isCurrent(token) else { return }
+            guard self[keyPath: slot].sequence.isCurrent(token) else { return false }
             self[keyPath: slot].isLoading = false
             let apiError = error as? CalendromeAPIError
-            if apiError?.isCancelled == true || error is CancellationError { return }
+            if apiError?.isCancelled == true || error is CancellationError { return false }
             self[keyPath: slot].error = apiError?.message ?? error.localizedDescription
             if apiError?.isServerUnreachable == true {
                 reachability = .down(message: Self.downMessage(api.baseURL))
+                // The poller only reports transitions it saw itself: tell
+                // it, so its next success announces the server is back
+                // and the store refetches.
+                await poller.noteUnreachable()
             }
+            return false
         }
     }
 
@@ -456,6 +575,10 @@ public final class AppStore {
             await previous?.value
             await poller.setPaused(paused)
         }
+        if weekRollPending, !paused {
+            rollWeek()
+            Task { await refetch() }
+        }
     }
 
     /// Waits until the poller has the latest pause state. Tests.
@@ -514,6 +637,9 @@ public final class AppStore {
     public func applyLocal(_ patch: TimelineOptimisticPatch) {
         guard let current = week.value else { return }
         if optimisticBase == nil { optimisticBase = current }
+        // A GET already out would land pre-write data on top of the patch.
+        _ = week.sequence.begin()
+        week.isLoading = false
         week.value = patch.apply(to: current)
     }
 
