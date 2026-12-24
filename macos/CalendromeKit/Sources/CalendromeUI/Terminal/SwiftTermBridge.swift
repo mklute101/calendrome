@@ -355,7 +355,7 @@ public final class SwiftTermBridge: TerminalBridge {
             composer = Composer(
                 mode: .ask(subject),
                 chip: ClaudePrompt.label(subject, weekStart: context?.store.weekStart ?? ""),
-                placeholder: "What should Claude do? Return sends; empty asks where it stands."
+                placeholder: TerminalCopy.askPlaceholder
             )
             reveal()
         }
@@ -546,6 +546,9 @@ public final class SwiftTermBridge: TerminalBridge {
         add(session, activate: activate)
         return session
     }
+
+    func setDetachedForPreview(_ detached: Bool) { isDetached = detached }
+    func setCommandStatusForPreview(_ status: CommandStatus) { commandStatus = status }
 
     /// Takes over the requests made before the pane existed.
     public func replay(_ request: PendingTerminalBridge.Request) {

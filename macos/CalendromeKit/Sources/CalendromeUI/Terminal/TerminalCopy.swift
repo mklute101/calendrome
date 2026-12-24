@@ -33,6 +33,12 @@ enum TerminalCopy {
     static let nextTab = "Show Next Tab"
     static let previousTab = "Show Previous Tab"
     static let askWeek = "Ask Claude About This Week…"
+    static let askToday = "Ask Claude About Today…"
+    static let detachedTitle = "The terminal is in its own window"
+    static let detachedBody = "Sessions keep running there."
+    static let showWindow = "Show Window"
+    static let running = "Running"
+    static let askPlaceholder = "What should Claude do? Return sends; empty asks where it stands."
     static let askClaude = "Ask Claude About This…"
 
     // Empty state

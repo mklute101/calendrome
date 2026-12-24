@@ -385,7 +385,7 @@ import CalendromeKit
         #expect(context.layout.onboardingPresented)
         #expect(!prefs.onboarded)
         // The features registered without touching anything.
-        #expect(context.terminal is PendingTerminalBridge)
+        #expect(context.terminalPane?.tabs.isEmpty == true)
         #expect(context.supervisor is NoServerSupervisor)
     }
 

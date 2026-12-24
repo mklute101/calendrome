@@ -15,13 +15,27 @@ struct TerminalHostView: NSViewRepresentable {
         TerminalContainerView()
     }
 
+    let background: NSColor
+
     func updateNSView(_ container: TerminalContainerView, context: Context) {
+        container.background = background
         container.host(session.view)
     }
 }
 
 final class TerminalContainerView: NSView {
     override var isFlipped: Bool { true }
+
+    /// Painted here as well as by the terminal's layer: an offscreen
+    /// render (snapshots) does not composite layer backgrounds.
+    var background: NSColor = .textBackgroundColor {
+        didSet { if background != oldValue { needsDisplay = true } }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        background.setFill()
+        bounds.fill()
+    }
 
     func host(_ view: NSView) {
         guard view.superview !== self else { return }

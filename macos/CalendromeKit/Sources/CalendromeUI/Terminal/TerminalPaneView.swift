@@ -19,7 +19,9 @@ public struct TerminalPaneView: View {
     }
 
     public var body: some View {
-        if let bridge = context.terminalPane {
+        if let bridge = context.terminalPane, bridge.isDetached, !detached {
+            TerminalDetachedPlaceholder(bridge: bridge)
+        } else if let bridge = context.terminalPane {
             TerminalPaneContent(bridge: bridge, detached: detached)
         } else {
             // Features not registered (a bare test context): nothing to host.
@@ -47,7 +49,7 @@ struct TerminalPaneContent: View {
             ZStack(alignment: .bottom) {
                 Color(bridge.palette.background)
                 if let session = bridge.activeSession {
-                    TerminalHostView(session: session)
+                    TerminalHostView(session: session, background: bridge.palette.background.nsColor)
                         .padding(EdgeInsets(top: 6, leading: 10, bottom: 4, trailing: 2))
                         .accessibilityLabel(session.title)
                     TerminalStatusBanner(bridge: bridge, session: session)
@@ -87,6 +89,37 @@ struct TerminalPaneContent: View {
 
     private var closeTitle: String {
         TerminalCopy.closeTitle(bridge.closeConfirmationID.flatMap(bridge.session)?.title ?? "")
+    }
+}
+
+/// The docked slot while the pane lives in its own window.
+struct TerminalDetachedPlaceholder: View {
+    let bridge: SwiftTermBridge
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "macwindow.on.rectangle")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(theme.color(.textMuted))
+                .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                Text(TerminalCopy.detachedTitle).textStyle(TextStyles.insightsRowTitle)
+                Text(TerminalCopy.detachedBody).textStyle(TextStyles.empty)
+            }
+            HStack(spacing: 8) {
+                Button(TerminalCopy.dock) { bridge.attach() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("terminal.detached.dock")
+                Button(TerminalCopy.showWindow) { bridge.reveal() }
+                    .accessibilityIdentifier("terminal.detached.show")
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.color(.surface2))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("terminalPane")
     }
 }
 
@@ -283,7 +316,7 @@ struct TerminalTabView: View {
     private var stateLabel: String {
         switch session.state {
         case .idle: TerminalCopy.notStarted
-        case .running: "Running"
+        case .running: TerminalCopy.running
         case .exited(let code): TerminalCopy.exited(code)
         case .failed(let message): TerminalCopy.failed(message)
         }
