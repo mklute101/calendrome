@@ -39,9 +39,9 @@ public final class ShellServices {
         let usesFixtures = context.store.api.baseURL == FixtureTransport.baseURL
         let live = !context.options.isSandboxed && !usesFixtures && Bundle.main.bundleIdentifier == Self.bundleID
         isLive = live
-        supervisor = ServerSupervisor(
-            context: context, attachOnly: usesFixtures || context.options.noSupervisor
-        )
+        // No server behind fixtures or an in-memory context: probe nothing.
+        let offline = usesFixtures || context.prefs.isEphemeral
+        supervisor = ServerSupervisor(context: context, attachOnly: context.options.noSupervisor, inert: offline)
         let holder = ResponseRelay()
         let client: any NotificationClient = live
             ? SystemNotificationClient { action, block, title, body, category in
@@ -53,7 +53,7 @@ public final class ShellServices {
         hotKeys = HotKeyCenter(prefs: context.prefs, registersGlobally: live)
         loginItem = LoginItem(isLive: live)
         palette = PaletteState()
-        onboarding = OnboardingModel(context: context, locateClaude: ClaudeCommand.locator(fixtures: usesFixtures))
+        onboarding = OnboardingModel(context: context, locateClaude: ClaudeCommand.locator(fixtures: offline))
         holder.scheduler = notifications
         notifications.showMainWindow = { [weak self] in self?.showMainWindow() }
         hotKeys.onFire = { [weak self] action in self?.fired(action) }
@@ -98,6 +98,7 @@ public final class ShellServices {
         started = true
         if isLive, yieldToRunningInstance() { return }
         rememberRoute()
+        presentMainWindowIfMissing()
         notifications.start()
         hotKeys.start()
         Task { await notifications.refreshAuthorization() }
@@ -107,6 +108,18 @@ public final class ShellServices {
     /// point), and so does a server this app started.
     public func stop() {
         hotKeys.stop()
+    }
+
+    /// SwiftUI holds the main window back when the app is launched
+    /// without a user session in front of it (a locked screen, a login
+    /// item at boot). Ask for it once the scene actions are in hand.
+    private func presentMainWindowIfMissing() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard let self, self.mainWindow == nil, let openWindow = self.openWindow else { return }
+            AppLog.debug("shell: no main window after launch; opening it")
+            openWindow(id: CalendromeScenes.mainWindowID)
+        }
     }
 
     /// One Calendrome per login session: a second copy brings the first
@@ -253,7 +266,7 @@ public final class ShellServices {
 
 /// A menu item that runs a closure (the Dock menu has no responder chain to lean on).
 final class ClosureMenuItem: NSMenuItem {
-    private nonisolated(unsafe) let handler: @MainActor () -> Void
+    private nonisolated let handler: @MainActor () -> Void
 
     init(title: String, handler: @escaping @MainActor () -> Void) {
         self.handler = handler

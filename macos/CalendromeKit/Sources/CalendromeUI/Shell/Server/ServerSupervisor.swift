@@ -56,16 +56,25 @@ public final class ServerSupervisor: ServerSupervising {
     @ObservationIgnored private weak var context: AppContext?
     @ObservationIgnored private let environment: SupervisorEnvironment
     @ObservationIgnored private let attachOnly: Bool
+    @ObservationIgnored private let inert: Bool
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var watching = false
     @ObservationIgnored private var lastReachability: ServerReachability?
 
-    /// - Parameter attachOnly: `--no-supervisor`, fixtures: never spawn.
-    public init(context: AppContext, environment: SupervisorEnvironment = .live, attachOnly: Bool = false) {
+    /// - Parameters:
+    ///   - attachOnly: `--no-supervisor`: never spawn.
+    ///   - inert: fixtures, tests, snapshots: there is no server, so
+    ///     nothing is probed either (the endpoint may well say 3737).
+    public init(
+        context: AppContext, environment: SupervisorEnvironment = .live, attachOnly: Bool = false, inert: Bool = false
+    ) {
         self.context = context
         self.environment = environment
         self.attachOnly = attachOnly
+        self.inert = inert
     }
+
+    public static let fixtureDatabase = "fixtures"
 
     public var autoStart: Bool {
         get { context?.prefs.bool(Self.autoStartKey, default: true) ?? true }
@@ -99,6 +108,10 @@ public final class ServerSupervisor: ServerSupervising {
 
     /// Attach or spawn. Concurrent calls share one run.
     public func ensureRunning() async {
+        if inert {
+            if case .idle = state { state = .attached(db: Self.fixtureDatabase) }
+            return
+        }
         if let running {
             await running.value
             return
@@ -364,7 +377,7 @@ enum LiveServerIO {
         posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
         posix_spawn_file_actions_addopen(&actions, 1, request.log.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
         posix_spawn_file_actions_adddup2(&actions, 1, 2)
-        posix_spawn_file_actions_addchdir_np(&actions, request.workingDirectory.path)
+        posix_spawn_file_actions_addchdir(&actions, request.workingDirectory.path)
 
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)

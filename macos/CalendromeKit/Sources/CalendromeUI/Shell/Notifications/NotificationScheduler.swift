@@ -136,7 +136,10 @@ public final class NotificationScheduler {
         guard let context else { return }
         authorization = await client.authorization()
         // Until the payload is in, leave what is pending alone.
-        guard context.store.todayWeek != nil || !settings.enabled else { return }
+        // (Projects too: without them the category view cannot tell a
+        // personal block from a work one.)
+        let loaded = context.store.todayWeek != nil && context.store.projects.value != nil
+        guard loaded || !settings.enabled else { return }
         let desired = authorization == .authorized ? desired() : []
         planned = desired
         let diff = NotificationPlanner.diff(desired: desired, pending: await client.pending())
