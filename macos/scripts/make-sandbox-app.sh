@@ -7,10 +7,13 @@
 # widget extension and no URL scheme, so a sandbox run registers neither.
 #
 #   macos/scripts/make-sandbox-app.sh        # prints the path
+#   macos/scripts/make-sandbox-app.sh <Calendrome.app> <out.app>
+#       the same, from another copy: an unzipped release, to try what a
+#       downloader gets without touching the real app's preferences
 set -eu
 MACOS="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$MACOS/build/Calendrome.app"
-SANDBOX="$MACOS/build/CalendromeSandbox.app"
+APP="${1:-$MACOS/build/Calendrome.app}"
+SANDBOX="${2:-$MACOS/build/CalendromeSandbox.app}"
 SANDBOX_ID="dev.calendrome.mac.sandbox"
 
 [ -d "$APP" ] || { echo "make-sandbox-app: build the app first: macos/scripts/build-app.sh" >&2; exit 1; }

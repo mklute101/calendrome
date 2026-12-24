@@ -929,11 +929,53 @@
   <div class="container">
     <div class="section-eyebrow">Try it</div>
     <h2 class="section-title">Run it locally.</h2>
-    <p class="section-lede">Calendrome is a local MCP server. No accounts. No cloud. The database is one SQLite file on your machine that you can delete whenever you're done experimenting.</p>
+    <p class="section-lede">Calendrome is a local MCP server, with an optional Mac app in front of it. No accounts. No cloud. The database is one SQLite file on your machine that you can delete whenever you're done experimenting.</p>
 
-    <p class="install-note" style="margin-top:0;margin-bottom:24px;font-size:0.95rem;color:var(--text);"><strong>Recommended:</strong> install the Claude Code plugin and let <code>/calendrome:onboard</code> walk you through MCP setup. <a href="#install-plugin" style="color:var(--accent);">Plugin install ↓</a> · <a href="#install-manual" style="color:var(--accent);">Manual MCP-only install ↓</a></p>
+    <p class="install-note" style="margin-top:0;margin-bottom:24px;font-size:0.95rem;color:var(--text);"><strong>Two ways in:</strong> on an Apple silicon Mac, download the app and connect Claude Code from inside it. Anywhere else, install the Claude Code plugin and let <code>/calendrome:onboard</code> walk you through MCP setup. <a href="#install-mac" style="color:var(--accent);">Mac app ↓</a> · <a href="#install-plugin" style="color:var(--accent);">Plugin install ↓</a> · <a href="#install-manual" style="color:var(--accent);">Manual MCP-only install ↓</a></p>
 
-    <h3 id="install-plugin" style="margin-top:8px;margin-bottom:14px;">Plugin install (recommended)</h3>
+    <h3 id="install-mac" style="margin-top:8px;margin-bottom:14px;">Mac app (download)</h3>
+    <p class="section-lede" style="font-size:0.95rem;margin-bottom:18px;">The planner as a native app, with its server inside: nothing to clone, nothing to build, no Node to install. Apple silicon, macOS 26 or later.</p>
+
+    <div class="install-card">
+      <div class="install-step">
+        <div class="num">1</div>
+        <div>
+          <h4>Download and unzip</h4>
+          <p>Get <code>Calendrome-&lt;version&gt;-arm64.zip</code> from the <a href="https://github.com/mklute101/calendrome/releases" style="color:var(--accent);">GitHub Releases page</a>, unzip it, and move <code>Calendrome.app</code> to <code>/Applications</code>.</p>
+        </div>
+      </div>
+
+      <div class="install-step">
+        <div class="num">2</div>
+        <div>
+          <h4>Get past Gatekeeper, once</h4>
+          <p>This beta is not notarized by Apple, so macOS refuses the first open. Open the app, choose <strong>Done</strong> in the warning, then go to <strong>System Settings → Privacy &amp; Security</strong>, scroll to Security, and click <strong>Open Anyway</strong>. Or, in Terminal, before the first open:</p>
+          <div class="code-block">
+            <button class="copy-btn" type="button">Copy</button>
+<pre>xattr -dr com.apple.quarantine /Applications/Calendrome.app</pre>
+          </div>
+          <p style="margin-top:10px;">There is no auto-update yet: a new version is a new download.</p>
+        </div>
+      </div>
+
+      <div class="install-step">
+        <div class="num">3</div>
+        <div>
+          <h4>Choose where your plan lives</h4>
+          <p>First run asks: start fresh (a new SQLite file in <code>~/Library/Application Support/Calendrome</code>), or use a <code>calendrome.db</code> you already have. The app never copies, moves or deletes a database — it only tells its server which file to open.</p>
+        </div>
+      </div>
+
+      <div class="install-step">
+        <div class="num">4</div>
+        <div>
+          <h4>Connect Claude Code</h4>
+          <p>Planning still happens in conversation. With <a href="https://claude.com/claude-code" style="color:var(--accent);">Claude Code</a> installed, <strong>Connect Claude Code</strong> (in first run, or Settings → Claude) shows the commands it will run, then registers the app's MCP server and installs the <code>/calendrome:*</code> planner skills. Restart Claude Code, then try <code>/calendrome:week</code>.</p>
+        </div>
+      </div>
+    </div>
+
+    <h3 id="install-plugin" style="margin-top:36px;margin-bottom:14px;">Plugin install</h3>
 
     <div class="install-card">
       <div class="install-step">

@@ -5,7 +5,29 @@ Designed to replace Reclaim.ai with a simpler model: **you** (via Claude
 planner skills) decide what goes where, calendrome tracks the tasks,
 budgets, habits, and time.
 
-## Quick start
+## Install the Mac app
+
+On an Apple silicon Mac (macOS 26+) nothing needs cloning or building:
+download `Calendrome-<version>-arm64.zip` from the
+[GitHub Releases page](https://github.com/mklute101/calendrome/releases),
+unzip, and move `Calendrome.app` to `/Applications`. The app carries its
+own server and Node runtime.
+
+- **Gatekeeper.** The app is not notarized, so the first open is
+  refused: choose Done, then System Settings > Privacy & Security >
+  Security > **Open Anyway**. Or, before the first open:
+  `xattr -dr com.apple.quarantine /Applications/Calendrome.app`.
+- **Database.** First run asks whether to start fresh
+  (`~/Library/Application Support/Calendrome/calendrome.db`) or use a
+  database you already have. The app never copies, moves or deletes one.
+- **Claude Code.** *Connect Claude Code* (first run, or Settings >
+  Claude) shows the commands it will run, then registers the app's MCP
+  server and installs the planner skills.
+
+No auto-update yet: a new version is a new download. Building and
+packaging it yourself: `macos/README.md`.
+
+## Quick start (from source)
 
 ```bash
 npm install

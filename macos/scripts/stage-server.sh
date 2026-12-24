@@ -73,10 +73,10 @@ if [ ! -f "$TARBALL" ]; then
   fi
   mv "$TARBALL.part" "$TARBALL"
 fi
-if [ ! -x "$NODE_HOME/bin/node" ]; then
-  rm -rf "$NODE_HOME"
-  tar -xzf "$TARBALL" -C "$CACHE"
-fi
+# Unpacked afresh every time: only the tarball is checksummed, so an
+# unpacked tree left in the cache is never trusted.
+rm -rf "$NODE_HOME"
+tar -xzf "$TARBALL" -C "$CACHE"
 [ "$("$NODE_HOME/bin/node" --version)" = "v$NODE_VERSION" ] || die "$NODE_HOME/bin/node is not v$NODE_VERSION"
 
 # Every npm below is the pinned node's, with nothing of the caller's
