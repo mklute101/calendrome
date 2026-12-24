@@ -157,3 +157,25 @@ extension TimelineModel {
         return all[(index + (backwards ? all.count - 1 : 1)) % all.count]
     }
 }
+
+extension Copy {
+    /// Strings only the native timeline has: accessibility labels, menu
+    /// and command titles. The SPA's own are in `Copy.Compact`, `Copy.Toast`.
+    public enum Timeline {
+        public static let gridLabel = "Week timeline"
+        public static let todaySuffix = "today"
+        /// WeekTimeline.tsx: the lane's `aria-label`.
+        public static func agentLaneLabel(_ day: String) -> String { "Agent lane, \(day)" }
+        /// WeekTimeline.tsx: the resize handle's `title`.
+        public static let resizeHelp = "Drag to resize"
+        /// WeekTimeline.tsx: `<span class="feeds">`.
+        public static let feedsArrow = "→"
+        public static let deadlinesLabel = "Deadlines this week"
+        public static let moveMenu = "Move"
+        public static let selectNext = "Select Next Block"
+        public static let selectPrevious = "Select Previous Block"
+        public static let deselect = "Deselect Block"
+        public static func selected(_ action: String) -> String { "\(action) Selected Block" }
+        public static let selectedSubtitle = "Acts on the block selected in the timeline"
+    }
+}
