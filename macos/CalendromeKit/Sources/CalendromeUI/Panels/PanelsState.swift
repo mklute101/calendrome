@@ -240,6 +240,13 @@ public final class PanelsState {
         await setMode(confirm.mode, confirmCeilings: confirm.pickedIDs)
     }
 
+    /// Puts the confirm step up without a server answer (snapshots, tests).
+    func setPending(_ mode: PendingMode) {
+        guard let store else { return }
+        pending = (store.weekStart, mode)
+        pickedCeilings = []
+    }
+
     /// "Leave them standing".
     public func dismissPending() {
         pending = nil

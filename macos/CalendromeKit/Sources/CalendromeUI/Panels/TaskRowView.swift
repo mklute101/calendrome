@@ -28,23 +28,23 @@ struct TaskRowView: View {
                 Spacer(minLength: 8)
                 Text(row.duration).textStyle(TextStyles.taskDuration).monospacedDigit()
             }
-            HStack(spacing: 6) {
-                projectChip(color)
-                statusChip
-                if showsPriority {
-                    Text(row.priorityLabel).textStyle(TextStyles.taskStatus, color: row.priorityColor)
+            // `.task-meta` wraps: the actions drop to their own line when the row is narrow.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    meta(color)
+                    Spacer(minLength: 4)
+                    actions(state)
                 }
-                if let due = row.due {
-                    let overdue = row.isOverdue(today: clock.today)
-                    Text(due)
-                        .textStyle(TextStyles.taskDue, color: overdue ? .stOverspent : nil)
-                        .accessibilityLabel(due)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        meta(color)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        actions(state)
+                    }
                 }
-                if let snoozed = row.snoozed {
-                    Text(snoozed).textStyle(TextStyles.taskDue)
-                }
-                Spacer(minLength: 4)
-                actions(state)
             }
         }
         .panelCard(color: color, selected: state.selectedTaskID == row.id)
@@ -59,6 +59,22 @@ struct TaskRowView: View {
         .accessibilityAddTraits(state.selectedTaskID == row.id ? [.isSelected] : [])
         .accessibilityIdentifier("task.\(row.id)")
         .id(row.id)
+    }
+
+    @ViewBuilder private func meta(_ color: Color) -> some View {
+        projectChip(color)
+        statusChip
+        if showsPriority {
+            Text(row.priorityLabel).textStyle(TextStyles.taskStatus, color: row.priorityColor).fixedSize()
+        }
+        if let due = row.due {
+            Text(due)
+                .textStyle(TextStyles.taskDue, color: row.isOverdue(today: clock.today) ? .stOverspent : nil)
+                .fixedSize()
+        }
+        if let snoozed = row.snoozed {
+            Text(snoozed).textStyle(TextStyles.taskDue).fixedSize()
+        }
     }
 
     private func projectChip(_ color: Color) -> some View {

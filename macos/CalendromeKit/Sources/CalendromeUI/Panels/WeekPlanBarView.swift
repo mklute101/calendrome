@@ -44,47 +44,80 @@ public struct WeekPlanBarView: View {
         }
     }
 
+    /// One line when the column is wide enough; otherwise the kept-week
+    /// line and the supply chip drop to a second line (`.week-plan-row` wraps).
     private func row(_ model: WeekPlanBarModel, _ supply: SupplySummaryModel?, _ state: PanelsState) -> some View {
-        HStack(spacing: 10) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                controls(model, state, showsLabel: true)
+                keptLine(model, lines: 1)
+                Spacer(minLength: 0)
+                trailing(model, supply, state)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { controls(model, state, showsLabel: true) }
+                    HStack(spacing: 10) { controls(model, state, showsLabel: false) }
+                }
+                HStack(spacing: 10) {
+                    keptLine(model, lines: 2)
+                    Spacer(minLength: 0)
+                    trailing(model, supply, state)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func controls(_ model: WeekPlanBarModel, _ state: PanelsState, showsLabel: Bool) -> some View {
+        if showsLabel {
             Text(Copy.Plan.modeLabel).textStyle(TextStyles.planLabel).fixedSize()
-            SegmentedPills(
-                label: Copy.Plan.modeLabel, name: "plan.mode",
-                segments: model.modes.map {
-                    PillSegment(id: $0.mode.rawValue, label: $0.label, tooltip: $0.tooltip, isActive: $0.isActive, isDisabled: $0.isDisabled)
-                },
-                muted: model.isFinished
-            ) { raw in
-                guard let mode = model.modes.first(where: { $0.mode.rawValue == raw })?.mode else { return }
-                act { await state.setMode(mode) }
-            }
-            HStack(spacing: 4) {
-                Image(systemName: model.isLocked ? "lock.fill" : "lock.open")
-                    .font(.system(size: 10))
-                    .accessibilityHidden(true)
-                Text(model.lockLabel)
-            }
-            .textStyle(TextStyles.planBar, color: model.isLocked ? .text2 : .textMuted)
-            .fixedSize()
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("plan.lockLabel")
-            if model.showsLockButton {
-                Button(Copy.Plan.lockButton) { act { await state.lockWeek() } }
-                    .buttonStyle(PanelButtonStyle())
-                    .disabled(model.lockDisabled)
-                    .help(Copy.Plan.lockTooltip)
-                    .accessibilityIdentifier("plan.lock")
-            }
-            Text(model.keptLine)
-                .textStyle(TextStyles.planBar)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("plan.kept")
-            if let supply { supplyChip(supply, state) }
-            if model.showsDetailToggle {
-                Button(model.detailToggleLabel) { state.planDetailOpen.toggle() }
-                    .buttonStyle(PanelButtonStyle(active: model.isDetailOpen))
-                    .accessibilityIdentifier("plan.detail")
-            }
+        }
+        SegmentedPills(
+            label: Copy.Plan.modeLabel, name: "plan.mode",
+            segments: model.modes.map {
+                PillSegment(id: $0.mode.rawValue, label: $0.label, tooltip: $0.tooltip, isActive: $0.isActive, isDisabled: $0.isDisabled)
+            },
+            muted: model.isFinished
+        ) { raw in
+            guard let mode = model.modes.first(where: { $0.mode.rawValue == raw })?.mode else { return }
+            act { await state.setMode(mode) }
+        }
+        HStack(spacing: 4) {
+            Image(systemName: model.isLocked ? "lock.fill" : "lock.open")
+                .font(.system(size: 10))
+                .accessibilityHidden(true)
+            Text(model.lockLabel)
+        }
+        .textStyle(TextStyles.planBar, color: model.isLocked ? .text2 : .textMuted)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("plan.lockLabel")
+        if model.showsLockButton {
+            Button(Copy.Plan.lockButton) { act { await state.lockWeek() } }
+                .buttonStyle(PanelButtonStyle())
+                .fixedSize()
+                .disabled(model.lockDisabled)
+                .help(Copy.Plan.lockTooltip)
+                .accessibilityIdentifier("plan.lock")
+        }
+    }
+
+    private func keptLine(_ model: WeekPlanBarModel, lines: Int) -> some View {
+        Text(model.keptLine)
+            .textStyle(TextStyles.planBar)
+            .lineLimit(lines)
+            .fixedSize(horizontal: lines == 1, vertical: true)
+            .help(model.keptLine)
+            .accessibilityIdentifier("plan.kept")
+    }
+
+    @ViewBuilder private func trailing(_ model: WeekPlanBarModel, _ supply: SupplySummaryModel?, _ state: PanelsState) -> some View {
+        if let supply { supplyChip(supply, state) }
+        if model.showsDetailToggle {
+            Button(model.detailToggleLabel) { state.planDetailOpen.toggle() }
+                .buttonStyle(PanelButtonStyle(active: model.isDetailOpen))
+                .fixedSize()
+                .accessibilityIdentifier("plan.detail")
         }
     }
 
@@ -104,11 +137,12 @@ public struct WeekPlanBarView: View {
                 Text(supply.label)
                 Text(supply.value).monospacedDigit().fontWeight(.semibold)
             }
+            .lineLimit(1)
+            .fixedSize()
             .textStyle(TextStyles.planBar, color: supply.isOvercommitted ? .stOverspent : .text2)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(supply.isOvercommitted ? theme.color(.stOverspent).opacity(0.12) : theme.color(.surface2))
-            .clipShape(Capsule())
+            .background(Capsule().fill(supply.isOvercommitted ? theme.color(.stOverspent).opacity(0.12) : theme.color(.surface2)))
             .overlay(Capsule().strokeBorder(theme.color(supply.isOvercommitted ? .stOverspent : .border).opacity(supply.isOvercommitted ? 0.5 : 1), lineWidth: 1))
             .contentShape(Capsule())
         }
