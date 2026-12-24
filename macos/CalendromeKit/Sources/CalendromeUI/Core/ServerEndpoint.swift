@@ -20,8 +20,11 @@ public struct ServerEndpoint: Sendable, Hashable {
     public var claudeDirectory: URL
     /// The command the terminal pane runs.
     public var claudeCommand: String
-    /// `CALENDROME_DB`, passed through to a spawned server when set.
+    /// The database file chosen for this app: `CALENDROME_DB`, else the
+    /// one picked in onboarding or Settings. nil is "not chosen": the
+    /// server source's own default (`ServerSource.defaultDatabase`).
     public var databasePath: String?
+    public var databaseOrigin: Origin
 
     public static let defaultHost = "127.0.0.1"
     public static let defaultClaudeCommand = "claude"
@@ -46,7 +49,8 @@ public struct ServerEndpoint: Sendable, Hashable {
         repoDirectory: URL? = nil,
         claudeDirectory: URL = URL(fileURLWithPath: NSHomeDirectory()),
         claudeCommand: String = ServerEndpoint.defaultClaudeCommand,
-        databasePath: String? = nil
+        databasePath: String? = nil,
+        databaseOrigin: Origin = .fallback
     ) {
         self.host = host
         self.port = port
@@ -55,12 +59,13 @@ public struct ServerEndpoint: Sendable, Hashable {
         self.claudeDirectory = claudeDirectory
         self.claudeCommand = claudeCommand
         self.databasePath = databasePath
+        self.databaseOrigin = databasePath == nil ? .fallback : databaseOrigin
     }
 
     /// Resolution order, each value on its own: the environment
     /// (`CALENDROME_GUI_PORT`, then `PORT`; `CALENDROME_REPO_DIR`;
     /// `CALENDROME_CLAUDE_DIR`; `CALENDROME_DB`), then Settings, then the
-    /// default (3737; no repo; the home directory).
+    /// default (3737; no repo; the home directory; no database chosen).
     @MainActor
     public static func resolve(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -94,7 +99,13 @@ public struct ServerEndpoint: Sendable, Hashable {
         if let command = prefs.string(Prefs.Key.claudeCommand), !command.isEmpty {
             endpoint.claudeCommand = command
         }
-        endpoint.databasePath = environment["CALENDROME_DB"].flatMap { $0.isEmpty ? nil : $0 }
+        if let db = environment["CALENDROME_DB"], !db.isEmpty {
+            endpoint.databasePath = db
+            endpoint.databaseOrigin = .environment
+        } else if let db = prefs.string(Prefs.Key.databasePath), !db.isEmpty {
+            endpoint.databasePath = (db as NSString).expandingTildeInPath
+            endpoint.databaseOrigin = .settings
+        }
         return endpoint
     }
 
@@ -106,6 +117,19 @@ public struct ServerEndpoint: Sendable, Hashable {
         prefs.set(repoDirectory?.path, for: Prefs.Key.repoDirectory)
         prefs.set(claudeDirectory.path, for: Prefs.Key.claudeDirectory)
         prefs.set(claudeCommand == Self.defaultClaudeCommand ? nil : claudeCommand, for: Prefs.Key.claudeCommand)
+    }
+}
+
+extension ServerEndpoint {
+    /// Remembers the database the user picked (nil forgets it). The
+    /// file is only ever named: nothing is copied, moved or created
+    /// here. `CALENDROME_DB` still wins for the launch it is set on.
+    @MainActor
+    public mutating func chooseDatabase(_ path: String?, prefs: Prefs) {
+        prefs.set(path, for: Prefs.Key.databasePath)
+        guard databaseOrigin != .environment else { return }
+        databasePath = path
+        databaseOrigin = path == nil ? .fallback : .settings
     }
 }
 

@@ -94,14 +94,34 @@ public struct OnboardingView: View {
             } else {
                 primary(ShellCopy.Onboarding.next) { model.advance() }
             }
+        case .database:
+            primary(ShellCopy.Onboarding.next) { model.advance() }
+                .disabled(!model.canLeaveDatabase)
+        case .claude:
+            let claude = ShellServices.of(context).claude
+            // Connect is the step's point; "Not Now" still moves on.
+            if let plan = claude.plan(replaceExisting: false), !plan.isNoOp, plan.existing == nil, claude.results.isEmpty {
+                Button(ShellCopy.Onboarding.notifyLater) { model.advance() }
+                    .accessibilityIdentifier("onboarding.later")
+                primary(claude.phase == .running ? ShellCopy.Claude.connecting : ShellCopy.Claude.connect) {
+                    Task { await claude.connect() }
+                }
+                .disabled(claude.phase != .ready)
+            } else {
+                primary(ShellCopy.Onboarding.next) { model.advance() }
+            }
         case .handoff:
             let configured = model.summary?.isEmpty == false
+            if ShellServices.of(context).claude.blocksSkills {
+                primary(ShellCopy.Onboarding.handoffJustShow) { model.finish(.show) }
+            } else {
             Button(ShellCopy.Onboarding.handoffJustShow) { model.finish(.show) }
                 .accessibilityIdentifier("onboarding.show")
             if configured {
                 primary(ShellCopy.Onboarding.handoffPlan) { model.finish(.plan) }
             } else {
                 primary(ShellCopy.Onboarding.handoffOnboard) { model.finish(.onboard) }
+            }
             }
         default:
             primary(ShellCopy.Onboarding.next) { model.advance() }
@@ -147,8 +167,14 @@ struct OnboardingStepView: View {
                 .foregroundStyle(theme.color(.text2))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
-            detail.padding(.top, 22)
-            Spacer(minLength: 0)
+            if step == .claude {
+                // The command list can be long (an existing registration, a failure).
+                ScrollView { detail.padding(.top, 22) }
+                    .scrollBounceBehavior(.basedOnSize)
+            } else {
+                detail.padding(.top, 22)
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 44)
         .padding(.top, 40)
@@ -162,10 +188,11 @@ struct OnboardingStepView: View {
     private var title: String {
         switch step {
         case .welcome: model.isReplay ? ShellCopy.Onboarding.welcomeBackTitle : ShellCopy.Onboarding.welcomeTitle
+        case .database: ShellCopy.Database.title
         case .server: ShellCopy.Onboarding.serverTitle
         case .setup: configured ? ShellCopy.Onboarding.setupTitleConfigured : ShellCopy.Onboarding.setupTitleEmpty
         case .notifications: ShellCopy.Onboarding.notifyTitle
-        case .claude: ShellCopy.Onboarding.claudeTitle
+        case .claude: ShellCopy.Claude.title
         case .handoff: configured ? ShellCopy.Onboarding.handoffTitleConfigured : ShellCopy.Onboarding.handoffTitleEmpty
         }
     }
@@ -173,20 +200,23 @@ struct OnboardingStepView: View {
     private var why: String {
         switch step {
         case .welcome: ShellCopy.Onboarding.welcomeBody
+        case .database: ShellCopy.Database.why
         case .server: ShellCopy.Onboarding.serverWhy
         case .setup:
             model.summary == nil
                 ? (model.summaryUnavailable ? ShellCopy.Onboarding.setupUnavailable : ShellCopy.Onboarding.setupLoading)
                 : (configured ? ShellCopy.Onboarding.setupWhyConfigured : ShellCopy.Onboarding.setupWhyEmpty)
         case .notifications: ShellCopy.Onboarding.notifyWhy
-        case .claude: ShellCopy.Onboarding.claudeWhy
-        case .handoff: configured ? ShellCopy.Onboarding.handoffWhyConfigured : ShellCopy.Onboarding.handoffWhyEmpty
+        case .claude: ShellCopy.Claude.why
+        case .handoff:
+            services.claude.blocksSkills ? ShellCopy.Claude.handoffNotConnected : configured ? ShellCopy.Onboarding.handoffWhyConfigured : ShellCopy.Onboarding.handoffWhyEmpty
         }
     }
 
     @ViewBuilder private var detail: some View {
         switch step {
         case .welcome: welcome
+        case .database: database
         case .server: server
         case .setup: setup
         case .notifications: notifications
@@ -232,7 +262,7 @@ struct OnboardingStepView: View {
         let port = context.endpoint.port
         return card {
             switch state {
-            case .idle, .checking:
+            case .idle, .checking, .waitingForSetup:
                 statusRow(.working, ShellCopy.Onboarding.serverChecking)
             case .starting:
                 statusRow(.working, ShellCopy.Onboarding.serverStarting)
@@ -394,31 +424,116 @@ struct OnboardingStepView: View {
     // MARK: Claude
 
     private var claude: some View {
-        card {
-            HStack(spacing: 10) {
-                Image(systemName: "folder.fill")
-                    .foregroundStyle(theme.color(.accent))
+        VStack(alignment: .leading, spacing: 10) {
+            card { ClaudeConnectPanel(inOnboarding: true) }
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .foregroundStyle(theme.color(.textMuted))
                     .accessibilityHidden(true)
+                Text(ShellCopy.Claude.folder)
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.color(.text2))
                 Text(SettingsValidation.abbreviate(model.claudeDirectory.path))
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(theme.color(.text))
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(theme.color(model.claudeDirectoryExists ? .text : .stOverspent))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .accessibilityIdentifier("onboarding.claude.directory")
                 Spacer(minLength: 8)
                 Button(ShellCopy.Settings.choose) { chooseClaudeDirectory() }
+                    .controlSize(.small)
                     .accessibilityIdentifier("onboarding.claude.choose")
             }
-            if !model.claudeDirectoryExists {
-                statusRow(.bad, ShellCopy.Settings.claudeDirectoryMissing)
+            .padding(.horizontal, 4)
+            .help(ShellCopy.Onboarding.claudeWhy)
+        }
+    }
+
+    // MARK: Database
+
+    @ViewBuilder private var database: some View {
+        if case .running(let path) = model.databaseChoice {
+            card {
+                statusRow(.good, ShellCopy.Database.runningTitle)
+                Text(ShellCopy.Database.runningDetail(context.endpoint.port))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(theme.color(.text2))
+                    .fixedSize(horizontal: false, vertical: true)
+                caption(SettingsValidation.abbreviate(path))
             }
-            Divider().overlay(theme.color(.borderSoft))
-            switch model.claude {
-            case .looking: statusRow(.working, ShellCopy.Onboarding.claudeLooking)
-            case .found(let path): statusRow(.good, ShellCopy.Onboarding.claudeFound(SettingsValidation.abbreviate(path)))
-            case .missing: statusRow(.bad, ShellCopy.Onboarding.claudeMissing)
+        } else {
+            let picked: String? = if case .existing(let path) = model.databaseChoice { path } else { nil }
+            VStack(alignment: .leading, spacing: 10) {
+                option(
+                    selected: model.databaseChoice == .fresh, title: ShellCopy.Database.fresh,
+                    detail: model.freshDatabase.map {
+                        model.freshDatabaseExists
+                            ? ShellCopy.Database.freshExistsDetail(SettingsValidation.abbreviate($0))
+                            : ShellCopy.Database.freshDetail(SettingsValidation.abbreviate($0))
+                    } ?? ShellCopy.Database.noLocation,
+                    id: "fresh"
+                ) { model.databaseChoice = .fresh }
+                option(
+                    selected: picked != nil, title: ShellCopy.Database.existing,
+                    detail: picked.map { SettingsValidation.abbreviate($0) } ?? ShellCopy.Database.existingDetail,
+                    monospaced: picked != nil, id: "existing"
+                ) { chooseDatabaseFile() }
+                if let picked, !FileManager.default.fileExists(atPath: picked) {
+                    statusRow(.bad, ShellCopy.Database.existingMissing)
+                }
+                Label(ShellCopy.Database.promise, systemImage: "lock")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.color(.textMuted))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
             }
         }
+    }
+
+    private func option(
+        selected: Bool, title: String, detail: String, monospaced: Bool = false, id: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 15))
+                    .foregroundStyle(theme.color(selected ? .accent : .textMuted))
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(theme.color(.text))
+                    Text(detail)
+                        .font(.system(size: 12, design: monospaced ? .monospaced : .default))
+                        .foregroundStyle(theme.color(.text2))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.color(.surface2), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(theme.color(selected ? .accent : .borderSoft), lineWidth: selected ? 1.5 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("onboarding.database.\(id)")
+    }
+
+    private func chooseDatabaseFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.message = ShellCopy.Database.promise
+        if panel.runModal() == .OK, let url = panel.url { model.databaseChoice = .existing(url.path) }
     }
 
     private func chooseClaudeDirectory() {
