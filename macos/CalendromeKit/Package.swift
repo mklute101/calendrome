@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "CalendromeKit", targets: ["CalendromeKit"]),
     ],
     targets: [
-        .target(name: "CalendromeKit", exclude: ["Timeline/README.md"]),
+        .target(name: "CalendromeKit", exclude: ["Timeline/README.md", "Panels/README.md"]),
         .testTarget(
             name: "CalendromeKitTests",
             dependencies: ["CalendromeKit"],
