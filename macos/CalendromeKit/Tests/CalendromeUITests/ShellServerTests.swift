@@ -156,8 +156,15 @@ final class FakeServerWorld: @unchecked Sendable {
     @Test func theCheckoutIsFoundAboveTheAppBundle() {
         let files: Set<String> = ["/work/calendrome/package.json", "/work/calendrome/src/gui/server.ts"]
         let bundle = URL(fileURLWithPath: "/work/calendrome/macos/build/Calendrome.app")
-        #expect(RepositoryLocator.guess(bundle: bundle, environment: [:], fileExists: files.contains)?.path == "/work/calendrome")
-        #expect(RepositoryLocator.guess(bundle: URL(fileURLWithPath: "/Applications/Calendrome.app"), environment: [:], fileExists: files.contains) == nil)
+        let named: (URL) -> String? = { $0.path == "/work/calendrome" ? "calendrome" : nil }
+        #expect(RepositoryLocator.guess(bundle: bundle, environment: [:], fileExists: files.contains, packageName: named)?.path == "/work/calendrome")
+        #expect(RepositoryLocator.guess(bundle: URL(fileURLWithPath: "/Applications/Calendrome.app"), environment: [:], fileExists: files.contains, packageName: named) == nil)
+        // A built server.js above the bundle is not enough: an app in
+        // Downloads must not run whatever `dist/` an archive left there.
+        let stray: Set<String> = ["/Users/sam/Downloads/dist/src/gui/server.js"]
+        let copied = URL(fileURLWithPath: "/Users/sam/Downloads/Calendrome.app")
+        #expect(RepositoryLocator.guess(bundle: copied, environment: [:], fileExists: stray.contains, packageName: { _ in nil }) == nil)
+        #expect(RepositoryLocator.guess(bundle: copied, environment: [:], fileExists: stray.contains, packageName: { _ in "something-else" }) == nil)
         #expect(RepositoryLocator.guess(bundle: nil, environment: ["CALENDROME_DIR": "/elsewhere"], fileExists: { _ in false })?.path == "/elsewhere")
     }
 

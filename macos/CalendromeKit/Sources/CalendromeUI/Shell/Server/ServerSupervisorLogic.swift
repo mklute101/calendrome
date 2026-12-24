@@ -23,6 +23,8 @@ public enum ProbeAnswer: Sendable, Hashable {
     case refused
     /// Connected, no answer in time.
     case timedOut
+    /// Connected, and what came back was not HTTP.
+    case garbled
     case http(status: Int, body: Data)
 }
 
@@ -144,6 +146,8 @@ public enum ServerSupervisorLogic {
             return .notListening
         case .timedOut:
             return .foreign(detail: ShellCopy.Server.probeSilent)
+        case .garbled:
+            return .foreign(detail: ShellCopy.Server.probeNotHTTP)
         case .http(let status, let body):
             guard status == 200, let payload = try? JSONDecoder().decode(VersionPayload.self, from: body) else {
                 return .foreign(detail: ShellCopy.Server.probeNotCalendrome(status))
@@ -255,9 +259,25 @@ public enum RepositoryLocator {
                 && fileExists(directory.appending(path: "src/gui/server.ts").path))
     }
 
-    /// Walks up from the app bundle, then tries `CALENDROME_DIR`.
+    public static let expectedPackage = "calendrome"
+
+    /// The `name` of a directory's `package.json`, nil without one.
+    public static func packageName(of directory: URL) -> String? {
+        struct Package: Decodable { var name: String? }
+        guard let data = try? Data(contentsOf: directory.appending(path: "package.json")) else { return nil }
+        return (try? JSONDecoder().decode(Package.self, from: data))?.name
+    }
+
+    /// `CALENDROME_DIR`, else a walk up from the app bundle.
+    ///
+    /// The walk runs a `server.js` nobody chose, so a built server alone
+    /// is not enough: the directory must also be the calendrome package
+    /// (`package.json` named `calendrome`). An app copied to Downloads or
+    /// /Applications never picks up a stray `dist/` above it; that takes
+    /// `CALENDROME_DIR` or Settings.
     public static func guess(
-        bundle: URL?, environment: [String: String], fileExists: (String) -> Bool
+        bundle: URL?, environment: [String: String], fileExists: (String) -> Bool,
+        packageName: (URL) -> String? = RepositoryLocator.packageName(of:)
     ) -> URL? {
         if let raw = environment["CALENDROME_DIR"], !raw.isEmpty {
             return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath, isDirectory: true)
@@ -265,7 +285,7 @@ public enum RepositoryLocator {
         var directory = bundle?.deletingLastPathComponent()
         for _ in 0..<8 {
             guard let current = directory, current.path != "/" else { break }
-            if isCheckout(current, fileExists: fileExists) { return current }
+            if isCheckout(current, fileExists: fileExists), packageName(current) == expectedPackage { return current }
             directory = current.deletingLastPathComponent()
         }
         return nil

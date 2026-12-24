@@ -65,6 +65,7 @@ public enum ShellCopy {
         public static let sandboxNeedsPort = "A sandboxed launch never starts a server on port 3737."
 
         public static let probeSilent = "it accepted the connection and said nothing"
+        public static let probeNotHTTP = "it accepted the connection and did not answer in HTTP"
         public static func probeNotCalendrome(_ status: Int) -> String {
             "/api/version answered HTTP \(status) without a calendrome stamp"
         }

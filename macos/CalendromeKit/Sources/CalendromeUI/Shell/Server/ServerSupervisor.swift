@@ -144,7 +144,7 @@ public final class ServerSupervisor: ServerSupervising {
         case .attach(let db):
             AppLog.debug("supervisor: attached to \(endpoint.baseURL.absoluteString), db \(db)")
             state = didSpawn ? spawnedState(db: db) : .attached(db: db)
-            await context.store.checkFreshness()
+            await resync(context.store)
         case .fail(let problem):
             AppLog.debug("supervisor: \(problem.title): \(problem.detail)")
             state = .failed(problem)
@@ -176,11 +176,19 @@ public final class ServerSupervisor: ServerSupervising {
             let probe = await Self.probe(endpoint.baseURL, week: context.clock.currentMonday, environment: environment)
             switch probe {
             case .calendrome(let db):
+                guard environment.isAlive(pid) else {
+                    // Our child lost the port (EADDRINUSE) to a server
+                    // somebody else started in the same moment.
+                    AppLog.debug("supervisor: pid \(pid) exited; another server answers, db \(db)")
+                    state = .attached(db: db)
+                    await resync(context.store)
+                    return
+                }
                 didSpawn = true
                 spawnedPID = pid
                 state = .spawned(pid: pid, db: db)
                 AppLog.debug("supervisor: server up, db \(db)")
-                await context.store.checkFreshness()
+                await resync(context.store)
                 return
             case .outdated(let detail):
                 state = .failed(.outdated(port: endpoint.port, detail: detail))
@@ -197,6 +205,17 @@ public final class ServerSupervisor: ServerSupervising {
         }
         let seconds = Int(Self.startTimeout / .seconds(1))
         state = .failed(.timedOut(port: endpoint.port, seconds: seconds, log: environment.logTail(request.log)))
+    }
+
+    /// The server answers. A store that saw it down refetches now: the
+    /// poller may never have noticed the gap, and the version stamp of a
+    /// restarted server on the same database is unchanged.
+    private func resync(_ store: AppStore) async {
+        if case .down = store.reachability {
+            await store.refetch()
+        } else {
+            await store.checkFreshness()
+        }
     }
 
     /// The endpoint, with a guessed checkout when none is configured.
@@ -303,6 +322,9 @@ enum LiveServerIO {
             return .http(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
         } catch let error as URLError where error.code == .timedOut {
             return .timedOut
+        } catch let error as URLError where error.code == .badServerResponse || error.code == .cannotParseResponse {
+            // Something accepted the connection and did not speak HTTP.
+            return .garbled
         } catch {
             return .refused
         }
@@ -337,30 +359,62 @@ enum LiveServerIO {
         return await shellWhich(name)
     }
 
-    /// `$SHELL -ilc 'command -v <name>'`, five seconds at most.
-    static func shellWhich(_ name: String) async -> String? {
+    /// `$SHELL -ilc 'command -v <name>'`, `timeout` seconds at most.
+    ///
+    /// The limit is on the read, not only on the shell: an rc file that
+    /// leaves something running with the pipe open never sends
+    /// end-of-file, and an interactive zsh ignores SIGTERM.
+    static func shellWhich(_ name: String, timeout: TimeInterval = 5) async -> String? {
         await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
-                let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: shell)
-                process.arguments = ["-ilc", "command -v \(name)"]
-                let pipe = Pipe()
-                process.standardOutput = pipe
-                process.standardError = FileHandle.nullDevice
-                process.standardInput = FileHandle.nullDevice
-                do { try process.run() } catch {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: killer)
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                killer.cancel()
-                continuation.resume(returning: NodeLocator.parse(shellOutput: String(decoding: data, as: UTF8.self), command: name))
+                continuation.resume(returning: shellWhichBlocking(name, timeout: timeout))
             }
         }
+    }
+
+    private static func shellWhichBlocking(_ name: String, timeout: TimeInterval) -> String? {
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: shell)
+        process.arguments = ["-ilc", "command -v \(name)"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+
+        let output = ShellOutput()
+        let finished = DispatchSemaphore(value: 0)
+        let reader = pipe.fileHandleForReading
+        reader.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                finished.signal()
+            } else {
+                output.append(chunk)
+            }
+        }
+        // The shell is gone but something it started holds the pipe:
+        // what it printed is already here, so stop waiting soon after.
+        process.terminationHandler = { _ in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { finished.signal() }
+        }
+        do { try process.run() } catch {
+            reader.readabilityHandler = nil
+            return nil
+        }
+        if finished.wait(timeout: .now() + timeout) == .timedOut, process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
+        reader.readabilityHandler = nil
+        return NodeLocator.parse(shellOutput: String(decoding: output.data, as: UTF8.self), command: name)
+    }
+
+    private final class ShellOutput: @unchecked Sendable {
+        private let lock = NSLock()
+        private var buffer = Data()
+        func append(_ chunk: Data) { lock.withLock { buffer.append(chunk) } }
+        var data: Data { lock.withLock { buffer } }
     }
 
     struct SpawnError: Error, CustomStringConvertible {
@@ -393,7 +447,21 @@ enum LiveServerIO {
         var pid: pid_t = 0
         let code = posix_spawn(&pid, request.node.path, &actions, &attributes, argv, envp)
         guard code == 0 else { throw SpawnError(code: code) }
+        reapWhenExited(pid)
         return pid
+    }
+
+    /// The server is never stopped by the app, but it is the app's child:
+    /// when something else stops it, collect it so it does not stay
+    /// `<defunct>` until the app quits.
+    private static func reapWhenExited(_ pid: pid_t) {
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global(qos: .utility))
+        source.setEventHandler {
+            var status: Int32 = 0
+            _ = waitpid(pid, &status, WNOHANG)
+            source.cancel()
+        }
+        source.resume()
     }
 
     static func isAlive(_ pid: Int32) -> Bool {
