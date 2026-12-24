@@ -9,11 +9,16 @@ macos/
   CalendromeKit/                 the Swift package
     Sources/CalendromeKit/       UI-free: models, API, view models (see its README)
     Sources/CalendromeUI/        SwiftUI/AppKit, one directory per owner
+    Sources/CalendromeWidgetViews/  the widgets' SwiftUI views, over Kit only
+    Sources/calendrome-widget-probe/  the widget data path as a tool (scripts/widget-probe.sh)
     Sources/calendrome-snap/     renders views to PNG
     Tests/CalendromeKitTests/    Kit tests and the recorded fixtures
     Tests/CalendromeUITests/     store, seams, snapshot tooling
   Calendrome/                    the app target: CalendromeApp.swift, the icon
+  CalendromeWidgets/             the WidgetKit extension target (three widgets, one control)
+  CalendromeIntents/             App Intents, compiled into the app target
   project.yml                    XcodeGen spec (Calendrome.xcodeproj is generated)
+  extensions.yml                 the extension target and the intents, included unless CALENDROME_EXTENSIONS=false
   scripts/build-app.sh           xcodegen + xcodebuild -> macos/build/Calendrome.app
   scripts/run-sandbox.sh         throwaway server + app with a throwaway defaults suite
 ```
@@ -28,6 +33,7 @@ macos/
 | `Views/` | secondary views | `CompactGridView()`, `TasksPageView()`, `BudgetView()`, `InsightsView()`, `WrappedView()`, `ViewsFeature` |
 | `Shell/` | shell | `SettingsView()`, `MenuBarLabelView()`, `MenuBarContentView()`, `OnboardingView()`, `CommandPaletteView()`, `ServerStatusView()`, `SidebarFooterView()`, `ShellFeature` |
 | `Terminal/` | terminal | `TerminalPaneView()`, `TerminalFeature` |
+| `Widgets/` (plus `Sources/CalendromeWidgetViews/`, `macos/CalendromeWidgets/`, `macos/CalendromeIntents/`) | widgets | `WidgetsFeature`, `WidgetSnapshotPublisher`, `IntentActions` |
 
 Every root view takes no arguments and reads what it needs from the
 Environment. Replace the stub files in your directory; add as many files
@@ -288,6 +294,35 @@ layout.taskPanelOpen; layout.terminalVisible; layout.paletteOpen; layout.complet
 theme.color(.surface2); theme.color(DerivedColor.todayBody); theme.color(hex: store.meta.color(of: id)); theme.color(state)
 Text(title).textStyle(TextStyles.blockTitle)
 view.themeShadow(theme.shadowPop)
+```
+
+### Widgets and App Intents
+
+Additive: `CALENDROME_EXTENSIONS=false scripts/build-app.sh` builds the
+app without the extension and without the intents.
+
+- **Data path.** The extension is sandboxed and the build is signed ad
+  hoc, so there is no App Group (those need a team id). The app writes
+  the server's own JSON to `~/Library/Application Support/Calendrome/
+  Widgets/snapshot.json` (`WidgetSnapshotPublisher`, on every change of
+  the store's week); the extension reads it through a read-only sandbox
+  exception for that directory, then asks the server the snapshot names
+  (`network.client`) for something fresher. Both paths are Kit's
+  `WidgetDataLoader`. A sandboxed launch, a test and a snapshot render
+  never write the standard directory; `CALENDROME_WIDGET_DIR` redirects.
+- **Models and views.** `CalendromeKit/Widgets` holds the three models
+  and `WidgetTimelinePlan` (entries at block boundaries); the views are
+  `CalendromeWidgetViews`; the extension only wires them to WidgetKit.
+- **Proof without a desktop widget.** `scripts/widget-probe.sh` runs the
+  same load in a tool signed with the extension's entitlements.
+- **Intents.** `macos/CalendromeIntents` holds thin `AppIntent`s; each
+  `perform` is one method of `IntentActions` (context set in
+  `WidgetsFeature.register`), which writes through `store.run` only.
+
+```swift
+let actions = IntentActions(context: context)
+try await actions.nowSummary()                         // "Deep work, 25m left, until 3:00 PM."
+try await actions.placeTask(key: "t-21", start: nil)   // the picker's own write
 ```
 
 ## Window scaffold

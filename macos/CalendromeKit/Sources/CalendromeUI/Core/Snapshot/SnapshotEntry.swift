@@ -67,6 +67,7 @@ public enum SnapshotRegistry {
             + ViewsFeature.snapshots
             + ShellFeature.snapshots
             + TerminalFeature.snapshots
+            + WidgetsFeature.snapshots
     }
 
     public static func entry(named name: String) -> SnapshotEntry? {
