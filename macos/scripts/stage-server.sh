@@ -136,6 +136,10 @@ mv "$WORK/better_sqlite3.node" "$ADDON"
 find "$NM" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \
   -o -name '*.tsbuildinfo' -o -name 'README*' -o -name 'CHANGELOG*' -o -name 'HISTORY*' \
   -o -name '.npmignore' -o -name '.eslintrc*' -o -name '.editorconfig' \) -delete
+# Other packages' tests, and zod's TypeScript sources beside its build.
+find "$NM" -type d \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +
+find "$NM" -type f \( -name '*.test.js' -o -name '*.test.ts' -o -name '*.test.mjs' -o -name '*.test.cjs' -o -name '*.spec.js' \) -delete
+rm -rf "$NM/zod/src"
 # OpenTelemetry ships three builds of everything; node loads build/src.
 find "$NM/@opentelemetry" -type d \( -path '*/build/esm' -o -path '*/build/esnext' \) -prune -exec rm -rf {} +
 # Nothing a dev server or a test runner needs may ride along.

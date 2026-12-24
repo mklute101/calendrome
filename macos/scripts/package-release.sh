@@ -30,7 +30,9 @@ done
 
 mkdir -p "$OUT"
 rm -f "$ZIP" "$ZIP.sha256"
-ditto -c -k --keepParent "$APP" "$ZIP"
+# --norsrc: no AppleDouble ._ entry per file (the signatures are in
+# _CodeSignature and in the Mach-Os, not in extended attributes).
+ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 
 # The archive is the product: check what comes out of it, not the build.
 CHECK="$(mktemp -d -t calendrome-release)"
@@ -40,6 +42,12 @@ codesign --verify --deep --strict "$CHECK/Calendrome.app" || {
   echo "package-release: the unzipped app fails codesign --verify --deep --strict" >&2
   exit 1
 }
+
+# Nothing of the build machine may ride along: no user paths, no databases.
+LEAK="$(grep -rlaE "/Users/$(id -un)|$HOME" "$CHECK/Calendrome.app" | head -5 || true)"
+[ -z "$LEAK" ] || { echo "package-release: build paths inside the app:" >&2; echo "$LEAK" >&2; exit 1; }
+STRAY="$(find "$CHECK/Calendrome.app" \( -name '*.db' -o -name '*.db-wal' -o -name '*.sqlite' -o -name '.env' -o -name '.env.*' \) | head -5)"
+[ -z "$STRAY" ] || { echo "package-release: databases or .env files inside the app:" >&2; echo "$STRAY" >&2; exit 1; }
 
 (cd "$OUT" && shasum -a 256 "$NAME.zip" >"$NAME.zip.sha256")
 

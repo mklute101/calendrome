@@ -21,6 +21,11 @@ settings:
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: NO
     DEAD_CODE_STRIPPING: YES
+  configs:
+    Release:
+      # No debug map in a binary that is given away: its object-file
+      # paths name the build machine's user and checkout.
+      OTHER_LDFLAGS: ["-Wl,-S"]
 packages:
   CalendromeKit:
     path: CalendromeKit
