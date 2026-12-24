@@ -1,0 +1,14 @@
+{
+  "name": "empty-moves",
+  "request": {
+    "method": "GET",
+    "path": "/api/moves?week=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week": "2026-10-12",
+      "moves": []
+    }
+  }
+}

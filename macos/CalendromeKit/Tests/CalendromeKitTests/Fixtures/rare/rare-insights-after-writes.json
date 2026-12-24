@@ -1,0 +1,1668 @@
+{
+  "name": "rare-insights-after-writes",
+  "request": {
+    "method": "GET",
+    "path": "/api/insights?week=2026-10-12&weeks=6"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "supply": {
+        "week_start": "2026-10-12",
+        "by_category": [
+          {
+            "category_id": "work",
+            "window_minutes": 2700,
+            "event_minutes": 255,
+            "blocked_minutes": 0,
+            "opened_minutes": 180,
+            "scheduled_outside_minutes": 233,
+            "supply_minutes": 2858
+          },
+          {
+            "category_id": "personal",
+            "window_minutes": 1440,
+            "event_minutes": 720,
+            "blocked_minutes": 0,
+            "opened_minutes": 300,
+            "scheduled_outside_minutes": 200,
+            "supply_minutes": 1220
+          },
+          {
+            "category_id": "side",
+            "window_minutes": 0,
+            "event_minutes": 0,
+            "blocked_minutes": 0,
+            "opened_minutes": 0,
+            "scheduled_outside_minutes": 115,
+            "supply_minutes": 115
+          }
+        ],
+        "total_supply_minutes": 4193,
+        "assigned_minutes": 1630,
+        "to_be_assigned_minutes": 2563
+      },
+      "envelopes": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "garden",
+          "title": "Garden",
+          "assigned": 60,
+          "activity": {
+            "confirmed_minutes": 80,
+            "scheduled_minutes": 65
+          },
+          "available": -85,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": true,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 120,
+          "project_id": "garden"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "loose",
+          "title": "Loose ends",
+          "assigned": 60,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 30
+          },
+          "available": 30,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "manual",
+          "standing_minutes": null,
+          "project_id": "loose"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand",
+          "assigned": 600,
+          "activity": {
+            "confirmed_minutes": 270,
+            "scheduled_minutes": 23
+          },
+          "available": 307,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 1200,
+          "project_id": "luxe"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "ops",
+          "title": "Agency ops",
+          "assigned": 90,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 15
+          },
+          "available": 75,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 180,
+          "project_id": "ops"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "pitch",
+          "title": "Holiday campaign pitch",
+          "assigned": 240,
+          "activity": {
+            "confirmed_minutes": 1020,
+            "scheduled_minutes": 120
+          },
+          "available": -900,
+          "funding": "overspent",
+          "status_line": "Overspent: 19h of 4h",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 480,
+          "project_id": "pitch"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "quest",
+          "title": "Side quest",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 95,
+            "scheduled_minutes": 20
+          },
+          "available": -115,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "quest"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "wellness"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season",
+          "assigned": 45,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 420
+          },
+          "available": -375,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 80,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie",
+          "assigned": 45,
+          "activity": {
+            "confirmed_minutes": 45,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 90,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "3",
+          "title": "Raised beds",
+          "assigned": 300,
+          "activity": {
+            "confirmed_minutes": 70,
+            "scheduled_minutes": 0
+          },
+          "available": 230,
+          "funding": "underfunded",
+          "status_line": "3.8h more needed this week",
+          "needed_minutes": 230,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": "garden",
+          "assignment_origin": "mode",
+          "standing_minutes": 600,
+          "project_id": "garden"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "4",
+          "title": "Compost",
+          "assigned": 30,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0
+          },
+          "available": 30,
+          "funding": "underfunded",
+          "status_line": "0.5h more needed this week",
+          "needed_minutes": 30,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": "garden",
+          "assignment_origin": "mode",
+          "standing_minutes": 60,
+          "project_id": "garden"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "1",
+          "title": "Saturday farmers market",
+          "assigned": 90,
+          "activity": {
+            "confirmed_minutes": 90,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 0,
+            "target": 1
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": 90,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "2",
+          "title": "Call Aunt Dot",
+          "assigned": 30,
+          "activity": {
+            "confirmed_minutes": 30,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 1,
+            "target": 1
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 60,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run",
+          "assigned": 60,
+          "activity": {
+            "confirmed_minutes": 60,
+            "scheduled_minutes": 30
+          },
+          "available": -30,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 2,
+            "target": 2
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "mode",
+          "standing_minutes": 90,
+          "project_id": "wellness"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "4",
+          "title": "Water plants",
+          "assigned": 40,
+          "activity": {
+            "confirmed_minutes": 10,
+            "scheduled_minutes": 65
+          },
+          "available": -35,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 1,
+            "target": 4
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": "garden",
+          "assignment_origin": "mode",
+          "standing_minutes": 70,
+          "project_id": "garden"
+        }
+      ],
+      "goals": [
+        {
+          "id": 1,
+          "project_id": "hollow",
+          "title": "Pumpkin patch season",
+          "notes": "Twelve hours of small-town Saturdays before Halloween. The drive is half the trip, so no slivers.",
+          "target_minutes": 720,
+          "due": "2026-11-02",
+          "refill_period": null,
+          "min_chunk_minutes": 180,
+          "active": 1,
+          "created_at": "2026-09-27T23:00:00Z",
+          "progress": {
+            "goal_id": 1,
+            "week_start": "2026-10-12",
+            "flavor": "by_date",
+            "target_minutes": 720,
+            "confirmed_minutes": 480,
+            "scheduled_minutes": 420,
+            "week_confirmed": 0,
+            "week_scheduled": 420,
+            "remaining_minutes": 240,
+            "weeks_left": 3,
+            "weekly_ask": 80,
+            "needed_this_week": 0,
+            "status": "funded"
+          },
+          "pace": "funded",
+          "elapsed": 0.6235119047619048,
+          "expected_minutes": 50,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "weekly_ask": 90,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "weekly_ask": 103,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "weekly_ask": 120,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "weekly_ask": 144,
+              "week_confirmed": 240,
+              "week_scheduled": 0,
+              "status": "funded",
+              "met": true
+            },
+            {
+              "week_start": "2026-10-05",
+              "weekly_ask": 120,
+              "week_confirmed": 240,
+              "week_scheduled": 0,
+              "status": "funded",
+              "met": true
+            },
+            {
+              "week_start": "2026-10-12",
+              "weekly_ask": 80,
+              "week_confirmed": 0,
+              "week_scheduled": 420,
+              "status": "funded",
+              "met": false
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "project_id": "hollow",
+          "title": "Learn the Hollow Inn pie",
+          "notes": "The inn's handwritten recipe card, one evening at a time.",
+          "target_minutes": 90,
+          "due": null,
+          "refill_period": "week",
+          "min_chunk_minutes": 45,
+          "active": 1,
+          "created_at": "2026-09-27T23:00:00Z",
+          "progress": {
+            "goal_id": 2,
+            "week_start": "2026-10-12",
+            "flavor": "refill",
+            "target_minutes": 90,
+            "confirmed_minutes": 195,
+            "scheduled_minutes": 0,
+            "week_confirmed": 45,
+            "week_scheduled": 0,
+            "remaining_minutes": null,
+            "weeks_left": null,
+            "weekly_ask": 90,
+            "needed_this_week": 45,
+            "status": "on_track"
+          },
+          "pace": "behind",
+          "elapsed": 0.6235119047619048,
+          "expected_minutes": 56,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "weekly_ask": 90,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "weekly_ask": 90,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "weekly_ask": 90,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "weekly_ask": 90,
+              "week_confirmed": 60,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-10-05",
+              "weekly_ask": 90,
+              "week_confirmed": 90,
+              "week_scheduled": 0,
+              "status": "complete",
+              "met": true
+            },
+            {
+              "week_start": "2026-10-12",
+              "weekly_ask": 90,
+              "week_confirmed": 45,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "project_id": "garden",
+          "title": "Raised beds",
+          "notes": null,
+          "target_minutes": 600,
+          "due": "2026-10-14",
+          "refill_period": null,
+          "min_chunk_minutes": null,
+          "active": 1,
+          "created_at": "2026-10-16T12:45:00Z",
+          "progress": {
+            "goal_id": 3,
+            "week_start": "2026-10-12",
+            "flavor": "by_date",
+            "target_minutes": 600,
+            "confirmed_minutes": 70,
+            "scheduled_minutes": 0,
+            "week_confirmed": 70,
+            "week_scheduled": 0,
+            "remaining_minutes": 530,
+            "weeks_left": 1,
+            "weekly_ask": 600,
+            "needed_this_week": 530,
+            "status": "on_track"
+          },
+          "pace": "behind",
+          "elapsed": 0.6235119047619048,
+          "expected_minutes": 374,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "weekly_ask": 100,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "weekly_ask": 120,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "weekly_ask": 150,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "weekly_ask": 200,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-10-05",
+              "weekly_ask": 300,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-10-12",
+              "weekly_ask": 600,
+              "week_confirmed": 70,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "project_id": "garden",
+          "title": "Compost",
+          "notes": "Turn it weekly",
+          "target_minutes": 60,
+          "due": null,
+          "refill_period": "week",
+          "min_chunk_minutes": null,
+          "active": 1,
+          "created_at": "2026-10-16T12:45:00Z",
+          "progress": {
+            "goal_id": 4,
+            "week_start": "2026-10-12",
+            "flavor": "refill",
+            "target_minutes": 60,
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0,
+            "week_confirmed": 0,
+            "week_scheduled": 0,
+            "remaining_minutes": null,
+            "weeks_left": null,
+            "weekly_ask": 60,
+            "needed_this_week": 60,
+            "status": "on_track"
+          },
+          "pace": "behind",
+          "elapsed": 0.6235119047619048,
+          "expected_minutes": 37,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "weekly_ask": 60,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "weekly_ask": 60,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "weekly_ask": 60,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "weekly_ask": 60,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-10-05",
+              "weekly_ask": 60,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            },
+            {
+              "week_start": "2026-10-12",
+              "weekly_ask": 60,
+              "week_confirmed": 0,
+              "week_scheduled": 0,
+              "status": "on_track",
+              "met": false
+            }
+          ]
+        }
+      ],
+      "habits": [
+        {
+          "habit_id": 1,
+          "title": "Saturday farmers market",
+          "project_id": "hollow",
+          "duration_minutes": 90,
+          "done": 0,
+          "target": 1,
+          "streak_weeks": 0,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "done": 0,
+              "target": 1,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "done": 0,
+              "target": 1,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "done": 0,
+              "target": 1,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "done": 1,
+              "target": 1,
+              "met": true
+            },
+            {
+              "week_start": "2026-10-05",
+              "done": 0,
+              "target": 1,
+              "met": false
+            },
+            {
+              "week_start": "2026-10-12",
+              "done": 0,
+              "target": 1,
+              "met": false
+            }
+          ]
+        },
+        {
+          "habit_id": 2,
+          "title": "Call Aunt Dot",
+          "project_id": "hollow",
+          "duration_minutes": 30,
+          "done": 1,
+          "target": 2,
+          "streak_weeks": 2,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "done": 0,
+              "target": 2,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "done": 0,
+              "target": 2,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "done": 0,
+              "target": 2,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "done": 2,
+              "target": 2,
+              "met": true
+            },
+            {
+              "week_start": "2026-10-05",
+              "done": 2,
+              "target": 2,
+              "met": true
+            },
+            {
+              "week_start": "2026-10-12",
+              "done": 1,
+              "target": 2,
+              "met": false
+            }
+          ]
+        },
+        {
+          "habit_id": 3,
+          "title": "Morning run",
+          "project_id": "wellness",
+          "duration_minutes": 30,
+          "done": 2,
+          "target": 3,
+          "streak_weeks": 0,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "done": 0,
+              "target": 3,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "done": 0,
+              "target": 3,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "done": 0,
+              "target": 3,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "done": 2,
+              "target": 3,
+              "met": false
+            },
+            {
+              "week_start": "2026-10-05",
+              "done": 2,
+              "target": 3,
+              "met": false
+            },
+            {
+              "week_start": "2026-10-12",
+              "done": 2,
+              "target": 3,
+              "met": false
+            }
+          ]
+        },
+        {
+          "habit_id": 4,
+          "title": "Water plants",
+          "project_id": "garden",
+          "duration_minutes": 10,
+          "done": 1,
+          "target": 7,
+          "streak_weeks": 0,
+          "recent": [
+            {
+              "week_start": "2026-09-07",
+              "done": 0,
+              "target": 7,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-14",
+              "done": 0,
+              "target": 7,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-21",
+              "done": 0,
+              "target": 7,
+              "met": false
+            },
+            {
+              "week_start": "2026-09-28",
+              "done": 0,
+              "target": 7,
+              "met": false
+            },
+            {
+              "week_start": "2026-10-05",
+              "done": 0,
+              "target": 7,
+              "met": false
+            },
+            {
+              "week_start": "2026-10-12",
+              "done": 1,
+              "target": 7,
+              "met": false
+            }
+          ]
+        }
+      ],
+      "trend": {
+        "weeks": [
+          "2026-09-07",
+          "2026-09-14",
+          "2026-09-21",
+          "2026-09-28",
+          "2026-10-05",
+          "2026-10-12"
+        ],
+        "projects": [
+          {
+            "project_id": "garden",
+            "title": "Garden",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": 120,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "underfunded"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": 120,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "underfunded"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": 120,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "underfunded"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": 120,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "underfunded"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": 120,
+                "confirmed": 0,
+                "scheduled": 20,
+                "funding": "underfunded"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": 60,
+                "confirmed": 80,
+                "scheduled": 65,
+                "funding": "on_track"
+              }
+            ]
+          },
+          {
+            "project_id": "hollow",
+            "title": "Maple Hollow",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              }
+            ]
+          },
+          {
+            "project_id": "loose",
+            "title": "Loose ends",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": 60,
+                "confirmed": 0,
+                "scheduled": 30,
+                "funding": "on_track"
+              }
+            ]
+          },
+          {
+            "project_id": "luxe",
+            "title": "Aurelia Luxe rebrand",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": 1200,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": 1200,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": 1200,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": 1200,
+                "confirmed": 1410,
+                "scheduled": 0,
+                "funding": "overspent"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": 1380,
+                "confirmed": 1440,
+                "scheduled": 0,
+                "funding": "overspent"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": 600,
+                "confirmed": 270,
+                "scheduled": 23,
+                "funding": "on_track"
+              }
+            ]
+          },
+          {
+            "project_id": "ops",
+            "title": "Agency ops",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": 180,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": 180,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": 180,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": 180,
+                "confirmed": 75,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": 180,
+                "confirmed": 75,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": 90,
+                "confirmed": 0,
+                "scheduled": 15,
+                "funding": "on_track"
+              }
+            ]
+          },
+          {
+            "project_id": "pitch",
+            "title": "Holiday campaign pitch",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": 480,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": 480,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": 480,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": 480,
+                "confirmed": 360,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": 420,
+                "confirmed": 330,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": 240,
+                "confirmed": 1020,
+                "scheduled": 120,
+                "funding": "overspent"
+              }
+            ]
+          },
+          {
+            "project_id": "quest",
+            "title": "Side quest",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": null,
+                "confirmed": 95,
+                "scheduled": 20,
+                "funding": "on_track"
+              }
+            ]
+          },
+          {
+            "project_id": "wellness",
+            "title": "Wellness",
+            "points": [
+              {
+                "week_start": "2026-09-07",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-14",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-21",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-09-28",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-05",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              },
+              {
+                "week_start": "2026-10-12",
+                "assigned": null,
+                "confirmed": 0,
+                "scheduled": 0,
+                "funding": "on_track"
+              }
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "week_start": "2026-09-07",
+            "supply": 4140,
+            "assigned": 2510,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-09-14",
+            "supply": 4140,
+            "assigned": 2543,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-09-21",
+            "supply": 4140,
+            "assigned": 2590,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-09-28",
+            "supply": 4125,
+            "assigned": 2664,
+            "confirmed": 2355,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-10-05",
+            "supply": 4280,
+            "assigned": 2860,
+            "confirmed": 2295,
+            "scheduled": 70
+          },
+          {
+            "week_start": "2026-10-12",
+            "supply": 4193,
+            "assigned": 1630,
+            "confirmed": 1770,
+            "scheduled": 788
+          }
+        ]
+      },
+      "lookahead": {
+        "now": "2026-10-16T12:45:00Z",
+        "in_week": true,
+        "remaining": [
+          {
+            "time_entry_id": 78,
+            "start_at": "2026-10-16T19:00:00Z",
+            "end_at": "2026-10-16T19:30:00Z",
+            "minutes": 30,
+            "title": "Review: PITCH: proofread deck",
+            "project_id": "pitch",
+            "kind": "task",
+            "day": "2026-10-16",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 129,
+            "start_at": "2026-10-16T21:00:00Z",
+            "end_at": "2026-10-16T21:25:00Z",
+            "minutes": 25,
+            "title": "Water plants",
+            "project_id": "garden",
+            "kind": "habit",
+            "day": "2026-10-16",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 73,
+            "start_at": "2026-10-16T21:30:00Z",
+            "end_at": "2026-10-16T22:30:00Z",
+            "minutes": 60,
+            "title": "Pumpkin patch season",
+            "project_id": "hollow",
+            "kind": "goal",
+            "day": "2026-10-16",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 180,
+            "start_at": "2026-10-16T22:00:00Z",
+            "end_at": "2026-10-16T22:22:30Z",
+            "minutes": 23,
+            "title": "Aurelia Luxe rebrand",
+            "project_id": "luxe",
+            "kind": "block",
+            "day": "2026-10-16",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 181,
+            "start_at": "2026-10-16T23:00:00Z",
+            "end_at": "2026-10-16T23:20:10Z",
+            "minutes": 20,
+            "title": "Side quest",
+            "project_id": "quest",
+            "kind": "block",
+            "day": "2026-10-16",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 182,
+            "start_at": "2026-10-17T02:00:00Z",
+            "end_at": "2026-10-17T02:30:00Z",
+            "minutes": 30,
+            "title": "Loose ends",
+            "project_id": "loose",
+            "kind": "block",
+            "day": "2026-10-16",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 133,
+            "start_at": "2026-10-17T11:00:00Z",
+            "end_at": "2026-10-17T11:10:00Z",
+            "minutes": 10,
+            "title": "Water plants",
+            "project_id": "garden",
+            "kind": "habit",
+            "day": "2026-10-17",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 67,
+            "start_at": "2026-10-17T14:00:00Z",
+            "end_at": "2026-10-17T17:00:00Z",
+            "minutes": 180,
+            "title": "Pumpkin patch season",
+            "project_id": "hollow",
+            "kind": "goal",
+            "day": "2026-10-17",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 134,
+            "start_at": "2026-10-18T11:00:00Z",
+            "end_at": "2026-10-18T11:10:00Z",
+            "minutes": 10,
+            "title": "Water plants",
+            "project_id": "garden",
+            "kind": "habit",
+            "day": "2026-10-18",
+            "in_progress": false
+          },
+          {
+            "time_entry_id": 68,
+            "start_at": "2026-10-18T16:00:00Z",
+            "end_at": "2026-10-18T19:00:00Z",
+            "minutes": 180,
+            "title": "Pumpkin patch season",
+            "project_id": "hollow",
+            "kind": "goal",
+            "day": "2026-10-18",
+            "in_progress": false
+          }
+        ],
+        "remaining_scheduled_minutes": 568,
+        "remaining_meeting_minutes": 1545,
+        "remaining_supply_minutes": 1718,
+        "remaining_supply_by_category": {
+          "work": 668,
+          "personal": 1030,
+          "side": 20
+        },
+        "headroom_minutes": 1150,
+        "days": [
+          {
+            "date": "2026-10-16",
+            "open_minutes": 808,
+            "open_by_category": {
+              "work": 488,
+              "personal": 300,
+              "side": 20
+            },
+            "scheduled_minutes": 188,
+            "meeting_minutes": 105,
+            "headroom_minutes": 620,
+            "overbooked_minutes": 0,
+            "entries": [
+              {
+                "time_entry_id": 78,
+                "start_at": "2026-10-16T19:00:00Z",
+                "end_at": "2026-10-16T19:30:00Z",
+                "minutes": 30,
+                "title": "Review: PITCH: proofread deck",
+                "project_id": "pitch",
+                "kind": "task",
+                "day": "2026-10-16",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 129,
+                "start_at": "2026-10-16T21:00:00Z",
+                "end_at": "2026-10-16T21:25:00Z",
+                "minutes": 25,
+                "title": "Water plants",
+                "project_id": "garden",
+                "kind": "habit",
+                "day": "2026-10-16",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 73,
+                "start_at": "2026-10-16T21:30:00Z",
+                "end_at": "2026-10-16T22:30:00Z",
+                "minutes": 60,
+                "title": "Pumpkin patch season",
+                "project_id": "hollow",
+                "kind": "goal",
+                "day": "2026-10-16",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 180,
+                "start_at": "2026-10-16T22:00:00Z",
+                "end_at": "2026-10-16T22:22:30Z",
+                "minutes": 23,
+                "title": "Aurelia Luxe rebrand",
+                "project_id": "luxe",
+                "kind": "block",
+                "day": "2026-10-16",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 181,
+                "start_at": "2026-10-16T23:00:00Z",
+                "end_at": "2026-10-16T23:20:10Z",
+                "minutes": 20,
+                "title": "Side quest",
+                "project_id": "quest",
+                "kind": "block",
+                "day": "2026-10-16",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 182,
+                "start_at": "2026-10-17T02:00:00Z",
+                "end_at": "2026-10-17T02:30:00Z",
+                "minutes": 30,
+                "title": "Loose ends",
+                "project_id": "loose",
+                "kind": "block",
+                "day": "2026-10-16",
+                "in_progress": false
+              }
+            ]
+          },
+          {
+            "date": "2026-10-17",
+            "open_minutes": 910,
+            "open_by_category": {
+              "work": 180,
+              "personal": 730,
+              "side": 0
+            },
+            "scheduled_minutes": 190,
+            "meeting_minutes": 1440,
+            "headroom_minutes": 720,
+            "overbooked_minutes": 0,
+            "entries": [
+              {
+                "time_entry_id": 133,
+                "start_at": "2026-10-17T11:00:00Z",
+                "end_at": "2026-10-17T11:10:00Z",
+                "minutes": 10,
+                "title": "Water plants",
+                "project_id": "garden",
+                "kind": "habit",
+                "day": "2026-10-17",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 67,
+                "start_at": "2026-10-17T14:00:00Z",
+                "end_at": "2026-10-17T17:00:00Z",
+                "minutes": 180,
+                "title": "Pumpkin patch season",
+                "project_id": "hollow",
+                "kind": "goal",
+                "day": "2026-10-17",
+                "in_progress": false
+              }
+            ]
+          },
+          {
+            "date": "2026-10-18",
+            "open_minutes": 0,
+            "open_by_category": {
+              "work": 0,
+              "personal": 0,
+              "side": 0
+            },
+            "scheduled_minutes": 190,
+            "meeting_minutes": 0,
+            "headroom_minutes": -190,
+            "overbooked_minutes": 190,
+            "entries": [
+              {
+                "time_entry_id": 134,
+                "start_at": "2026-10-18T11:00:00Z",
+                "end_at": "2026-10-18T11:10:00Z",
+                "minutes": 10,
+                "title": "Water plants",
+                "project_id": "garden",
+                "kind": "habit",
+                "day": "2026-10-18",
+                "in_progress": false
+              },
+              {
+                "time_entry_id": 68,
+                "start_at": "2026-10-18T16:00:00Z",
+                "end_at": "2026-10-18T19:00:00Z",
+                "minutes": 180,
+                "title": "Pumpkin patch season",
+                "project_id": "hollow",
+                "kind": "goal",
+                "day": "2026-10-18",
+                "in_progress": false
+              }
+            ]
+          }
+        ],
+        "awaiting_review": {
+          "count": 3,
+          "minutes": 50
+        },
+        "due_unplaced": [
+          {
+            "task_id": 28,
+            "title": "LOOSE: file the co-op paperwork",
+            "project_id": "loose",
+            "due": "2026-10-13",
+            "duration_minutes": 95,
+            "priority": "CRITICAL",
+            "overdue": false
+          },
+          {
+            "task_id": 29,
+            "title": "LOOSE: mail the forms",
+            "project_id": "loose",
+            "due": "2026-10-17",
+            "duration_minutes": 30,
+            "priority": "HIGH",
+            "overdue": false
+          }
+        ],
+        "asks": [
+          {
+            "type": "goal",
+            "id": "3",
+            "title": "Raised beds",
+            "project_id": "garden",
+            "needed_minutes": 230
+          },
+          {
+            "type": "goal",
+            "id": "4",
+            "title": "Compost",
+            "project_id": "garden",
+            "needed_minutes": 30
+          }
+        ],
+        "at_risk": {
+          "overbooked_days": [
+            "2026-10-18"
+          ],
+          "unmet_ask_minutes": 260,
+          "placeable_headroom_minutes": 1340,
+          "ask_shortfall_minutes": 0
+        }
+      }
+    }
+  }
+}

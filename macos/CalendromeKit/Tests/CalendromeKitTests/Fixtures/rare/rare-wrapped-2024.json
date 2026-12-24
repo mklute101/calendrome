@@ -1,0 +1,47 @@
+{
+  "name": "rare-wrapped-2024",
+  "request": {
+    "method": "GET",
+    "path": "/api/wrapped?year=2024"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "year": 2024,
+      "generated_at": "2026-10-16T12:45:00Z",
+      "category_id": null,
+      "deck": [
+        "intro",
+        "roast",
+        "outro"
+      ],
+      "totals": {
+        "work_minutes": 0,
+        "meeting_minutes": 0,
+        "goal_minutes": 0,
+        "habit_minutes": 0,
+        "tracked_minutes": 0,
+        "worked_days": 0,
+        "entries": 0,
+        "first_day": null,
+        "last_day": null
+      },
+      "top_projects": null,
+      "archetype": null,
+      "shape": null,
+      "deep_hour": null,
+      "got_away": null,
+      "habits": null,
+      "goals": null,
+      "weeks_kept": null,
+      "agents": null,
+      "roast": {
+        "kind": "review_backlog",
+        "title": "blocks that ended and were never confirmed",
+        "count": 10,
+        "minutes": 300,
+        "project_id": null
+      }
+    }
+  }
+}

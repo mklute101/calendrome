@@ -1,0 +1,36 @@
+{
+  "name": "rare-week-plan-before-history",
+  "request": {
+    "method": "GET",
+    "path": "/api/week-plan?week=2019-01-07"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week": "2019-01-07",
+      "mode": "normal",
+      "factor": 1,
+      "factors": {
+        "light": 0.5,
+        "perfect": 0.75,
+        "normal": 1,
+        "ambitious": 1.25
+      },
+      "locked_at": null,
+      "revisions": 0,
+      "finished": true,
+      "summary": {
+        "week_start": "2019-01-07",
+        "mode": "normal",
+        "locked": false,
+        "revisions": 0,
+        "in_progress": false,
+        "kept": null,
+        "counted": 0,
+        "kept_count": 0,
+        "envelopes": [],
+        "line": "Nothing had a target this week."
+      }
+    }
+  }
+}

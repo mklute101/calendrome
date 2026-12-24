@@ -1,0 +1,45 @@
+{
+  "name": "rare-supply-future",
+  "request": {
+    "method": "GET",
+    "path": "/api/supply?week=2026-11-09"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-11-09",
+      "by_category": [
+        {
+          "category_id": "work",
+          "window_minutes": 2700,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 0,
+          "supply_minutes": 2700
+        },
+        {
+          "category_id": "personal",
+          "window_minutes": 1440,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 220,
+          "supply_minutes": 1660
+        },
+        {
+          "category_id": "side",
+          "window_minutes": 0,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 0,
+          "supply_minutes": 0
+        }
+      ],
+      "total_supply_minutes": 4360,
+      "assigned_minutes": 3090,
+      "to_be_assigned_minutes": 1270
+    }
+  }
+}

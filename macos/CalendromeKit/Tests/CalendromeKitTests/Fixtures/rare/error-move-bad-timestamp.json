@@ -1,0 +1,16 @@
+{
+  "name": "error-move-bad-timestamp",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/182/move",
+    "body": {
+      "start": "tomorrow"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "new_start_at is not a valid ISO 8601 timestamp: tomorrow"
+    }
+  }
+}

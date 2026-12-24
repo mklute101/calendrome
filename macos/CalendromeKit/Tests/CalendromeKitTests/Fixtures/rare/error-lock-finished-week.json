@@ -1,0 +1,16 @@
+{
+  "name": "error-lock-finished-week",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-lock",
+    "body": {
+      "week": "2026-09-28"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot lock the week: the week of 2026-09-28 is over"
+    }
+  }
+}

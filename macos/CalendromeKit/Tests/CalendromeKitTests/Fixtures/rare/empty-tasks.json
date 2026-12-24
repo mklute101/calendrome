@@ -1,0 +1,13 @@
+{
+  "name": "empty-tasks",
+  "request": {
+    "method": "GET",
+    "path": "/api/tasks"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "tasks": []
+    }
+  }
+}

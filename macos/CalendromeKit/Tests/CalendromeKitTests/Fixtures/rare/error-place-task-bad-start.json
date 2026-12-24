@@ -1,0 +1,17 @@
+{
+  "name": "error-place-task-bad-start",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements",
+    "body": {
+      "task_id": 28,
+      "start": "tomorrow"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "start is not a valid ISO 8601 timestamp: tomorrow"
+    }
+  }
+}

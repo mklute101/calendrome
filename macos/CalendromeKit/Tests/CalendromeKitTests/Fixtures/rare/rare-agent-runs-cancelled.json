@@ -1,0 +1,55 @@
+{
+  "name": "rare-agent-runs-cancelled",
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-runs?status=cancelled"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "runs": [
+        {
+          "id": 5,
+          "task_id": 31,
+          "agent": null,
+          "status": "cancelled",
+          "started_at": "2026-10-14T09:00:00Z",
+          "finished_at": "2026-10-14T09:00:00Z",
+          "time_entry_id": null,
+          "summary": null,
+          "outputs": [
+            {
+              "kind": "log",
+              "ref": "runs/archive.log"
+            }
+          ],
+          "notes": "Stopped by hand.\nNothing written.",
+          "review_needed": true,
+          "review_task_id": null,
+          "feeds_time_entry_id": null,
+          "handed_back_at": null,
+          "created_at": "2026-10-16T12:45:00Z",
+          "updated_at": "2026-10-16T12:45:00Z",
+          "task_title": "QUEST: index the archive",
+          "project_id": "quest",
+          "task_status": "IN_PROGRESS",
+          "review_task_title": null,
+          "review_task_status": null,
+          "review_start_at": null,
+          "review_end_at": null,
+          "placement_start_at": null,
+          "placement_end_at": null,
+          "feeds_start_at": null,
+          "feeds_end_at": null,
+          "feeds_status": null,
+          "feeds_title": null,
+          "review_open": true
+        }
+      ],
+      "counts": {
+        "running": 2,
+        "review_open": 3
+      }
+    }
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "name": "rare-week-lock-future",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-lock",
+    "body": {
+      "week": "2026-11-09"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "plan": {
+        "week_start": "2026-11-09",
+        "mode": "normal",
+        "factor": 1,
+        "note": null,
+        "locked_at": "2026-10-16T12:45:00Z",
+        "relocked_at": null,
+        "revisions": 0,
+        "updated_at": "2026-10-16T12:45:00Z"
+      },
+      "intents": [
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season",
+          "direction": "floor",
+          "original_minutes": 240,
+          "intended_minutes": 240,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie",
+          "direction": "floor",
+          "original_minutes": 90,
+          "intended_minutes": 90,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "goal",
+          "envelope_id": "3",
+          "title": "Raised beds",
+          "direction": "floor",
+          "original_minutes": 530,
+          "intended_minutes": 530,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "goal",
+          "envelope_id": "4",
+          "title": "Compost",
+          "direction": "floor",
+          "original_minutes": 60,
+          "intended_minutes": 60,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "habit",
+          "envelope_id": "1",
+          "title": "Saturday farmers market",
+          "direction": "floor",
+          "original_minutes": 90,
+          "intended_minutes": 90,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "habit",
+          "envelope_id": "2",
+          "title": "Call Aunt Dot",
+          "direction": "floor",
+          "original_minutes": 60,
+          "intended_minutes": 60,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run",
+          "direction": "floor",
+          "original_minutes": 90,
+          "intended_minutes": 90,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "habit",
+          "envelope_id": "4",
+          "title": "Water plants",
+          "direction": "floor",
+          "original_minutes": 70,
+          "intended_minutes": 70,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "garden",
+          "title": "Garden",
+          "direction": "floor",
+          "original_minutes": 120,
+          "intended_minutes": 120,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "loose",
+          "title": "Loose ends",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand",
+          "direction": "ceiling",
+          "original_minutes": 1200,
+          "intended_minutes": 1200,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "ops",
+          "title": "Agency ops",
+          "direction": "ceiling",
+          "original_minutes": 180,
+          "intended_minutes": 180,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "pitch",
+          "title": "Holiday campaign pitch",
+          "direction": "ceiling",
+          "original_minutes": 480,
+          "intended_minutes": 480,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "quest",
+          "title": "Side quest",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-11-09",
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 0
+        }
+      ],
+      "already_locked": false
+    }
+  }
+}

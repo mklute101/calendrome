@@ -1,0 +1,351 @@
+{
+  "name": "rare-envelopes-umbrella-snoozed",
+  "request": {
+    "method": "GET",
+    "path": "/api/envelopes?week=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week": "2026-10-12",
+      "envelopes": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "garden",
+          "title": "Garden",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 80,
+            "scheduled_minutes": 65
+          },
+          "available": -145,
+          "funding": "snoozed",
+          "status_line": "Snoozed this week",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": true,
+          "umbrella_id": null,
+          "assignment_origin": "snooze",
+          "standing_minutes": 120,
+          "project_id": "garden"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "loose",
+          "title": "Loose ends",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 30
+          },
+          "available": -30,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "loose"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand",
+          "assigned": 960,
+          "activity": {
+            "confirmed_minutes": 270,
+            "scheduled_minutes": 23
+          },
+          "available": 667,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "manual",
+          "standing_minutes": 1200,
+          "project_id": "luxe"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "ops",
+          "title": "Agency ops",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 15
+          },
+          "available": -15,
+          "funding": "snoozed",
+          "status_line": "Snoozed this week",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "snooze",
+          "standing_minutes": 180,
+          "project_id": "ops"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "pitch",
+          "title": "Holiday campaign pitch",
+          "assigned": 720,
+          "activity": {
+            "confirmed_minutes": 1020,
+            "scheduled_minutes": 120
+          },
+          "available": -420,
+          "funding": "overspent",
+          "status_line": "Overspent: 19h of 12h",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": "manual",
+          "standing_minutes": 480,
+          "project_id": "pitch"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "quest",
+          "title": "Side quest",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 95,
+            "scheduled_minutes": 20
+          },
+          "available": -115,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "quest"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "No cap",
+          "needed_minutes": 0,
+          "direction": "ceiling",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": null,
+          "project_id": "wellness"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season",
+          "assigned": 80,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 420
+          },
+          "available": -340,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": 80,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie",
+          "assigned": 90,
+          "activity": {
+            "confirmed_minutes": 45,
+            "scheduled_minutes": 0
+          },
+          "available": 45,
+          "funding": "underfunded",
+          "status_line": "0.8h more needed this week",
+          "needed_minutes": 45,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": 90,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "3",
+          "title": "Raised beds",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 70,
+            "scheduled_minutes": 0
+          },
+          "available": -70,
+          "funding": "snoozed",
+          "status_line": "Snoozed this week (umbrella)",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": "garden",
+          "assignment_origin": null,
+          "standing_minutes": 600,
+          "project_id": "garden"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "4",
+          "title": "Compost",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 0,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "snoozed",
+          "status_line": "Snoozed this week (umbrella)",
+          "needed_minutes": 0,
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": "garden",
+          "assignment_origin": null,
+          "standing_minutes": 60,
+          "project_id": "garden"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "1",
+          "title": "Saturday farmers market",
+          "assigned": 90,
+          "activity": {
+            "confirmed_minutes": 90,
+            "scheduled_minutes": 0
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 0,
+            "target": 1
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": 90,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "2",
+          "title": "Call Aunt Dot",
+          "assigned": 60,
+          "activity": {
+            "confirmed_minutes": 30,
+            "scheduled_minutes": 0
+          },
+          "available": 30,
+          "funding": "underfunded",
+          "status_line": "0.5h more needed this week",
+          "needed_minutes": 30,
+          "week_score": {
+            "done": 1,
+            "target": 2
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": 60,
+          "project_id": "hollow"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run",
+          "assigned": 90,
+          "activity": {
+            "confirmed_minutes": 60,
+            "scheduled_minutes": 30
+          },
+          "available": 0,
+          "funding": "on_track",
+          "status_line": "On track",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 2,
+            "target": 3
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": null,
+          "assignment_origin": null,
+          "standing_minutes": 90,
+          "project_id": "wellness"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "4",
+          "title": "Water plants",
+          "assigned": null,
+          "activity": {
+            "confirmed_minutes": 10,
+            "scheduled_minutes": 65
+          },
+          "available": -75,
+          "funding": "snoozed",
+          "status_line": "Snoozed this week (umbrella)",
+          "needed_minutes": 0,
+          "week_score": {
+            "done": 1,
+            "target": 0
+          },
+          "direction": "floor",
+          "billable": false,
+          "umbrella_id": "garden",
+          "assignment_origin": null,
+          "standing_minutes": 70,
+          "project_id": "garden"
+        }
+      ]
+    }
+  }
+}

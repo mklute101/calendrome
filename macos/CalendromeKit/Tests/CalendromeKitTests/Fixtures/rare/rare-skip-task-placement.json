@@ -1,0 +1,17 @@
+{
+  "name": "rare-skip-task-placement",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/59/skip"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deleted": {
+        "task_id": 21,
+        "start_at": "2026-10-16T18:30:00Z",
+        "end_at": "2026-10-16T19:00:00Z"
+      }
+    }
+  }
+}

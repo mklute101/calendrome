@@ -1,0 +1,13 @@
+{
+  "name": "error-agent-runs-bad-status",
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-runs?status=sleeping"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "status must be one of running, succeeded, failed, cancelled; got sleeping"
+    }
+  }
+}

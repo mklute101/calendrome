@@ -1,0 +1,142 @@
+{
+  "name": "rare-week-mode-future",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-11-09",
+      "mode": "perfect"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-11-09",
+      "mode": "perfect",
+      "factor": 0.75,
+      "changed": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "garden",
+          "title": "Garden",
+          "standing_minutes": 120,
+          "minutes": 90
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season",
+          "standing_minutes": 240,
+          "minutes": 180
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie",
+          "standing_minutes": 90,
+          "minutes": 75
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "3",
+          "title": "Raised beds",
+          "standing_minutes": 530,
+          "minutes": 405
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "4",
+          "title": "Compost",
+          "standing_minutes": 60,
+          "minutes": 45
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run",
+          "standing_minutes": 90,
+          "minutes": 60
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "4",
+          "title": "Water plants",
+          "standing_minutes": 70,
+          "minutes": 50
+        }
+      ],
+      "restored": [],
+      "needs_confirmation": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand",
+          "standing_minutes": 1200,
+          "minutes": 900,
+          "billable": false
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "ops",
+          "title": "Agency ops",
+          "standing_minutes": 180,
+          "minutes": 135,
+          "billable": false
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "pitch",
+          "title": "Holiday campaign pitch",
+          "standing_minutes": 480,
+          "minutes": 360,
+          "billable": false
+        }
+      ],
+      "kept_manual": [],
+      "kept_snoozed": [],
+      "skipped_no_target": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "loose",
+          "title": "Loose ends"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "quest",
+          "title": "Side quest"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness"
+        }
+      ],
+      "surplus_instances": [
+        {
+          "habit_id": 3,
+          "instance_id": 62,
+          "scheduled_start": "2026-11-11T11:30:00Z",
+          "skipped": false
+        },
+        {
+          "habit_id": 4,
+          "instance_id": 69,
+          "scheduled_start": "2026-11-15T12:00:00Z",
+          "skipped": false
+        },
+        {
+          "habit_id": 4,
+          "instance_id": 68,
+          "scheduled_start": "2026-11-14T12:00:00Z",
+          "skipped": false
+        }
+      ],
+      "relocked": true
+    }
+  }
+}

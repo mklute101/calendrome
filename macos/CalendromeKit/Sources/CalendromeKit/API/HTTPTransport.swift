@@ -39,6 +39,8 @@ public struct URLSessionTransport: HTTPTransport {
         config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = timeout
         config.waitsForConnectivity = false
+        // The server is on loopback: never hand the request to a system proxy.
+        config.connectionProxyDictionary = [:]
         return URLSession(configuration: config)
     }
 

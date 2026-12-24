@@ -87,14 +87,17 @@ public actor FreshnessPoller {
             await self?.checkNow()
             while !Task.isCancelled {
                 do { try await sleep(interval) } catch { return }
-                guard let self else { return }
+                // A sleeper that ignores cancellation must not buy one more check.
+                guard !Task.isCancelled, let self else { return }
                 await self.checkNow()
             }
         }
     }
 
-    /// Stops the timer. The last stamp is kept, so a later `start` still
-    /// detects a change made in between.
+    /// Stops the timer and cancels a check in flight; its answer is
+    /// discarded and it reports neither a change nor a dead server. The
+    /// last stamp is kept, so a later `start` still detects a change made
+    /// in between.
     public func stop() {
         loop?.cancel()
         loop = nil
@@ -124,10 +127,18 @@ public actor FreshnessPoller {
         defer { inflight = false }
         do {
             let stamp = try await fetchStamp()
+            // Stopped (or the caller cancelled) while the request was out:
+            // the answer is nobody's. The baseline stays, so the next
+            // check still sees the change.
+            if Task.isCancelled { return }
             setReachable(true)
             if let lastStamp, stamp != lastStamp { emit(.changed(stamp: stamp)) }
             lastStamp = stamp
         } catch {
+            // A cancelled request fails too (URLError.cancelled); that is
+            // `stop()`, not a dead server.
+            if Task.isCancelled || error is CancellationError { return }
+            if let error = error as? CalendromeAPIError, error.isCancelled { return }
             // Server unreachable: keep polling; the next success resyncs.
             setReachable(false)
         }
@@ -146,4 +157,7 @@ public actor FreshnessPoller {
     private func removeSubscriber(_ id: UUID) {
         subscribers[id] = nil
     }
+
+    /// Live subscriptions; a stream whose consumer was cancelled drops out.
+    var subscriberCount: Int { subscribers.count }
 }

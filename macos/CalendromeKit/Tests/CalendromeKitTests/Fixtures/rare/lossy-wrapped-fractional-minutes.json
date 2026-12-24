@@ -1,0 +1,468 @@
+{
+  "name": "lossy-wrapped-fractional-minutes",
+  "request": {
+    "method": "GET",
+    "path": "/api/wrapped?year=2026"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "year": 2026,
+      "generated_at": "2026-10-16T12:45:00Z",
+      "category_id": null,
+      "deck": [
+        "intro",
+        "top_projects",
+        "shape",
+        "deep_hour",
+        "habits",
+        "goals",
+        "weeks_kept",
+        "agents",
+        "roast",
+        "outro"
+      ],
+      "totals": {
+        "work_minutes": 4392.5,
+        "meeting_minutes": 720,
+        "goal_minutes": 757.25,
+        "habit_minutes": 520,
+        "tracked_minutes": 5669.75,
+        "worked_days": 19,
+        "entries": 50,
+        "first_day": "2026-09-28",
+        "last_day": "2026-10-17"
+      },
+      "top_projects": {
+        "total_minutes": 4392.5,
+        "projects": [
+          {
+            "project_id": "luxe",
+            "name": "Aurelia Luxe rebrand",
+            "color": "#c2410c",
+            "minutes": 2737.5,
+            "meeting_minutes": 420,
+            "share": 0.6232214001138304
+          },
+          {
+            "project_id": "pitch",
+            "name": "Holiday campaign pitch",
+            "color": "#b91c1c",
+            "minutes": 1500,
+            "meeting_minutes": 210,
+            "share": 0.3414911781445646
+          },
+          {
+            "project_id": "quest",
+            "name": "Side quest",
+            "color": "#0f766e",
+            "minutes": 95,
+            "meeting_minutes": 0,
+            "share": 0.021627774615822423
+          },
+          {
+            "project_id": "ops",
+            "name": "Agency ops",
+            "color": "#475569",
+            "minutes": 60,
+            "meeting_minutes": 90,
+            "share": 0.013659647125782584
+          }
+        ]
+      },
+      "archetype": null,
+      "shape": {
+        "weeks": [
+          {
+            "week_start": "2025-12-29",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-05",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-12",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-19",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-26",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-30",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-06",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-13",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-20",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-27",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-04",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-11",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-18",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-25",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-01",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-08",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-15",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-22",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-29",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-06",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-13",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-20",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-27",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-03",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-10",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-17",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-24",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-31",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-07",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-14",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-21",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-28",
+            "minutes": 1500
+          },
+          {
+            "week_start": "2026-10-05",
+            "minutes": 1620
+          },
+          {
+            "week_start": "2026-10-12",
+            "minutes": 1272.5
+          },
+          {
+            "week_start": "2026-10-19",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-10-26",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-30",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-07",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-14",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-21",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-28",
+            "minutes": 0
+          }
+        ],
+        "peak": {
+          "week_start": "2026-10-05",
+          "minutes": 1620
+        },
+        "quietest": {
+          "week_start": "2026-09-28",
+          "minutes": 1500
+        },
+        "zero_weeks": 0,
+        "longest_run_weeks": 3
+      },
+      "deep_hour": {
+        "by_hour": [
+          0,
+          0,
+          0,
+          30,
+          60,
+          5,
+          0,
+          30,
+          60,
+          60,
+          542,
+          572,
+          422,
+          717,
+          529,
+          415,
+          300,
+          195,
+          68,
+          120,
+          120,
+          150,
+          0,
+          0
+        ],
+        "peak_hour": 13,
+        "peak_minutes": 717,
+        "peak_share": 0.163,
+        "morning_share": 0.309
+      },
+      "got_away": null,
+      "habits": {
+        "habits": [
+          {
+            "habit_id": 3,
+            "title": "Morning run",
+            "project_id": "wellness",
+            "completed": 6,
+            "skipped": 1,
+            "longest_streak_weeks": 0,
+            "current_streak_weeks": 0,
+            "met_weeks": 0,
+            "counted_weeks": 41
+          },
+          {
+            "habit_id": 2,
+            "title": "Call Aunt Dot",
+            "project_id": "hollow",
+            "completed": 5,
+            "skipped": 1,
+            "longest_streak_weeks": 2,
+            "current_streak_weeks": 2,
+            "met_weeks": 2,
+            "counted_weeks": 41
+          },
+          {
+            "habit_id": 1,
+            "title": "Saturday farmers market",
+            "project_id": "hollow",
+            "completed": 1,
+            "skipped": 1,
+            "longest_streak_weeks": 1,
+            "current_streak_weeks": 0,
+            "met_weeks": 1,
+            "counted_weeks": 41
+          },
+          {
+            "habit_id": 4,
+            "title": "Water plants",
+            "project_id": "garden",
+            "completed": 1,
+            "skipped": 6,
+            "longest_streak_weeks": 0,
+            "current_streak_weeks": 0,
+            "met_weeks": 0,
+            "counted_weeks": 41
+          }
+        ],
+        "best": {
+          "habit_id": 2,
+          "longest_streak_weeks": 2
+        },
+        "total_completed": 13
+      },
+      "goals": {
+        "goals": [
+          {
+            "goal_id": 1,
+            "title": "Pumpkin patch season",
+            "project_id": "hollow",
+            "flavor": "by_date",
+            "target_minutes": 720,
+            "confirmed_minutes": 480,
+            "active": true
+          },
+          {
+            "goal_id": 2,
+            "title": "Learn the Hollow Inn pie",
+            "project_id": "hollow",
+            "flavor": "refill",
+            "target_minutes": 90,
+            "confirmed_minutes": 195,
+            "active": true
+          },
+          {
+            "goal_id": 3,
+            "title": "Raised beds",
+            "project_id": "garden",
+            "flavor": "by_date",
+            "target_minutes": 600,
+            "confirmed_minutes": 70,
+            "active": true
+          },
+          {
+            "goal_id": 4,
+            "title": "Compost",
+            "project_id": "garden",
+            "flavor": "refill",
+            "target_minutes": 60,
+            "confirmed_minutes": 12.25,
+            "active": true
+          }
+        ],
+        "total_minutes": 757.25
+      },
+      "weeks_kept": {
+        "counted": 3,
+        "kept": 0,
+        "by_mode": {
+          "light": {
+            "total": 0,
+            "kept": 0
+          },
+          "perfect": {
+            "total": 0,
+            "kept": 0
+          },
+          "normal": {
+            "total": 3,
+            "kept": 0
+          },
+          "ambitious": {
+            "total": 0,
+            "kept": 0
+          }
+        },
+        "longest_run": 0
+      },
+      "agents": {
+        "runs": 4,
+        "succeeded": 2,
+        "failed": 1,
+        "minutes": 49,
+        "agents": 2,
+        "top_agent": "claude-code",
+        "review_open": 2
+      },
+      "roast": {
+        "kind": "skipped_habit",
+        "title": "Water plants",
+        "count": 6,
+        "minutes": null,
+        "project_id": "garden"
+      }
+    }
+  }
+}

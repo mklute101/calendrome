@@ -1,0 +1,57 @@
+{
+  "name": "empty-week",
+  "request": {
+    "method": "GET",
+    "path": "/api/week?start=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "start": "2026-10-12",
+      "end": "2026-10-18",
+      "tasks": [],
+      "habit_instances": [],
+      "placements": [],
+      "time_logs": [],
+      "budgets": [],
+      "calendar_events": [],
+      "availability": [],
+      "goals": [],
+      "habit_scores": [],
+      "envelope_summary": {
+        "assigned_minutes": 0,
+        "confirmed_minutes": 0,
+        "scheduled_minutes": 0
+      },
+      "envelopes": [],
+      "supply": {
+        "week_start": "2026-10-12",
+        "by_category": [
+          {
+            "category_id": "work",
+            "window_minutes": 2400,
+            "event_minutes": 0,
+            "blocked_minutes": 0,
+            "opened_minutes": 0,
+            "scheduled_outside_minutes": 0,
+            "supply_minutes": 2400
+          },
+          {
+            "category_id": "personal",
+            "window_minutes": 1680,
+            "event_minutes": 0,
+            "blocked_minutes": 0,
+            "opened_minutes": 0,
+            "scheduled_outside_minutes": 0,
+            "supply_minutes": 1680
+          }
+        ],
+        "total_supply_minutes": 4080,
+        "assigned_minutes": 0,
+        "to_be_assigned_minutes": 4080
+      },
+      "agent_lane": [],
+      "last_sync": null
+    }
+  }
+}

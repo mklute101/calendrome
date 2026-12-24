@@ -21,6 +21,12 @@ public enum CalendromeAPIError: Error, Sendable, Equatable {
 
     /// The request could not be built (bad base URL, unencodable body).
     case invalidRequest(String)
+
+    /// The calling task was cancelled before a response arrived (a view
+    /// went away, a newer fetch replaced this one). Not a server fault:
+    /// never show it, never treat it as "server down". api.ts has no
+    /// counterpart because the SPA never aborts a fetch.
+    case cancelled
 }
 
 extension CalendromeAPIError {
@@ -37,10 +43,15 @@ extension CalendromeAPIError {
         case .http(_, let message): message
         case .decoding(let path, let detail): "unexpected response from \(path): \(detail)"
         case .invalidRequest(let detail): detail
+        case .cancelled: "cancelled"
         }
     }
 
+    /// True when the caller's task was cancelled mid-request.
+    public var isCancelled: Bool { self == .cancelled }
+
     /// True when no server answered: the app shell may need to start one.
+    /// A cancelled request is not this.
     public var isServerUnreachable: Bool {
         if case .transport = self { return true }
         return false
