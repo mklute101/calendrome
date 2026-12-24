@@ -563,8 +563,10 @@ import Testing
         #expect(!context.layout.onboardingPresented)
         #expect(context.prefs.onboarded)
         #expect(context.endpoint.claudeDirectory == FileManager.default.temporaryDirectory)
-        let pending = try #require(context.terminal as? PendingTerminalBridge)
-        #expect(pending.requests == [.run(#"claude "/calendrome:onboard""#)])
+        // The real bridge is installed; in-memory prefs spawn nothing.
+        let pane = try #require(context.terminalPane)
+        #expect(pane.tabs.map(\.launch.commandLine) == [#"claude "/calendrome:onboard""#])
+        #expect(pane.tabs.first?.launch.kind == .claude)
         #expect(context.layout.terminalVisible)
     }
 
@@ -580,7 +582,7 @@ import Testing
         #expect(context.prefs.onboarded)
         #expect(!context.layout.onboardingPresented)
         #expect(context.endpoint == before)
-        #expect((context.terminal as? PendingTerminalBridge)?.requests.isEmpty == true)
+        #expect(context.terminalPane?.tabs.isEmpty == true)
     }
 
     // MARK: Commands
@@ -594,7 +596,7 @@ import Testing
         context.commands.perform("help.onboarding")
         #expect(context.layout.onboardingPresented)
         context.commands.perform("terminal.onboard")
-        #expect((context.terminal as? PendingTerminalBridge)?.requests.last == .run(#"claude "/calendrome:onboard""#))
+        #expect(context.terminalPane?.tabs.last?.launch.commandLine == #"claude "/calendrome:onboard""#)
     }
 
     @Test func theDockMenuNamesTheCurrentBlock() async throws {

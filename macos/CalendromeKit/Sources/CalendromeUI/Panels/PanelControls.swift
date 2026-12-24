@@ -285,18 +285,7 @@ struct HabitMeterView: View {
     }
 }
 
-/// `.empty`
-struct EmptyLine: View {
-    let text: String
-    var body: some View {
-        Text(text)
-            .textStyle(TextStyles.empty)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
-            .padding(.horizontal, 12)
-    }
-}
+// `EmptyLine` (the shared empty-state line) lives in Views/ViewsShared.swift.
 
 /// `.task-grip`: the cue that a row drags onto the timeline.
 struct GripGlyph: View {

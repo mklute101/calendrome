@@ -100,7 +100,7 @@ struct BlockBodyView: View {
         let mark = Text(reviewMark ?? "")
             .font(.system(size: TextStyles.blockTitle.size, weight: .bold, design: .monospaced))
             .foregroundStyle(theme.color(.stUnderfunded))
-        return (mark + Text(title)).textStyle(TextStyles.blockTitle, color: titleColor)
+        return Text("\(mark)\(Text(title))").textStyle(TextStyles.blockTitle, color: titleColor)
     }
 }
 

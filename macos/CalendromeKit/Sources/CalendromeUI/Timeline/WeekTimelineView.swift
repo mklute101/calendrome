@@ -189,7 +189,7 @@ struct TimelineWeekView: View {
     /// T goes to today.
     private func handle(_ press: KeyPress) -> KeyPress.Result {
         let shift = press.modifiers.contains(.shift)
-        guard press.modifiers.subtracting([.shift, .numericPad, .function]).isEmpty else { return .ignored }
+        guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
         switch press.key {
         case .upArrow: return nudge(shift ? .shorter : .earlier)
         case .downArrow: return nudge(shift ? .longer : .later)

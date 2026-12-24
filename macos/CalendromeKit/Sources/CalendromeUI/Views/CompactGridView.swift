@@ -126,7 +126,7 @@ private struct CompactBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(fill)
         .overlay(alignment: .leading) {
-            BlockStripe(style: block.stripe, color: theme.color(block.state)).frame(width: stripeWidth)
+            BlockStripe(style: block.stripe, width: stripeWidth, color: theme.color(block.state))
         }
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .overlay {
@@ -185,39 +185,6 @@ private struct CompactBlockView: View {
     }
 }
 
-/// `border-left-style`: solid, double (meetings), dotted (habits), dashed (goals, deadlines).
-struct BlockStripe: View {
-    let style: StripeStyle
-    let color: Color
-
-    var body: some View {
-        Canvas { context, size in
-            let w = size.width
-            switch style {
-            case .solid:
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color))
-            case .double:
-                let line = w / 3
-                context.fill(Path(CGRect(x: 0, y: 0, width: line, height: size.height)), with: .color(color))
-                context.fill(Path(CGRect(x: w - line, y: 0, width: line, height: size.height)), with: .color(color))
-            case .dotted:
-                var y: CGFloat = 1
-                while y < size.height {
-                    context.fill(Path(ellipseIn: CGRect(x: 0, y: y, width: w, height: w)), with: .color(color))
-                    y += w * 2
-                }
-            case .dashed:
-                var y: CGFloat = 0
-                while y < size.height {
-                    context.fill(Path(CGRect(x: 0, y: y, width: w, height: w * 2)), with: .color(color))
-                    y += w * 3
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// `.goal-chip`: a goal block's bucket progress.
 private struct GoalChip: View {
     @Environment(\.theme) private var theme
@@ -233,7 +200,7 @@ private struct GoalChip: View {
             .padding(.trailing, 6)
             .background(theme.color(.surface3))
             .overlay(alignment: .leading) {
-                BlockStripe(style: .dashed, color: theme.color(hex: hex)).frame(width: 3)
+                BlockStripe(style: .dashed, width: 3, color: theme.color(hex: hex))
             }
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.hairline))
             .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.hairline).strokeBorder(theme.color(.border), lineWidth: 1))
