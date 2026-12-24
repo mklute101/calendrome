@@ -81,6 +81,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     }
 
     var isVisible: Bool { window.isVisible }
+    var frameDescription: String { "\(window.frame) visible \(window.isVisible)" }
 
     func show() {
         window.makeKeyAndOrderFront(nil)

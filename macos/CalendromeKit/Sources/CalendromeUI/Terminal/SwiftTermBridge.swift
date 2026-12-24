@@ -460,6 +460,7 @@ public final class SwiftTermBridge: TerminalBridge {
         guard policy != .nothing, let context else { return }
         if window == nil { window = TerminalWindowController(bridge: self, context: context, prefs: prefs) }
         window?.show()
+        AppLog.debug("terminal window shown: \(window?.frameDescription ?? "none")")
     }
 
     // MARK: Settings
@@ -543,6 +544,7 @@ public final class SwiftTermBridge: TerminalBridge {
         let session = makeSession(kind: kind, commandLine: kind == .claude ? claudeLine() : nil, title: title)
         session.feed(transcript)
         session.setPreviewState(state, note: note)
+        session.markPreview()
         add(session, activate: activate)
         return session
     }

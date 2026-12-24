@@ -272,6 +272,36 @@ public final class TerminalSession: Identifiable {
         idleNote = note
         self.state = state
     }
+
+    /// True for a canned tab of a snapshot: drawn as a picture, because
+    /// an offscreen render composites a hosted AppKit view over white.
+    private(set) var isPreview = false
+    func markPreview() { isPreview = true }
+
+    /// The terminal drawn at `size` over `background`.
+    func previewImage(size: CGSize, background: NSColor, scale: CGFloat = 2) -> NSImage? {
+        guard size.width > 1, size.height > 1,
+              let rep = NSBitmapImageRep(
+                  bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
+                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+              )
+        else { return nil }
+        rep.size = size
+        view.frame = CGRect(origin: .zero, size: size)
+        view.layoutSubtreeIfNeeded()
+        if let context = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            background.setFill()
+            CGRect(origin: .zero, size: size).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
+    }
 }
 
 extension TerminalSession: LocalProcessTerminalViewDelegate {

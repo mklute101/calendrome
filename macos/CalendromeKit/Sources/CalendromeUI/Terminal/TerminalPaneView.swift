@@ -49,9 +49,17 @@ struct TerminalPaneContent: View {
             ZStack(alignment: .bottom) {
                 Color(bridge.palette.background)
                 if let session = bridge.activeSession {
-                    TerminalHostView(session: session, background: bridge.palette.background.nsColor)
-                        .padding(EdgeInsets(top: 6, leading: 10, bottom: 4, trailing: 2))
-                        .accessibilityLabel(session.title)
+                    Group {
+                        // No process will ever write here (a snapshot's canned tab, a
+                        // Claude tab of a sandboxed launch): a still picture is enough.
+                        if session.isPreview || !session.spawns {
+                            TerminalPreviewView(session: session, palette: bridge.palette)
+                        } else {
+                            TerminalHostView(session: session, background: bridge.palette.background.nsColor)
+                        }
+                    }
+                    .padding(EdgeInsets(top: 6, leading: 10, bottom: 4, trailing: 2))
+                    .accessibilityLabel(session.title)
                     TerminalStatusBanner(bridge: bridge, session: session)
                 } else {
                     TerminalEmptyState(bridge: bridge)
@@ -120,6 +128,20 @@ struct TerminalDetachedPlaceholder: View {
         .background(theme.color(.surface2))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("terminalPane")
+    }
+}
+
+/// A canned tab (snapshots): the terminal as a picture of itself.
+struct TerminalPreviewView: View {
+    let session: TerminalSession
+    let palette: TerminalPalette
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let image = session.previewImage(size: proxy.size, background: palette.background.nsColor) {
+                Image(nsImage: image)
+            }
+        }
     }
 }
 
@@ -487,11 +509,11 @@ struct TerminalStatusBanner: View {
             Content(
                 symbol: code == 0 ? "checkmark.circle.fill" : "exclamationmark.octagon.fill",
                 tint: code == 0 ? .stDone : .stOverspent,
-                message: TerminalCopy.exited(code), action: session.spawns ? TerminalCopy.restart : nil
+                message: TerminalCopy.exited(code), action: session.spawns || session.isPreview ? TerminalCopy.restart : nil
             )
         case .failed(let message):
             Content(symbol: "exclamationmark.octagon.fill", tint: .stOverspent, message: TerminalCopy.failed(message),
-                    action: session.spawns ? TerminalCopy.restart : nil)
+                    action: session.spawns || session.isPreview ? TerminalCopy.restart : nil)
         case .idle:
             if let note = session.idleNote {
                 Content(symbol: "pause.circle", tint: .stNeutral, message: note, action: nil)
