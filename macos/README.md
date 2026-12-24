@@ -70,7 +70,7 @@ Calendrome.app/Contents/Resources/server/
   package.json, VERSION     VERSION: app version, node version, commit
 ```
 
-About 190 MB installed, 57 MB zipped: node itself is 116 MB, node_modules 39 MB, the app 34 MB. The
+About 183 MB installed, 54 MB zipped: node itself is 116 MB, node_modules 35 MB, the app 30 MB. The
 tarball is cached in `build/cache`, so a rebuild is offline once that
 and the npm cache are warm. `CALENDROME_BUNDLE_SERVER=false
 scripts/build-app.sh Release` leaves the server out (Debug's default;
@@ -107,6 +107,13 @@ Or, in Terminal, before the first open:
 ```sh
 xattr -dr com.apple.quarantine /Applications/Calendrome.app
 ```
+
+To try an unzipped release without touching the real app's preferences,
+make its sandbox twin (own bundle identifier, no widget extension) and
+launch that with `--defaults-suite` and `CALENDROME_APP_SUPPORT_DIR`:
+`macos/scripts/make-sandbox-app.sh <unzipped>/Calendrome.app <out>/CalendromeSandbox.app`.
+The packaging script refuses a bundle that carries the build user's
+paths, a database or a `.env`.
 
 A copy made without a browser (`curl`, `scp`, a build on the same Mac)
 has no quarantine flag and opens directly. Check a download against
