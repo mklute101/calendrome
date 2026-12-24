@@ -18,6 +18,9 @@ public enum TerminalFeature {
         context.terminal = bridge
         for request in pending?.drain() ?? [] { bridge.replay(request) }
         TerminalCommands.register(bridge, in: context)
+        // The terminal owns its keys like any text field: a menu shortcut
+        // on an editing chord goes to the shell, not to the week.
+        CommandKeyRouting.isExtraTextInput = { $0 is TerminalView }
         if let line = context.options.environment[autorunKey], !line.trimmingCharacters(in: .whitespaces).isEmpty {
             bridge.run(command: line, forceLive: true)
         }

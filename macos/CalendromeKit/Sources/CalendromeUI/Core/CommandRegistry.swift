@@ -3,7 +3,54 @@
 // (`calendrome://command/<id>`) and the automation script.
 
 import SwiftUI
+import AppKit
 import Observation
+
+/// Keeps a menu shortcut from taking a key a focused text field owns.
+///
+/// AppKit offers a key to the main menu before the first responder's
+/// `keyDown`, so Cmd-Left (previous week) would never reach the task
+/// search, the picker filter, the assign field or the terminal as "start
+/// of line", and Cmd-Delete would unplace the selected block instead of
+/// clearing the line. A SwiftUI menu item's `disabled` does not follow
+/// the first responder, so the hand-back happens when the item fires:
+/// the key goes to the field and the command does not run.
+@MainActor
+public enum CommandKeyRouting {
+    /// The chords text editing owns: Cmd with an arrow, Delete or Return
+    /// (Shift extends a selection), and the pasteboard and undo letters.
+    public static func isTextEditingChord(_ shortcut: KeyboardShortcut) -> Bool {
+        let modifiers = shortcut.modifiers
+        guard modifiers.contains(.command) else { return false }
+        let keys: [KeyEquivalent] = [
+            .leftArrow, .rightArrow, .upArrow, .downArrow, .delete, .deleteForward, .return, .home, .end,
+        ]
+        if keys.contains(shortcut.key) { return modifiers.subtracting([.command, .shift]).isEmpty }
+        return modifiers.subtracting([.command, .shift]).isEmpty && "acvxz".contains(shortcut.key.character)
+    }
+
+    /// More first responders that take text (the terminal view adds itself).
+    public static var isExtraTextInput: (NSResponder) -> Bool = { _ in false }
+
+    public static func isTextInput(_ responder: NSResponder?) -> Bool {
+        guard let responder else { return false }
+        return responder is NSText || isExtraTextInput(responder)
+    }
+
+    /// True when `command` was fired by its key equivalent while a text
+    /// input has the focus: the key is handed to that input instead.
+    public static func yieldToTextInput(
+        _ command: AppCommand,
+        event: NSEvent? = NSApp?.currentEvent,
+        responder: NSResponder? = NSApp?.keyWindow?.firstResponder
+    ) -> Bool {
+        guard let shortcut = command.shortcut, isTextEditingChord(shortcut),
+              let event, event.type == .keyDown, let responder, isTextInput(responder)
+        else { return false }
+        responder.keyDown(with: event)
+        return true
+    }
+}
 
 /// The menu a command sits in. `.none` is palette-only.
 public enum CommandMenuGroup: String, Sendable, Hashable, CaseIterable {

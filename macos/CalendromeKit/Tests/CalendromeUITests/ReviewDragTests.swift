@@ -183,3 +183,50 @@ actor DelayRecordingClient: NotificationClient {
         }
     }
 }
+
+@MainActor
+@Suite struct ReviewShortcutTests {
+    private func keyDown(_ characters: String, code: UInt16) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0, windowNumber: 0, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        ))
+    }
+
+    /// The shortcuts that sit on text-editing keys hand the key back to
+    /// a focused field instead of running.
+    @Test func aFocusedTextFieldKeepsItsEditingKeys() throws {
+        let context = try AppContext.fixtures()
+        let conflicting = context.commands.commands.filter { $0.shortcut.map(CommandKeyRouting.isTextEditingChord) == true }
+        let ids = Set(conflicting.map(\.id))
+        for id in ["week.previous", "week.next", "tasks.selectNext", "tasks.selectPrevious", "timeline.primary", "timeline.remove"] {
+            #expect(ids.contains(id), "\(id)")
+        }
+        // Nothing sits on the pasteboard or undo letters.
+        for command in context.commands.commands {
+            guard let shortcut = command.shortcut, shortcut.modifiers == .command else { continue }
+            #expect(!"acvxz".contains(shortcut.key.character), "\(command.id)")
+        }
+
+        var ran = 0
+        let previous = AppCommand(id: "week.previous", title: "Previous", shortcut: KeyboardShortcut(.leftArrow, modifiers: .command)) { ran += 1 }
+        let left = try keyDown(String(UnicodeScalar(NSLeftArrowFunctionKey)!), code: 123)
+
+        // A text view with the caret at the end: Cmd-Left is "start of line".
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        text.string = "hello world"
+        text.setSelectedRange(NSRange(location: 11, length: 0))
+        #expect(CommandKeyRouting.yieldToTextInput(previous, event: left, responder: text))
+        #expect(text.selectedRange().location == 0)
+        #expect(ran == 0)
+
+        // No text input focused, or fired from the menu with the mouse: it runs.
+        #expect(!CommandKeyRouting.yieldToTextInput(previous, event: left, responder: NSView()))
+        #expect(!CommandKeyRouting.yieldToTextInput(previous, event: nil, responder: text))
+        // A shortcut that is not an editing chord never yields.
+        let today = AppCommand(id: "week.today", title: "Today", shortcut: KeyboardShortcut("t", modifiers: .command)) {}
+        #expect(!CommandKeyRouting.yieldToTextInput(today, event: try keyDown("t", code: 17), responder: text))
+        #expect(!CommandKeyRouting.isTextEditingChord(KeyboardShortcut(.return, modifiers: [.command, .option])))
+        #expect(CommandKeyRouting.isTextEditingChord(KeyboardShortcut(.delete, modifiers: .command)))
+    }
+}

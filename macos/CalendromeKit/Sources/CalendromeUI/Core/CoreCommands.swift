@@ -203,14 +203,20 @@ public struct CommandItem: View {
     public var body: some View {
         Group {
             if let isOn = command.isOn {
-                Toggle(isOn: Binding(get: { isOn() }, set: { _ in command.action() })) { label }
+                Toggle(isOn: Binding(get: { isOn() }, set: { _ in run() })) { label }
             } else {
-                Button(action: command.action) { label }
+                Button(action: run) { label }
             }
         }
         .keyboardShortcut(command.shortcut)
         .disabled(!command.isEnabled())
         .accessibilityIdentifier("command.\(command.id)")
+    }
+
+    /// A focused text field keeps its editing keys (`CommandKeyRouting`).
+    private func run() {
+        if CommandKeyRouting.yieldToTextInput(command) { return }
+        command.action()
     }
 
     @ViewBuilder private var label: some View {
