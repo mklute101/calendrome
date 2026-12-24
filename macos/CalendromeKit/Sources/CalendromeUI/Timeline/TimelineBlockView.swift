@@ -61,12 +61,13 @@ struct BlockBodyView: View {
     var width: CGFloat?
 
     var body: some View {
+        let titleLines = width.map(content.titleLines(forWidth:)) ?? content.titleLines
         VStack(alignment: .leading, spacing: 0) {
             titleText
-                .lineLimit(width.map(content.titleLines(forWidth:)) ?? content.titleLines)
+                .lineLimit(titleLines)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: TimelineMetrics.blockLineHeight * CGFloat(content.titleLines), alignment: .topLeading)
+                .frame(height: TimelineMetrics.blockLineHeight * CGFloat(titleLines), alignment: .topLeading)
             if content.meta {
                 HStack(spacing: TimelineMetrics.metaGap) {
                     if let projectColor {
