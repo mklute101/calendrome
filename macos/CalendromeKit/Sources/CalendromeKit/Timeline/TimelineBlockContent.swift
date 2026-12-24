@@ -19,6 +19,16 @@ public struct TimelineBlockContent: Sendable, Hashable {
     /// Adornments (the goal progress chip) are allowed.
     public var chip: Bool
 
+    /// Under this width a block's title is one line with an ellipsis. A
+    /// wrapped title in a column this narrow breaks inside a word
+    /// ("Saturda / y farm..."); the SPA's title never wraps mid-word.
+    public static let narrowWidth: CGFloat = 80
+
+    /// The title's line limit in a block `width` wide.
+    public func titleLines(forWidth width: CGFloat) -> Int {
+        width < Self.narrowWidth ? 1 : titleLines
+    }
+
     public init(lines: Int, titleLines: Int, meta: Bool, chip: Bool) {
         self.lines = lines
         self.titleLines = titleLines

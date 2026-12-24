@@ -57,11 +57,13 @@ struct BlockBodyView: View {
     let projectColor: String?
     let chip: String?
     let content: TimelineBlockContent
+    /// The block's drawn width; nil is "wide enough".
+    var width: CGFloat?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleText
-                .lineLimit(content.titleLines)
+                .lineLimit(width.map(content.titleLines(forWidth:)) ?? content.titleLines)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: TimelineMetrics.blockLineHeight * CGFloat(content.titleLines), alignment: .topLeading)
@@ -134,7 +136,7 @@ struct TimelineBlockView: View {
             reviewMark: block.reviewMark, title: block.titleText,
             titleColor: block.kind == .logged ? .text2 : nil,
             meta: block.meta, metaColor: metaColor, metaBold: block.fed != nil,
-            projectColor: block.projectColor, chip: block.chip, content: block.content
+            projectColor: block.projectColor, chip: block.chip, content: block.content, width: frame.width
         )
         .padding(.top, TimelineMetrics.blockPadding.top)
         .padding(.leading, block.stripeWidth + TimelineMetrics.blockPadding.left)

@@ -85,9 +85,18 @@ public struct WidgetSnapshotStore: Sendable, Hashable {
         return snapshot
     }
 
+    /// The snapshot holds the whole week, personal items included (the
+    /// category view is applied when a widget draws), so the directory
+    /// and the file are the user's alone wherever they are written.
     public func write(_ snapshot: WidgetSnapshot) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let files = FileManager.default
+        try files.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+        // An existing directory keeps the mode it was made with.
+        try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         try Self.encoder.encode(snapshot).write(to: fileURL, options: .atomic)
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
     public func remove() {

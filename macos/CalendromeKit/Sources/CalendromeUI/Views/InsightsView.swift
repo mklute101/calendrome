@@ -23,7 +23,7 @@ public struct InsightsView: View {
                             .frame(maxWidth: DesignTokens.Geometry.insightsMaxWidth)
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, DesignTokens.Spacing.pagePadding.leading)
-                            .padding(.top, 2)
+                            .padding(.top, 12)
                             .padding(.bottom, DesignTokens.Spacing.pagePadding.bottom)
                             .hoverTipHost()
                     }
@@ -185,7 +185,13 @@ private struct TileView: View {
                 .numeric()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(tile.note).textStyle(TextStyles.tileNote).lineLimit(1).truncationMode(.tail)
+            // Two lines: the note explains the number ("windows − meetings
+            // − blocked"), and one line cut it at every window size.
+            Text(tile.note)
+                .textStyle(TextStyles.tileNote)
+                .lineLimit(2, reservesSpace: true)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, 12 + 2)
         .padding(.trailing, 12)

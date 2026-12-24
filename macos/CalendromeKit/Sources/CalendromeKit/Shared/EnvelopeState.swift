@@ -124,9 +124,12 @@ public struct EnvelopeGroup: Sendable, Hashable, Identifiable {
 }
 
 public enum Envelopes {
-    /// `localeCompare` for the ids, names and titles the SPA sorts.
+    /// `localeCompare` for the ids, names and titles the SPA sorts: the
+    /// locale's collation at full strength, so strings that differ only
+    /// by case or accent still order ("b" before "B", "resume" before
+    /// "résumé") instead of tying and falling back to input order.
     static func localeCompare(_ a: String, _ b: String) -> ComparisonResult {
-        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+        a.compare(b, options: [], range: nil, locale: Locale(identifier: "en_US"))
     }
 
     private static func typeOrder(_ type: EnvelopeType) -> Int {

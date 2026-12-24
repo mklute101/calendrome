@@ -92,6 +92,29 @@ struct PickerBlockRowsTests {
         #expect(PickerRows.blockProjects(meta: meta, view: .all).map(\.name) == ["Acme Corp", "Fitness", "Globex"])
     }
 
+    /// The reference signs are Node's `a.localeCompare(b)` for each pair.
+    @Test("names that differ only by case or accent still order, as localeCompare does")
+    func caseAndAccentTies() {
+        let pairs: [(String, String, Int)] = [
+            ("b", "B", -1), ("resume", "résumé", -1), ("a", "B", -1), ("B", "a", 1), ("Zeta", "alpha", 1),
+            ("item 10", "item 9", -1), ("e", "é", -1), ("É", "e", 1), ("a-b", "ab", -1), ("a b", "ab", -1),
+            ("résumé", "resumf", -1),
+        ]
+        for (a, b, sign) in pairs {
+            let result = Envelopes.localeCompare(a, b)
+            #expect(result == (sign < 0 ? .orderedAscending : .orderedDescending), "\(a) vs \(b)")
+        }
+        // The picker lists "resume" before "résumé" and "b" before "B"
+        // whatever their ids are.
+        let tied = ProjectMeta([
+            "p2": ProjectMetaEntry(name: "résumé", color: "#111", categoryID: "work"),
+            "p2x": ProjectMetaEntry(name: "resume", color: "#222", categoryID: "work"),
+            "p0": ProjectMetaEntry(name: "B", color: "#333", categoryID: "work"),
+            "p3x": ProjectMetaEntry(name: "b", color: "#444", categoryID: "work"),
+        ])
+        #expect(PickerRows.blockProjects(meta: tied, view: .work).map(\.name) == ["b", "B", "resume", "résumé"])
+    }
+
     @Test("appends one block row per project, after tasks, goals and habits")
     func appended() throws {
         let rows = PickerRows.rows(tasks: [], goals: [], habits: [], meta: meta, query: "", projects: PickerRows.blockProjects(meta: meta, view: .work))

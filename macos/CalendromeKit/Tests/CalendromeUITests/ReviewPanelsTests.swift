@@ -187,3 +187,17 @@ import CalendromeKit
         #expect(context.store.weekStart == "2026-10-19")
     }
 }
+
+@Suite struct ReviewNarrowLayoutTests {
+    /// A two-line title in a column under 80pt breaks inside a word; it
+    /// becomes one line with an ellipsis, as the SPA's title is.
+    @Test func aNarrowBlockKeepsItsTitleOnOneLine() {
+        let content = TimelineBlockContent(height: 60, title: "Saturday farmers market with a long name")
+        #expect(content.titleLines == 2)
+        #expect(content.titleLines(forWidth: 60) == 1)
+        #expect(content.titleLines(forWidth: TimelineBlockContent.narrowWidth) == 2)
+        #expect(content.titleLines(forWidth: 140) == 2)
+        let short = TimelineBlockContent(height: 60, title: "Deck")
+        #expect(short.titleLines(forWidth: 60) == 1 && short.titleLines(forWidth: 140) == 1)
+    }
+}

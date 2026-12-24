@@ -51,7 +51,26 @@ public struct TopBarToolbar: ToolbarContent {
             .help(model.categories.first { $0.isActive }?.tooltip ?? Copy.TopBar.categoryLabel)
             .accessibilityLabel(Copy.TopBar.categoryLabel)
             .accessibilityIdentifier("topbar.category")
-
+        }
+        // A toolbar that runs out of room drops its last items first.
+        // The pane toggles are the window's layout controls, so they sit
+        // before the layout picker and the theme menu, which go to the
+        // overflow menu ahead of them in a narrow window.
+        ToolbarItemGroup(placement: .primaryAction) {
+            if let button = model.trailingButton, model.route == .week {
+                Toggle(isOn: Bindable(layout).taskPanelOpen) {
+                    Label(button.label, systemImage: "checklist")
+                }
+                .help(button.tooltip)
+                .accessibilityIdentifier("topbar.tasks")
+            }
+            Toggle(isOn: Bindable(layout).terminalVisible) {
+                Label(Copy.Native.terminal, systemImage: "terminal")
+            }
+            .help(Copy.Native.terminalTooltip)
+            .accessibilityIdentifier("topbar.terminal")
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
             if !model.layouts.isEmpty {
                 Picker(Copy.TopBar.layoutLabel, selection: layoutSelection) {
                     ForEach(model.layouts) { segment in
@@ -80,19 +99,6 @@ public struct TopBarToolbar: ToolbarContent {
             .help(model.theme.accessibilityLabel)
             .accessibilityLabel(model.theme.accessibilityLabel)
             .accessibilityIdentifier("topbar.theme")
-
-            if let button = model.trailingButton, model.route == .week {
-                Toggle(isOn: Bindable(layout).taskPanelOpen) {
-                    Label(button.label, systemImage: "checklist")
-                }
-                .help(button.tooltip)
-                .accessibilityIdentifier("topbar.tasks")
-            }
-            Toggle(isOn: Bindable(layout).terminalVisible) {
-                Label(Copy.Native.terminal, systemImage: "terminal")
-            }
-            .help(Copy.Native.terminalTooltip)
-            .accessibilityIdentifier("topbar.terminal")
         }
     }
 

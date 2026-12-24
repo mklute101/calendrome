@@ -65,6 +65,75 @@ public struct WeekPlanBarView: View {
                     trailing(model, supply, state)
                 }
             }
+            // The column is too narrow for the pills (the terminal or
+            // both panes are open): every control stays reachable as a
+            // menu and icon buttons instead of being cut at the edge.
+            compactRow(model, supply, state)
+        }
+    }
+
+    private func compactRow(_ model: WeekPlanBarModel, _ supply: SupplySummaryModel?, _ state: PanelsState) -> some View {
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(model.modes) { mode in
+                    Button(mode.label) { act { await state.setMode(mode.mode) } }
+                        .disabled(mode.isDisabled || mode.isActive)
+                        .help(mode.tooltip)
+                }
+            } label: {
+                Text(model.modes.first { $0.isActive }?.label ?? Copy.Plan.modeLabel)
+                    .textStyle(TextStyles.planBar, color: .text2)
+                    .lineLimit(1)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(model.isFinished)
+            .help(Copy.Plan.modeLabel)
+            .accessibilityLabel(Copy.Plan.modeLabel)
+            .accessibilityIdentifier("plan.mode.menu")
+            if model.showsLockButton {
+                Button { act { await state.lockWeek() } } label: { Image(systemName: "lock.open") }
+                    .buttonStyle(PanelButtonStyle())
+                    .disabled(model.lockDisabled)
+                    .help("\(Copy.Plan.lockButton). \(Copy.Plan.lockTooltip)")
+                    .accessibilityLabel(Copy.Plan.lockButton)
+                    .accessibilityIdentifier("plan.lock")
+            } else {
+                Image(systemName: model.isLocked ? "lock.fill" : "lock.open")
+                    .font(.system(size: 10))
+                    .foregroundStyle(theme.color(model.isLocked ? .text2 : .textMuted))
+                    .help(model.lockLabel)
+                    .accessibilityLabel(model.lockLabel)
+                    .accessibilityIdentifier("plan.lockLabel")
+            }
+            Spacer(minLength: 0)
+            if let supply {
+                Button {
+                    if supply.isOvercommitted {
+                        if state.showsOvercommitHint { state.dismissHint() } else { state.showHint() }
+                    } else {
+                        router.go(.budget)
+                    }
+                } label: {
+                    Text(supply.value)
+                        .monospacedDigit()
+                        .textStyle(TextStyles.planBar, color: supply.isOvercommitted ? .stOverspent : .text2)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .help("\(supply.label) \(supply.value). \(supply.tooltip)")
+                .accessibilityLabel("\(supply.label) \(supply.value)")
+                .accessibilityIdentifier("plan.supply")
+            }
+            if model.showsDetailToggle {
+                Button { state.planDetailOpen.toggle() } label: {
+                    Image(systemName: model.isDetailOpen ? "chevron.up" : "chevron.down")
+                }
+                .buttonStyle(PanelButtonStyle(active: model.isDetailOpen))
+                .help(model.detailToggleLabel)
+                .accessibilityLabel(model.detailToggleLabel)
+                .accessibilityIdentifier("plan.detail")
+            }
         }
     }
 

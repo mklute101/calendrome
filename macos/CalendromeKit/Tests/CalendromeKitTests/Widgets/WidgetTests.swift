@@ -61,9 +61,16 @@ private struct DemoServer: HTTPTransport {
         var snapshot = try await WidgetDataLoader.capture(baseURL: server, transport: DemoServer(), now: now, zone: zone).snapshot
         try store.write(snapshot)
         #expect(store.read() == snapshot)
+        // The whole week is in there, personal items included: nobody
+        // else on the machine reads it, wherever the directory is.
+        let files = FileManager.default
+        #expect(try files.attributesOfItem(atPath: store.fileURL.path)[.posixPermissions] as? Int == 0o600)
+        #expect(try files.attributesOfItem(atPath: dir.path)[.posixPermissions] as? Int == 0o700)
         snapshot.schema = 99
         try store.write(snapshot)
         #expect(store.read() == nil)
+        // A rewrite keeps the file private.
+        #expect(try files.attributesOfItem(atPath: store.fileURL.path)[.posixPermissions] as? Int == 0o600)
         store.remove()
         #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
     }

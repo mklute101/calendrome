@@ -34,16 +34,16 @@ struct DayHeaderCell: View {
 
     var body: some View {
         HStack(spacing: showsLane ? 6 : 4) {
+            // "Wed 14 · 1.5h", then "WED · 1.5h", then the weekday alone:
+            // in a narrow column the hours move to the tooltip instead of
+            // running into the next day's label.
             ViewThatFits(in: .horizontal) {
-                label(day.header.label)
+                labelAndHours(day.header.label)
+                labelAndHours(Format.days[day.index])
                 label(Format.days[day.index])
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help([day.header.hours, day.header.hoursHelp].compactMap { $0 }.joined(separator: " · "))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(day.header.hours)
-                // `.timeline-day-header .hours`: the header's size, mono, muted.
-                .textStyle(TextStyleToken(size: TimelineMetrics.dayHeaderFontSize, monospaced: true, color: .textMuted))
-                .fixedSize()
-                .help(day.header.hoursHelp ?? "")
             if showsLane, let agentHours = day.header.agentHours {
                 Text(agentHours)
                     .textStyle(TextStyles.agentHours)
@@ -57,6 +57,8 @@ struct DayHeaderCell: View {
         .padding(.leading, TimelineMetrics.dayHeaderPaddingX)
         .padding(.trailing, showsLane ? 0 : TimelineMetrics.dayHeaderPaddingX)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Whatever still does not fit stays inside its own column.
+        .clipped()
         .overlay(alignment: .bottom) {
             // `border-bottom`, and today's `inset 0 -2px 0 var(--accent)`.
             (day.isToday ? theme.color(.accent) : theme.color(.border)).frame(height: day.isToday ? 2 : 1)
@@ -70,6 +72,17 @@ struct DayHeaderCell: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("timeline.day.\(day.date)")
+    }
+
+    private func labelAndHours(_ text: String) -> some View {
+        HStack(spacing: showsLane ? 6 : 4) {
+            label(text).frame(maxWidth: .infinity, alignment: .leading)
+            Text(day.header.hours)
+                // `.timeline-day-header .hours`: the header's size, mono, muted.
+                .textStyle(TextStyleToken(size: TimelineMetrics.dayHeaderFontSize, monospaced: true, color: .textMuted))
+                .fixedSize()
+                .help(day.header.hoursHelp ?? "")
+        }
     }
 
     private func label(_ text: String) -> some View {
