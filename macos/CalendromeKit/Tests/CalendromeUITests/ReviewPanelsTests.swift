@@ -201,3 +201,50 @@ import CalendromeKit
         #expect(short.titleLines(forWidth: 60) == 1 && short.titleLines(forWidth: 140) == 1)
     }
 }
+
+@MainActor
+@Suite struct ReviewOnboardingTests {
+    private func context(onboarded: Bool) throws -> AppContext {
+        var options = LaunchOptions(environment: [:])
+        options.skipOnboarding = false
+        let prefs = Prefs.ephemeral()
+        prefs.onboarded = onboarded
+        return AppContext(
+            options: options, prefs: prefs, transport: try FixtureTransport(set: "demo"),
+            clockSource: .fixed(AppContext.demoNow), zone: AppContext.demoZone, monitorsEscape: false
+        )
+    }
+
+    /// Skip works from any step, and keeps the folder chosen on the way.
+    @Test func leavingFromALaterStepKeepsWhatWasChosen() throws {
+        let context = try context(onboarded: false)
+        let model = ShellServices.of(context).onboarding
+        model.begin()
+        #expect(!model.isReplay)
+        model.advance()
+        model.advance()
+        #expect(model.canGoBack)
+        let folder = FileManager.default.temporaryDirectory
+        model.claudeDirectory = folder
+        model.skip()
+        #expect(context.prefs.onboarded)
+        #expect(!context.layout.onboardingPresented)
+        #expect(context.endpoint.claudeDirectory == folder)
+        #expect(context.terminalPane?.tabs.isEmpty == true)
+    }
+
+    @Test func aReplayIsGreetedAsAReturningUser() throws {
+        let context = try context(onboarded: true)
+        let model = ShellServices.of(context).onboarding
+        model.begin()
+        #expect(model.isReplay)
+        #expect(model.step == .welcome)
+    }
+
+    /// The empty-setup copy no longer says there are no categories above
+    /// a box that lists two.
+    @Test func theEmptySetupCopyDoesNotDenyTheSeededCategories() {
+        #expect(!ShellCopy.Onboarding.setupWhyEmpty.contains("No categories"))
+        #expect(ShellCopy.Onboarding.setupWhyEmpty.hasPrefix("No projects yet."))
+    }
+}

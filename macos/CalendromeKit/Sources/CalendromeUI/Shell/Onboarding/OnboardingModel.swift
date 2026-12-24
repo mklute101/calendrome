@@ -130,6 +130,9 @@ public final class OnboardingModel {
     public private(set) var movedBack = false
     public var claudeDirectory: URL
     public var claude: ClaudeLookup = .looking
+    /// Onboarding had already been finished when this run began (Help >
+    /// Replay Onboarding): the welcome speaks to someone who knows the app.
+    public private(set) var isReplay = false
     /// The answer to the notification step, once given this run.
     public private(set) var notificationAnswer: Bool?
 
@@ -178,6 +181,7 @@ public final class OnboardingModel {
         guard let context else { return }
         step = .welcome
         steps = OnboardingStep.allCases
+        isReplay = context.prefs.onboarded
         movedBack = false
         notificationAnswer = nil
         claudeDirectory = context.endpoint.claudeDirectory
@@ -263,7 +267,14 @@ public final class OnboardingModel {
     }
 
     /// Skip Setup: remember that it ran, change nothing else.
+    /// Leaves from any step. A Claude folder the user picked on the way
+    /// is kept; nothing else changes and no session is started.
     public func skip() {
-        context?.layout.completeOnboarding()
+        guard let context else { return }
+        if claudeDirectory != context.endpoint.claudeDirectory, claudeDirectoryExists {
+            context.endpoint.claudeDirectory = claudeDirectory
+            context.endpoint.save(to: context.prefs)
+        }
+        context.layout.completeOnboarding()
     }
 }

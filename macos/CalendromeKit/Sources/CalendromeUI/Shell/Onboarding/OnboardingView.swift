@@ -52,11 +52,14 @@ public struct OnboardingView: View {
             if model.canGoBack {
                 Button(ShellCopy.Onboarding.back) { model.back() }
                     .accessibilityIdentifier("onboarding.back")
-            } else {
-                Button(ShellCopy.Onboarding.skip) { model.skip() }
-                    .buttonStyle(.link)
-                    .accessibilityIdentifier("onboarding.skip")
             }
+            // On every step, and on Escape: nobody is held in the sheet.
+            // What was already chosen (the Claude folder) is kept.
+            Button(ShellCopy.Onboarding.skip) { model.skip() }
+                .buttonStyle(.link)
+                .keyboardShortcut(.cancelAction)
+                .help(ShellCopy.Onboarding.skipHelp)
+                .accessibilityIdentifier("onboarding.skip")
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 ForEach(model.steps) { step in
@@ -158,7 +161,7 @@ struct OnboardingStepView: View {
 
     private var title: String {
         switch step {
-        case .welcome: ShellCopy.Onboarding.welcomeTitle
+        case .welcome: model.isReplay ? ShellCopy.Onboarding.welcomeBackTitle : ShellCopy.Onboarding.welcomeTitle
         case .server: ShellCopy.Onboarding.serverTitle
         case .setup: configured ? ShellCopy.Onboarding.setupTitleConfigured : ShellCopy.Onboarding.setupTitleEmpty
         case .notifications: ShellCopy.Onboarding.notifyTitle
@@ -215,7 +218,7 @@ struct OnboardingStepView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text(ShellCopy.Onboarding.welcomeFootnote)
+            Text(model.isReplay ? ShellCopy.Onboarding.welcomeBackFootnote : ShellCopy.Onboarding.welcomeFootnote)
                 .font(.system(size: 11.5))
                 .foregroundStyle(theme.color(.textMuted))
                 .padding(.top, 6)
@@ -285,7 +288,14 @@ struct OnboardingStepView: View {
                             .font(.system(size: 12.5))
                             .foregroundStyle(theme.color(.text))
                     }
-                    caption(summary.categories.map { "\($0.name): \($0.window)" }.joined(separator: "\n"))
+                    // The same proportional rows as the populated summary.
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(summary.categories) { category in
+                            Text("\(category.name): \(category.window)")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(theme.color(.textMuted))
+                        }
+                    }
                 }
             } else {
                 card {

@@ -99,11 +99,15 @@ extension ShellCopy {
         ]
         public static let welcomeAction = "Get Started"
         public static let welcomeFootnote = "Takes about a minute. Nothing is changed until you say so."
+        public static let welcomeBackTitle = "Welcome back"
+        public static let welcomeBackFootnote =
+            "A quick look at what is set up. Steps that are already done are skipped, nothing is changed until you say so, and Escape leaves at any point."
+        public static let skipHelp = "Close setup and go to the week. What you chose so far is kept."
 
         // Server
-        public static let serverTitle = "First, the engine"
+        public static let serverTitle = "One plan, everywhere you look"
         public static let serverWhy =
-            "Your plan lives in a small server on this Mac, shared with Claude and any browser tab. Calendrome looks for it and starts it when it is not running."
+            "This window, Claude and any browser tab all see the same week, so a block Claude places shows up here as you talk. It lives in a small server on this Mac; Calendrome finds it, and starts it when it is not running."
         public static let serverChecking = "Looking for it…"
         public static let serverStarting = "Starting it…"
         public static func serverAttached(_ port: Int) -> String { "Already running on port \(port)." }
@@ -118,7 +122,7 @@ extension ShellCopy {
         public static let setupWhyConfigured =
             "Nothing to redo. Claude will pick up from this and only ask about what is missing."
         public static let setupWhyEmpty =
-            "No categories or projects yet. That is the fun part: in a moment Claude will ask what you work on and how many hours each thing deserves, and the week will fill in as you answer."
+            "No projects yet. Work and Personal are ready with their usual hours. That is the fun part: in a moment Claude will ask what you work on and how many hours each thing deserves, and the week will fill in as you answer."
         public static let setupUnavailable = "The server is not answering yet, so this step cannot look. You can carry on and come back."
         public static let categories = "Categories"
         public static let projects = "Projects"
