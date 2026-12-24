@@ -1,4 +1,4 @@
-# Shell
+# Shell (Sources/CalendromeUI/Shell)
 
 What only a native app does: the server supervisor, the menu bar item,
 notifications, Settings, global shortcuts, the command palette,
