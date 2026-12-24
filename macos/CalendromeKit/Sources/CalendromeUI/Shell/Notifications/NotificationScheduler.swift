@@ -128,7 +128,14 @@ public final class NotificationScheduler {
         guard let context, let week = context.store.todayWeek else { return [] }
         let store = context.store
         let blocks = NowPlaying.blocks(in: week, meta: store.meta, view: store.categoryView, zone: store.zone)
-        return NotificationPlanner.plan(blocks: blocks, now: context.clock.now, settings: settings, zone: store.zone)
+        return NotificationPlanner.plan(blocks: blocks, now: liveNow(context), settings: settings, zone: store.zone)
+    }
+
+    /// The clock's source, not `clock.now`: that one moves on the minute
+    /// tick and is up to 59 s old, while a notification's delay counts
+    /// from the real now. (The source still honours `CALENDROME_APP_NOW`.)
+    private func liveNow(_ context: AppContext) -> Date {
+        context.clock.source.now()
     }
 
     /// One reconcile: plan, diff against pending, apply.
@@ -145,7 +152,7 @@ public final class NotificationScheduler {
         let diff = NotificationPlanner.diff(desired: desired, pending: await client.pending())
         guard !diff.isEmpty else { return }
         if !diff.remove.isEmpty { await client.remove(ids: diff.remove) }
-        let now = context.clock.now
+        let now = liveNow(context)
         for notification in diff.add {
             await client.add(notification, delay: max(1, notification.fireDate.timeIntervalSince(now)))
         }

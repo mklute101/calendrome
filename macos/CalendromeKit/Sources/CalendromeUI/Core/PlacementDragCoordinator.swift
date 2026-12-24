@@ -52,6 +52,10 @@ public final class PlacementDragCoordinator {
     public private(set) var gridFrame: CGRect?
     public private(set) var grid: TimelineGrid?
     public var acceptsDrags: Bool { grid != nil && gridFrame != nil }
+    /// The scrolling body's visible rect in window coordinates: a release
+    /// outside it (over the pinned header, the plan bar, the toolbar)
+    /// cancels instead of placing at an hour that is scrolled away.
+    public private(set) var viewportFrame: CGRect?
 
     /// Called on a valid drop. `AppContext` installs the default: plan it
     /// with `TimelinePlanner.drop` and run it through the store.
@@ -80,10 +84,22 @@ public final class PlacementDragCoordinator {
         if self.grid != grid { self.grid = grid }
     }
 
+    /// The visible part of the grid's scrolling body, in `coordinateSpace`.
+    public func registerViewport(frame: CGRect?) {
+        if viewportFrame != frame { viewportFrame = frame }
+    }
+
+    /// The viewport as a range of grid y.
+    private var visibleY: ClosedRange<CGFloat>? {
+        guard let viewportFrame, let gridFrame, viewportFrame.height > 0 else { return nil }
+        return (viewportFrame.minY - gridFrame.minY)...(viewportFrame.maxY - gridFrame.minY)
+    }
+
     /// The timeline left the screen: drags from rows become no-ops.
     public func unregisterGrid() {
         gridFrame = nil
         grid = nil
+        viewportFrame = nil
         if session != nil { cancel() }
     }
 
@@ -122,7 +138,7 @@ public final class PlacementDragCoordinator {
     public func move(to windowPoint: CGPoint) {
         guard var current = session, let grid, let point = gridPoint(windowPoint) else { return }
         let wasDragging = current.isDragging
-        let next = current.move(to: point, grid: grid)
+        let next = current.move(to: point, grid: grid, visibleY: visibleY)
         session = current
         pointer = windowPoint
         if ghost != next { ghost = next }
@@ -217,5 +233,13 @@ struct PlacementDragSourceModifier: ViewModifier {
                     if coordinator.end() == .click { onClick?() }
                 }
         )
+        // A row removed mid-drag (a refetch took it away) never gets
+        // `onEnded`: without this the session, the ghost and the poll
+        // pause would stay until Escape.
+        .onDisappear {
+            guard active else { return }
+            active = false
+            coordinator.cancel()
+        }
     }
 }

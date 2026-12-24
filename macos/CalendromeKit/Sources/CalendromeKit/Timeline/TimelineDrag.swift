@@ -250,8 +250,16 @@ public struct TimelineDragSession: Sendable, Hashable {
     public var isDragging: Bool { ghost != nil }
 
     /// Pointer moved. Returns the ghost, nil while under the threshold.
+    /// - Parameter visibleY: the part of the grid on screen, as a range
+    ///   of grid y. The native grid scrolls under a pinned header, so
+    ///   without it a pointer over the header, the plan bar or the
+    ///   toolbar maps to an hour scrolled out of sight; the SPA scrolls
+    ///   the page, where anything above the body is a cancel. Nil is an
+    ///   unscrolled grid.
     @discardableResult
-    public mutating func move(to point: CGPoint, grid: TimelineGrid) -> TimelineDragGhost? {
+    public mutating func move(
+        to point: CGPoint, grid: TimelineGrid, visibleY: ClosedRange<CGFloat>? = nil
+    ) -> TimelineDragGhost? {
         if !passedThreshold {
             if abs(point.x - startPoint.x) < TimelineMetrics.dragThreshold,
                abs(point.y - startPoint.y) < TimelineMetrics.dragThreshold {
@@ -282,8 +290,12 @@ public struct TimelineDragSession: Sendable, Hashable {
         if startMinutes + durationMinutes > dayEnd, source.kind == .resize {
             durationMinutes = dayEnd - startMinutes
         }
+        let onScreen = visibleY.map {
+            point.y > $0.lowerBound - TimelineMetrics.dropSlackAbove
+                && point.y < $0.upperBound + TimelineMetrics.dropSlackAbove
+        } ?? true
         let valid = pointer.inGridX && pointer.y > -TimelineMetrics.dropSlackAbove
-            && startMinutes >= TimelineGeometry.hourStart * 60
+            && startMinutes >= TimelineGeometry.hourStart * 60 && onScreen
         let g = TimelineDragGhost(
             kind: source.kind, dayIndex: dayIndex, startMinutes: startMinutes, durationMinutes: durationMinutes,
             label: source.label, color: source.color, valid: valid

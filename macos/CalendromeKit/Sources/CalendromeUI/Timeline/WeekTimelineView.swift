@@ -106,6 +106,12 @@ struct TimelineWeekView: View {
             }
             .scrollPosition($scroll)
             .frame(width: grid.width, height: viewport)
+            // What is on screen: a drag released above or below it cancels.
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: PlacementDragCoordinator.coordinateSpace)
+            } action: { frame in
+                drag.registerViewport(frame: frame)
+            }
         }
         .background(theme.color(.surface))
         .clipShape(shape)

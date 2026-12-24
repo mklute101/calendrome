@@ -153,6 +153,13 @@ struct TimelineBlockView: View {
         }
         .contentShape(shape)
         .gesture(bodyGesture)
+        // A block removed mid-drag never gets `onEnded` (see
+        // PlacementDragSourceModifier): end the session here.
+        .onDisappear {
+            guard gestureActive else { return }
+            gestureActive = false
+            drag.cancel()
+        }
         .overlay(alignment: .bottom) { resizeHandle(stateColor) }
         .overlay(alignment: .topTrailing) { actionButtons }
         .opacity(block.opacity)
