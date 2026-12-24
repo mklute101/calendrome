@@ -49,4 +49,39 @@ import CalendromeKit
         let budget = WindowLayout.fit(available: 1000, rail: nil, terminal: 520, taskPanel: nil)
         #expect(budget == WindowLayout.PaneFit(terminal: 439, taskPanel: nil))
     }
+
+    /// What every context menu's "Ask Claude About This" does: the real
+    /// bridge opens the pane with the item named, and a question starts
+    /// a Claude tab carrying the item's id and the week on screen.
+    @Test func askClaudeReachesTheRealTerminalBridge() async throws {
+        let context = try AppContext.fixtures()
+        await context.store.load([.projects, .week, .tasks])
+        let pane = try #require(context.terminalPane)
+        let task = try #require(context.store.tasks.value?.first)
+
+        context.askClaude(about: .task(task))
+        #expect(context.layout.terminalVisible)
+        #expect(pane.composer?.chip.contains(task.title) == true)
+        #expect(pane.tabs.isEmpty)
+
+        pane.cancelComposer()
+        context.askClaude(about: .task(task), question: "Move this to Thursday")
+        let line = try #require(pane.tabs.last?.launch.commandLine)
+        #expect(pane.tabs.last?.launch.kind == .claude)
+        #expect(line.contains("task id \(task.id)"))
+        #expect(line.contains("Move this to Thursday"))
+        #expect(line.contains(context.store.weekStart))
+    }
+
+    /// One registry holds all six features' commands: menus, palette, script.
+    @Test func everyFeatureRegisteredItsCommands() throws {
+        let context = try AppContext.fixtures()
+        for id in [
+            "go.timeline", "timeline.primary", "tasks.complete", "week.lock", "budget.assign", "wrapped.next",
+            "insights.section.trend", "help.onboarding", "block.confirm", "terminal.planWeek", "terminal.askWeek",
+            "terminal.new", "view.terminal",
+        ] {
+            #expect(context.commands.command(id) != nil, "\(id) is missing")
+        }
+    }
 }

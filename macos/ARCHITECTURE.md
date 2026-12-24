@@ -2,7 +2,8 @@
 
 The native app is a client of the GUI HTTP server (`src/gui/server.ts`),
 never of SQLite. Everything is one Swift package plus a one-file app
-target.
+target. Building, running and the sandbox are in `README.md`; the shell
+and the terminal have their own notes in `SHELL.md` and `TERMINAL.md`.
 
 ```
 macos/
@@ -13,7 +14,8 @@ macos/
     Sources/calendrome-widget-probe/  the widget data path as a tool (scripts/widget-probe.sh)
     Sources/calendrome-snap/     renders views to PNG
     Tests/CalendromeKitTests/    Kit tests and the recorded fixtures
-    Tests/CalendromeUITests/     store, seams, snapshot tooling
+    Tests/CalendromeUITests/     store, seams, snapshot tooling, one file per feature,
+                                 IntegrationTests.swift for what only the assembled app can break
   Calendrome/                    the app target: CalendromeApp.swift, the icon
   CalendromeWidgets/             the WidgetKit extension target (three widgets, one control)
   CalendromeIntents/             App Intents, compiled into the app target
@@ -36,10 +38,24 @@ macos/
 | `Widgets/` (plus `Sources/CalendromeWidgetViews/`, `macos/CalendromeWidgets/`, `macos/CalendromeIntents/`) | widgets | `WidgetsFeature`, `WidgetSnapshotPublisher`, `IntentActions` |
 
 Every root view takes no arguments and reads what it needs from the
-Environment. Replace the stub files in your directory; add as many files
-as you like next to them; do not edit another directory. If Core is
-missing something, say so in your report instead of working around it.
+Environment. No stub is left: every slot of `MainWindowView` is a
+feature's real root view. Keep changes inside the owning directory; what
+two features share lives in one place (`EmptyLine` in
+`Views/ViewsShared.swift`, `BlockStripe` in
+`Timeline/TimelineBlockView.swift`, the Claude settings form in
+`Terminal/TerminalSettingsView.swift`, which Settings embeds).
 `Package.swift`, `project.yml` and `Calendrome/` belong to the integrator.
+
+Where the features meet:
+
+| Bridge | How |
+| --- | --- |
+| Panel row to timeline | rows call `.placementDragSource(drag)`; the timeline registers its grid with `PlacementDragCoordinator`; the drop runs a Kit plan through `store.run` |
+| Empty slot to picker | `TimelineInteraction.emptyClick` opens `PlacePickerPresentation`; `MainWindowView` overlays `PlacePickerView`; a pick goes through `context.pick` |
+| Anything to Claude | `AskClaudeButton(subject)` in the context menu of timeline blocks, day headers, task rows, goals, habits, rail rows, budget rows and compact days; it calls `context.askClaude`, which is the real `SwiftTermBridge` |
+| Shell to terminal | onboarding hand-off, "Plan with Claude" (menu bar, Dock), `terminal.onboard` call `context.terminal.run(command:)` |
+| Store to menu bar, notifications, widgets | all three observe `AppStore` (`nowPlaying`, the current week); the widget publisher writes `snapshot.json` on every change |
+| Commands | one `CommandRegistry` feeds the menus, the palette, the script and `calendrome://` links; `IntegrationTests` fails when two commands share a shortcut |
 
 Each directory has one `<Name>Feature` enum with two hooks, both called
 by Core, so adding commands and snapshots never touches Core:
@@ -208,16 +224,13 @@ context.terminal.reveal()
 context.terminal.sessions            // [TerminalSessionInfo]
 ```
 
-Until the Terminal feature installs its bridge, `PendingTerminalBridge`
-shows the pane and records the requests. The Terminal feature takes over
-in `TerminalFeature.register`:
-
-```swift
-let pending = context.terminal as? PendingTerminalBridge
-let bridge = SwiftTermBridge(endpoint: context.endpoint, layout: context.layout)
-context.terminal = bridge
-for request in pending?.drain() ?? [] { bridge.replay(request) }
-```
+`context.terminal` is `SwiftTermBridge` from `TerminalFeature.register`
+on (`context.terminalPane` is the typed accessor). `PendingTerminalBridge`
+only covers the moment before that: it records requests, and the real
+bridge replays them. What starts a process, the quick launches and
+`context.askClaude(about:question:)` are in `TERMINAL.md`. In tests and
+snapshots (in-memory prefs) nothing is spawned; a tab still records its
+`launch.commandLine`, which is what tests assert on.
 
 ### Commands: `CommandRegistry`
 
@@ -279,6 +292,9 @@ Settings, then 3737 / no repo / home. The Shell sets
 `context.supervisor` to its `ServerSupervising` in
 `ShellFeature.register`; the delegate calls `ensureRunning()` at launch
 unless `--no-supervisor`, and `ServerStatusView` calls it from Retry.
+The supervisor attaches when the port answers, otherwise spawns
+`node dist/src/gui/server.js` in its own session and never stops it; see
+`SHELL.md` for its states.
 
 ### Now playing
 
@@ -333,6 +349,13 @@ timeline or compact grid, task panel | terminal pane (trailing,
 resizable, Cmd-J). Overlays: toasts, the place picker, the command
 palette; onboarding is a sheet. Pane widths and visibility persist in
 `Prefs`.
+
+The remembered pane widths are wishes. `WindowLayout.fit` turns them
+into what the detail column can hold: when task panel and terminal are
+both open in a window too narrow for them, the envelope rail draws as
+its strip, then the terminal narrows (never under 320pt), then the task
+panel (never under 280pt, and not drawn at all while it cannot fit). The
+grid keeps `minGridWidth` (460pt). Nothing is written back to `Prefs`.
 
 ## Seeing your work
 
@@ -437,6 +460,12 @@ drag-begin placement 12                 # task | goal | habit | placement | resi
 drag-move slot 2 14:00                  # or: point 640,380 (window coordinates)
 snapshot /tmp/mid-drag.png
 drag-end                                # or drag-cancel
+click-slot 2 16:00                      # an empty-slot click: opens the place picker
+pick Learn                              # types into the picker, takes the first match
+block 58 confirm                        # a placement block's own action (confirm | skip)
+task 2 complete                         # or: task 3 unplace | task 3 snooze 2026-10-19 | task 3 snooze clear
+assign project:luxe 14                  # the rail's inline editor, committed (hours)
+cover project:pitch project:luxe        # the rail's "Cover from" list: target, donor
 tick 2026-10-17T04:00:30Z               # advance the clock (midnight rollover)
 expect route budget                     # route week category reachability placements tasks toasts last-toast
                                         # dragging onboarding task-panel terminal view-mode today terminal-requests
@@ -446,7 +475,14 @@ quit
 
 Drags go through `PlacementDragCoordinator` with real window points, so
 they exercise the registered grid, the snap and the drop plan, and the
-write reaches the sandbox server.
+write reaches the sandbox server. The other write steps call the same
+`PanelsState` and `TimelineInteraction` functions the controls call.
+
+A `snapshot` asks the window server for the composited window. Under a
+locked screen nothing is composited, so the script then lays
+`MainWindowView` out on the same context in a window that is never
+ordered in and photographs that (it prints a line saying so). Sidebar
+and toolbar glass draw flat there; everything below the toolbar is real.
 
 ## Tests
 

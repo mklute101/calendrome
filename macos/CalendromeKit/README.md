@@ -19,9 +19,24 @@ CoreGraphics only: no SwiftUI, no AppKit.
 `Shared/NowPlaying.swift` has no TypeScript source: the current and next
 block for the menu bar, notifications and widgets.
 
-The same package holds `CalendromeUI` (SwiftUI/AppKit: the store, the
-seams between features, the window scaffold) and `calendrome-snap` (views
-to PNG). Those are described in `../ARCHITECTURE.md`.
+Added with the native views, also without a TypeScript source:
+`Timeline/TimelineKeyboard.swift` (nudge, primary and remove plans, Tab
+order), `Panels/NativePanels.swift` (supply summary, the overcommit hint
+and its trim suggestions, goal pace chip, habit session rows),
+`Widgets/` (snapshot file, loader, the three widget models, the timeline
+plan), `Intents/IntentPlanner.swift` and `Shared/Copy/Copy+Native.swift`,
+`Copy+Widgets.swift` (strings the SPA does not have; the verbatim `Copy`
+files stay verbatim).
+
+The same package holds four more targets, described in
+`../ARCHITECTURE.md`:
+
+| Target | What |
+| --- | --- |
+| `CalendromeUI` | SwiftUI/AppKit: store, seams, window scaffold and the six feature directories (Timeline, Panels, Views, Shell, Terminal, Widgets). Depends on SwiftTerm |
+| `CalendromeWidgetViews` | the widgets' SwiftUI views over Kit only, so the extension never links SwiftTerm |
+| `calendrome-snap` | any registered view to PNG, from fixtures or a sandbox server |
+| `calendrome-widget-probe` | the widget extension's data path as a command-line tool |
 
 Naming: timeline-only types carry the `Timeline` prefix; everything else is
 unprefixed. The viewer's time zone is always a `zone: ViewerZone`
@@ -30,8 +45,9 @@ parameter, the category view a `view: CategoryView`, project metadata a
 
 ## Tests
 
-`swift build && swift test` (or `../scripts/test.sh` with only the Command
-Line Tools). Fixtures under `Tests/CalendromeKitTests/Fixtures/` are
+`swift build && swift test` runs two bundles: `CalendromeKitTests` (398
+tests) and `CalendromeUITests` (184). `../scripts/test.sh` runs the Kit
+tests with only the Command Line Tools. Fixtures under `Tests/CalendromeKitTests/Fixtures/` are
 recorded from the fictional demo database by the scripts in `../scripts/`.
 
 Live suites are opt-in and need a sandbox server on a copy of the demo
