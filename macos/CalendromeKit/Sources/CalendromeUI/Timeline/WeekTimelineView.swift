@@ -88,6 +88,8 @@ struct TimelineWeekView: View {
         .focused($focused)
         .focusEffectDisabled()
         .onChange(of: interaction.focusRequests) { focused = true }
+        // T and Tab work as soon as the week is showing, before any click.
+        .onAppear { focused = true }
         .onKeyPress(phases: .down) { handle($0) }
     }
 

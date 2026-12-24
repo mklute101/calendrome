@@ -114,13 +114,13 @@ public enum TimelineFeature {
                 }
             ) { _ in WeekTimelineView() },
             SnapshotEntry(
-                name: "timeline/picker-anchor", summary: "An empty-slot click on Wednesday 3pm: the slot highlight",
+                name: "timeline/picker-anchor", summary: "An empty-slot click on Wednesday 4pm: the slot highlight at 90 minutes",
                 size: size,
                 afterLayout: { context in
                     guard let model = context.store.timelineModel(), let grid = context.drag.grid else { return }
                     let point = CGPoint(
                         x: grid.dayX(2) + grid.columnWidth / 2,
-                        y: grid.bodyTop + TimelineGeometry.minutesToOffset(15 * 60)
+                        y: grid.bodyTop + TimelineGeometry.minutesToOffset(16 * 60) + 2
                     )
                     TimelineInteraction.of(context).emptyClick(at: point, model: model, grid: grid)
                     context.picker.highlightedDuration = 90

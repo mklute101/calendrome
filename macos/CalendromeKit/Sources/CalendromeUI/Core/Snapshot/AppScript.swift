@@ -265,8 +265,10 @@ public final class AppScript {
             guard parts.count == 2, let point = context.drag.windowPoint(dayIndex: day, minutes: parts[0] * 60 + parts[1]) else {
                 throw Failure("bad slot")
             }
-            // A moved block is held 6pt below its top edge; a row is not.
-            let grab = context.drag.session?.grabOffsetY ?? 0
+            // A moved block is held 6pt below its top edge; a row is not,
+            // and a resize follows the pointer itself: the slot is the new end.
+            let session = context.drag.session
+            let grab = session?.source.kind == .resize ? 0 : session?.grabOffsetY ?? 0
             to = CGPoint(x: point.x, y: point.y + grab + 1)
         } else if place.count == 2, place[0] == "point" {
             let parts = place[1].split(separator: ",").compactMap { Double($0) }
