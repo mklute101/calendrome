@@ -1,0 +1,17 @@
+{
+  "name": "error-place-habit-target-met",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances",
+    "body": {
+      "habit_id": 2,
+      "start": "2026-10-18T22:00:00Z"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "habit 2 already meets its target of 2 for the week of 2026-10-12; skip an instance to free a slot, or move one instead"
+    }
+  }
+}

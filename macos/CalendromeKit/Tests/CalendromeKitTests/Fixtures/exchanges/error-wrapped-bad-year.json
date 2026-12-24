@@ -1,0 +1,13 @@
+{
+  "name": "error-wrapped-bad-year",
+  "request": {
+    "method": "GET",
+    "path": "/api/wrapped?year=abc"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "year must be an integer"
+    }
+  }
+}

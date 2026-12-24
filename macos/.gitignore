@@ -1,0 +1,4 @@
+build/
+Calendrome.xcodeproj/
+Calendrome/Info.plist
+CalendromeWidgets/Info.plist

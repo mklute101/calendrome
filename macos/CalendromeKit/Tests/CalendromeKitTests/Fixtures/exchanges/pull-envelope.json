@@ -1,0 +1,36 @@
+{
+  "name": "pull-envelope",
+  "request": {
+    "method": "POST",
+    "path": "/api/pull",
+    "body": {
+      "week": "2026-10-12",
+      "from": {
+        "type": "project",
+        "id": "luxe"
+      },
+      "to": {
+        "type": "project",
+        "id": "pitch"
+      },
+      "minutes": 60,
+      "note": "Pitch overran"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "move": {
+        "id": 3,
+        "week_start": "2026-10-12",
+        "from_type": "project",
+        "from_id": "luxe",
+        "to_type": "project",
+        "to_id": "pitch",
+        "minutes": 60,
+        "note": "Pitch overran",
+        "created_at": "2026-10-16T12:45:00Z"
+      }
+    }
+  }
+}

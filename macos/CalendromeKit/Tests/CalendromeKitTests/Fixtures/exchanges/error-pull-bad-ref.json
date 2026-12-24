@@ -1,0 +1,21 @@
+{
+  "name": "error-pull-bad-ref",
+  "request": {
+    "method": "POST",
+    "path": "/api/pull",
+    "body": {
+      "week": "2026-10-12",
+      "from": {
+        "type": "team",
+        "id": "x"
+      },
+      "minutes": 30
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "from must be {type: project|goal|habit, id}"
+    }
+  }
+}

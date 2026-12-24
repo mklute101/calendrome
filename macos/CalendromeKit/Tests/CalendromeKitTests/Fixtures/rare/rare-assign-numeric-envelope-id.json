@@ -1,0 +1,31 @@
+{
+  "name": "rare-assign-numeric-envelope-id",
+  "request": {
+    "method": "POST",
+    "path": "/api/assign",
+    "body": {
+      "envelope_type": "habit",
+      "envelope_id": 1,
+      "week": "2026-10-12",
+      "minutes": 45,
+      "note": "numeric id on the wire"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "assignment": {
+        "envelope_type": "habit",
+        "envelope_id": "1",
+        "week_start": "2026-10-12",
+        "minutes": 45,
+        "note": "numeric id on the wire",
+        "updated_at": "2026-10-16T12:45:00Z",
+        "origin": "manual",
+        "prior_minutes": null,
+        "prior_origin": null,
+        "prior_note": null
+      }
+    }
+  }
+}

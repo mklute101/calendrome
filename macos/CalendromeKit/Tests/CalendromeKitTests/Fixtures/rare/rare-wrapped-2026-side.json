@@ -1,0 +1,340 @@
+{
+  "name": "rare-wrapped-2026-side",
+  "request": {
+    "method": "GET",
+    "path": "/api/wrapped?year=2026&category=side"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "year": 2026,
+      "generated_at": "2026-10-16T12:45:00Z",
+      "category_id": "side",
+      "deck": [
+        "intro",
+        "top_projects",
+        "shape",
+        "deep_hour",
+        "weeks_kept",
+        "agents",
+        "outro"
+      ],
+      "totals": {
+        "work_minutes": 95,
+        "meeting_minutes": 0,
+        "goal_minutes": 0,
+        "habit_minutes": 0,
+        "tracked_minutes": 95,
+        "worked_days": 1,
+        "entries": 1,
+        "first_day": "2026-10-15",
+        "last_day": "2026-10-15"
+      },
+      "top_projects": {
+        "total_minutes": 95,
+        "projects": [
+          {
+            "project_id": "quest",
+            "name": "Side quest",
+            "color": "#0f766e",
+            "minutes": 95,
+            "meeting_minutes": 0,
+            "share": 1
+          }
+        ]
+      },
+      "archetype": null,
+      "shape": {
+        "weeks": [
+          {
+            "week_start": "2025-12-29",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-05",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-12",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-19",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-01-26",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-02-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-03-30",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-06",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-13",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-20",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-04-27",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-04",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-11",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-18",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-05-25",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-01",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-08",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-15",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-22",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-06-29",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-06",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-13",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-20",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-07-27",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-03",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-10",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-17",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-24",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-08-31",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-07",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-14",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-21",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-09-28",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-10-05",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-10-12",
+            "minutes": 95
+          },
+          {
+            "week_start": "2026-10-19",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-10-26",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-11-30",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-07",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-14",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-21",
+            "minutes": 0
+          },
+          {
+            "week_start": "2026-12-28",
+            "minutes": 0
+          }
+        ],
+        "peak": {
+          "week_start": "2026-10-12",
+          "minutes": 95
+        },
+        "quietest": null,
+        "zero_weeks": 0,
+        "longest_run_weeks": 1
+      },
+      "deep_hour": {
+        "by_hour": [
+          0,
+          0,
+          0,
+          30,
+          60,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "peak_hour": 4,
+        "peak_minutes": 60,
+        "peak_share": 0.632,
+        "morning_share": 1
+      },
+      "got_away": null,
+      "habits": null,
+      "goals": null,
+      "weeks_kept": {
+        "counted": 3,
+        "kept": 0,
+        "by_mode": {
+          "light": {
+            "total": 0,
+            "kept": 0
+          },
+          "perfect": {
+            "total": 0,
+            "kept": 0
+          },
+          "normal": {
+            "total": 3,
+            "kept": 0
+          },
+          "ambitious": {
+            "total": 0,
+            "kept": 0
+          }
+        },
+        "longest_run": 0
+      },
+      "agents": {
+        "runs": 1,
+        "succeeded": 0,
+        "failed": 0,
+        "minutes": 0,
+        "agents": 1,
+        "top_agent": "(unnamed)",
+        "review_open": 1
+      },
+      "roast": null
+    }
+  }
+}

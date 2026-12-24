@@ -1,0 +1,13 @@
+{
+  "name": "error-week-missing-start",
+  "request": {
+    "method": "GET",
+    "path": "/api/week"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "start param required (YYYY-MM-DD)"
+    }
+  }
+}

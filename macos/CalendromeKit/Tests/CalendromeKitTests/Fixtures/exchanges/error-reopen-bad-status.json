@@ -1,0 +1,16 @@
+{
+  "name": "error-reopen-bad-status",
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/11/reopen",
+    "body": {
+      "status": "COMPLETE"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires status: NEW|SCHEDULED|IN_PROGRESS"
+    }
+  }
+}

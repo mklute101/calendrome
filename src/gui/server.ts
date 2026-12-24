@@ -14,8 +14,8 @@
  *
  * Write posture: the server binds 127.0.0.1 only, never sends CORS
  * headers, and rejects any write whose Origin header is not a local
- * GUI origin (the served app, the Vite dev server, or the Tauri
- * shell). A browser tab on a hostile site therefore can't mutate
+ * GUI origin (the served app or the Vite dev server). The native Mac
+ * app sends no Origin header at all, which is accepted. A browser tab on a hostile site therefore can't mutate
  * your schedule: cross-origin fetches to localhost require a CORS
  * preflight we never answer, and form posts carry a foreign Origin.
  */
@@ -75,7 +75,7 @@ import type { EnvelopeRef, EnvelopeType } from '../assignments.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Absolute always: the server is spawned from three different cwds
-// (Tauri shell, gui_start launcher, manual npm run gui), and a
+// (the Mac app, gui_start launcher, manual npm run gui), and a
 // cwd-relative default silently opens/creates a different empty DB
 // (#132). The compiled file lives at dist/src/gui, so ../../.. is the
 // repo root.
@@ -880,9 +880,6 @@ export function createApp(
 }
 
 function isLocalGuiOrigin(origin: string): boolean {
-  if (origin === 'tauri://localhost' || origin === 'http://tauri.localhost') {
-    return true;
-  }
   try {
     const u = new URL(origin);
     return (

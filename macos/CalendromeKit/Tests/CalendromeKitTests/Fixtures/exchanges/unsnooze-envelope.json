@@ -1,0 +1,20 @@
+{
+  "name": "unsnooze-envelope",
+  "request": {
+    "method": "POST",
+    "path": "/api/envelope-unsnooze",
+    "body": {
+      "envelope_type": "habit",
+      "envelope_id": "3",
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cleared": true,
+      "relocked": false,
+      "restored_minutes": null
+    }
+  }
+}

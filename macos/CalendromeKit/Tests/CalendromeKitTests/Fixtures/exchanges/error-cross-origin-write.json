@@ -1,0 +1,16 @@
+{
+  "name": "error-cross-origin-write",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/99999/skip",
+    "headers": {
+      "Origin": "https://evil.example"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": "cross-origin write rejected: https://evil.example"
+    }
+  }
+}

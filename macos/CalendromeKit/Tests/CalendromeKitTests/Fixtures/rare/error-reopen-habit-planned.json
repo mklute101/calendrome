@@ -1,0 +1,13 @@
+{
+  "name": "error-reopen-habit-planned",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/48/reopen"
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "habit_instance 48 is already PLANNED"
+    }
+  }
+}

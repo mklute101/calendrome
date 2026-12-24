@@ -1,0 +1,20 @@
+{
+  "name": "rare-unsnooze-floor-umbrella",
+  "request": {
+    "method": "POST",
+    "path": "/api/envelope-unsnooze",
+    "body": {
+      "envelope_type": "project",
+      "envelope_id": "garden",
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cleared": true,
+      "relocked": false,
+      "restored_minutes": null
+    }
+  }
+}

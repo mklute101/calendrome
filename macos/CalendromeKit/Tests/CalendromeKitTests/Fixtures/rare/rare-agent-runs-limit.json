@@ -1,0 +1,50 @@
+{
+  "name": "rare-agent-runs-limit",
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-runs?limit=1"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "runs": [
+        {
+          "id": 6,
+          "task_id": 32,
+          "agent": "claude-code",
+          "status": "running",
+          "started_at": "2026-10-16T12:15:00Z",
+          "finished_at": null,
+          "time_entry_id": 94,
+          "summary": null,
+          "outputs": [],
+          "notes": null,
+          "review_needed": true,
+          "review_task_id": null,
+          "feeds_time_entry_id": null,
+          "handed_back_at": null,
+          "created_at": "2026-10-16T12:45:00Z",
+          "updated_at": "2026-10-16T12:45:00Z",
+          "task_title": "QUEST: transcribe interviews",
+          "project_id": "quest",
+          "task_status": "IN_PROGRESS",
+          "review_task_title": null,
+          "review_task_status": null,
+          "review_start_at": null,
+          "review_end_at": null,
+          "placement_start_at": "2026-10-16T12:15:00Z",
+          "placement_end_at": "2026-10-16T12:45:00Z",
+          "feeds_start_at": null,
+          "feeds_end_at": null,
+          "feeds_status": null,
+          "feeds_title": null,
+          "review_open": false
+        }
+      ],
+      "counts": {
+        "running": 2,
+        "review_open": 3
+      }
+    }
+  }
+}

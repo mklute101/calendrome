@@ -1,0 +1,27 @@
+{
+  "name": "empty-week-mode",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-10-12",
+      "mode": "light"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "mode": "light",
+      "factor": 0.5,
+      "changed": [],
+      "restored": [],
+      "needs_confirmation": [],
+      "kept_manual": [],
+      "kept_snoozed": [],
+      "skipped_no_target": [],
+      "surplus_instances": [],
+      "relocked": false
+    }
+  }
+}

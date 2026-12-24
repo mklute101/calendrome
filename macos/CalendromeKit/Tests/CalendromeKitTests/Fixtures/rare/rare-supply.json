@@ -1,0 +1,45 @@
+{
+  "name": "rare-supply",
+  "request": {
+    "method": "GET",
+    "path": "/api/supply?week=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "by_category": [
+        {
+          "category_id": "work",
+          "window_minutes": 2700,
+          "event_minutes": 255,
+          "blocked_minutes": 0,
+          "opened_minutes": 180,
+          "scheduled_outside_minutes": 180,
+          "supply_minutes": 2805
+        },
+        {
+          "category_id": "personal",
+          "window_minutes": 1440,
+          "event_minutes": 720,
+          "blocked_minutes": 0,
+          "opened_minutes": 300,
+          "scheduled_outside_minutes": 220,
+          "supply_minutes": 1240
+        },
+        {
+          "category_id": "side",
+          "window_minutes": 0,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 95,
+          "supply_minutes": 95
+        }
+      ],
+      "total_supply_minutes": 4140,
+      "assigned_minutes": 2820,
+      "to_be_assigned_minutes": 1320
+    }
+  }
+}

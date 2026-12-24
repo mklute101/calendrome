@@ -1,0 +1,13 @@
+{
+  "name": "empty-agent-tasks",
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-tasks"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "tasks": []
+    }
+  }
+}

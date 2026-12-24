@@ -1,0 +1,17 @@
+{
+  "name": "error-pull-nothing",
+  "request": {
+    "method": "POST",
+    "path": "/api/pull",
+    "body": {
+      "week": "2026-10-12",
+      "minutes": 30
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "pull_hours needs at least one of from/to"
+    }
+  }
+}

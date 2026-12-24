@@ -1,0 +1,16 @@
+{
+  "name": "error-place-habit-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances",
+    "body": {
+      "habit_id": 3
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires habit_id (number) and start (string)"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "error-move-confirmed",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/54/move",
+    "body": {
+      "start": "2026-10-16T20:00:00Z"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot move a confirmed entry"
+    }
+  }
+}

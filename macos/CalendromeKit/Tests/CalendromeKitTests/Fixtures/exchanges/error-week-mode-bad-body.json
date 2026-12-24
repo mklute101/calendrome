@@ -1,0 +1,16 @@
+{
+  "name": "error-week-mode-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires week (string) and mode (light|perfect|normal|ambitious); confirm_ceilings is a string array"
+    }
+  }
+}

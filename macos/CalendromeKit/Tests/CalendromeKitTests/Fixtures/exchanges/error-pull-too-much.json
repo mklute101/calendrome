@@ -1,0 +1,25 @@
+{
+  "name": "error-pull-too-much",
+  "request": {
+    "method": "POST",
+    "path": "/api/pull",
+    "body": {
+      "week": "2026-10-12",
+      "from": {
+        "type": "project",
+        "id": "luxe"
+      },
+      "to": {
+        "type": "project",
+        "id": "pitch"
+      },
+      "minutes": 100000
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot pull 100000m from project luxe: only 840m assigned this week (short 99160m)"
+    }
+  }
+}

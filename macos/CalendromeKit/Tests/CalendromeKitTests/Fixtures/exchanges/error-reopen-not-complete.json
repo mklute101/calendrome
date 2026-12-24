@@ -1,0 +1,16 @@
+{
+  "name": "error-reopen-not-complete",
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/11/reopen",
+    "body": {
+      "status": "NEW"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot reopen task 11: status is SCHEDULED, not COMPLETE"
+    }
+  }
+}

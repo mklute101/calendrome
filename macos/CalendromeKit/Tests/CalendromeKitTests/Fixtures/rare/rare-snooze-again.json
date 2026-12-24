@@ -1,0 +1,39 @@
+{
+  "name": "rare-snooze-again",
+  "request": {
+    "method": "POST",
+    "path": "/api/envelope-snooze",
+    "body": {
+      "envelope_type": "project",
+      "envelope_id": "garden",
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "envelope_type": "project",
+      "envelope_id": "garden",
+      "cascades_to": [
+        {
+          "envelope_type": "goal",
+          "envelope_id": "3",
+          "title": "Raised beds"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "4",
+          "title": "Compost"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "4",
+          "title": "Water plants"
+        }
+      ],
+      "surplus_instances": [],
+      "relocked": false
+    }
+  }
+}

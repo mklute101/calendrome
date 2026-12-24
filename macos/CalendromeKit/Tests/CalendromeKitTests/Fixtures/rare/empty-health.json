@@ -1,0 +1,47 @@
+{
+  "name": "empty-health",
+  "request": {
+    "method": "GET",
+    "path": "/api/health"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "failing": 0,
+      "db": "/sandbox/empty.db",
+      "checks": [
+        {
+          "name": "time_entry_canonical_utc",
+          "ok": true,
+          "detail": "all time_entry timestamps are canonical UTC (YYYY-MM-DDTHH:MM:SSZ)"
+        },
+        {
+          "name": "habit_timezone_not_utc",
+          "ok": true,
+          "detail": "no active habits stored with the default UTC timezone"
+        },
+        {
+          "name": "task_due_not_placement_written",
+          "ok": true,
+          "detail": "no task dues matching a placement start (stale place_task writes)"
+        },
+        {
+          "name": "placement_backing_commitment",
+          "ok": true,
+          "detail": "every placement time_entry references an existing task or goal"
+        },
+        {
+          "name": "calendar_event_id_unique",
+          "ok": true,
+          "detail": "no duplicate calendar event ids in time_entry"
+        },
+        {
+          "name": "week_bucket_agreement",
+          "ok": true,
+          "detail": "every confirmed time_entry rolls up into the same category-local week for budgets and envelopes"
+        }
+      ]
+    }
+  }
+}

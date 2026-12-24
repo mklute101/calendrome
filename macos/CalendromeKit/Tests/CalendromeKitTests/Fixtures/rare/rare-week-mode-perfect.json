@@ -1,0 +1,143 @@
+{
+  "name": "rare-week-mode-perfect",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-10-12",
+      "mode": "perfect"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "mode": "perfect",
+      "factor": 0.75,
+      "changed": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "garden",
+          "title": "Garden",
+          "standing_minutes": 120,
+          "minutes": 90
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season",
+          "standing_minutes": 80,
+          "minutes": 60
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie",
+          "standing_minutes": 90,
+          "minutes": 75
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "3",
+          "title": "Raised beds",
+          "standing_minutes": 600,
+          "minutes": 450
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "4",
+          "title": "Compost",
+          "standing_minutes": 60,
+          "minutes": 45
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run",
+          "standing_minutes": 90,
+          "minutes": 60
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "4",
+          "title": "Water plants",
+          "standing_minutes": 70,
+          "minutes": 50
+        }
+      ],
+      "restored": [
+        {
+          "envelope_type": "habit",
+          "envelope_id": "2",
+          "title": "Call Aunt Dot"
+        }
+      ],
+      "needs_confirmation": [],
+      "kept_manual": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "loose",
+          "title": "Loose ends",
+          "minutes": 60
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand",
+          "minutes": 930
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "ops",
+          "title": "Agency ops",
+          "minutes": 0
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "pitch",
+          "title": "Holiday campaign pitch",
+          "minutes": 300
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "1",
+          "title": "Saturday farmers market",
+          "minutes": 45
+        }
+      ],
+      "kept_snoozed": [],
+      "skipped_no_target": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "quest",
+          "title": "Side quest"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness"
+        }
+      ],
+      "surplus_instances": [
+        {
+          "habit_id": 3,
+          "instance_id": 17,
+          "scheduled_start": "2026-10-13T10:30:00Z",
+          "skipped": false
+        },
+        {
+          "habit_id": 4,
+          "instance_id": 50,
+          "scheduled_start": "2026-10-18T11:00:00Z",
+          "skipped": false
+        }
+      ],
+      "relocked": true
+    }
+  }
+}

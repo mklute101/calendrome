@@ -1,0 +1,17 @@
+{
+  "name": "skip-placement",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/79/skip"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deleted": {
+        "task_id": 21,
+        "start_at": "2026-10-16T19:30:00Z",
+        "end_at": "2026-10-16T20:15:00Z"
+      }
+    }
+  }
+}

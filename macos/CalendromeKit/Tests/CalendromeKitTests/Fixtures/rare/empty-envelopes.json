@@ -1,0 +1,14 @@
+{
+  "name": "empty-envelopes",
+  "request": {
+    "method": "GET",
+    "path": "/api/envelopes?week=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week": "2026-10-12",
+      "envelopes": []
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "name": "week-mode-next-back-to-normal",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-10-19",
+      "mode": "normal"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-19",
+      "mode": "normal",
+      "factor": 1,
+      "changed": [],
+      "restored": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season"
+        },
+        {
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "2",
+          "title": "Call Aunt Dot"
+        },
+        {
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run"
+        }
+      ],
+      "needs_confirmation": [],
+      "kept_manual": [],
+      "kept_snoozed": [],
+      "skipped_no_target": [
+        {
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow"
+        },
+        {
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness"
+        }
+      ],
+      "surplus_instances": [],
+      "relocked": false
+    }
+  }
+}

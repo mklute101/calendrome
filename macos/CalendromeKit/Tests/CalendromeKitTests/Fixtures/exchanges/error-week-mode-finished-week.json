@@ -1,0 +1,17 @@
+{
+  "name": "error-week-mode-finished-week",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-10-05",
+      "mode": "light"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot change the week mode: the week of 2026-10-05 is over"
+    }
+  }
+}

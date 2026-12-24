@@ -1,0 +1,13 @@
+{
+  "name": "error-agent-tasks-bad-bound",
+  "request": {
+    "method": "GET",
+    "path": "/api/agent-tasks?until=yesterday"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "until is not a valid ISO 8601 timestamp: yesterday"
+    }
+  }
+}

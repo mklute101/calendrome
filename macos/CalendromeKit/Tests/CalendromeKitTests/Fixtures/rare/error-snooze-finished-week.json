@@ -1,0 +1,18 @@
+{
+  "name": "error-snooze-finished-week",
+  "request": {
+    "method": "POST",
+    "path": "/api/envelope-snooze",
+    "body": {
+      "envelope_type": "project",
+      "envelope_id": "luxe",
+      "week": "2026-09-28"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot snooze: the week of 2026-09-28 is over for project luxe"
+    }
+  }
+}

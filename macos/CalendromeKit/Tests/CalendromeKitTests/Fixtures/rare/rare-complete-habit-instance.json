@@ -1,0 +1,23 @@
+{
+  "name": "rare-complete-habit-instance",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/47/complete"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "instance": {
+        "id": 47,
+        "habit_id": 4,
+        "scheduled_start": "2026-10-15T11:00:00Z",
+        "scheduled_end": "2026-10-15T11:10:00Z",
+        "status": "COMPLETE",
+        "calendar_event_id": null,
+        "completed_at": "2026-10-16T12:45:00Z",
+        "time_entry_id": 131,
+        "origin": "generated"
+      }
+    }
+  }
+}

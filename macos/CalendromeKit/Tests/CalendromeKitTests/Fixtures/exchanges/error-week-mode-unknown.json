@@ -1,0 +1,17 @@
+{
+  "name": "error-week-mode-unknown",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-mode",
+    "body": {
+      "week": "2026-10-12",
+      "mode": "heroic"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "mode must be one of light, perfect, normal, ambitious, got: heroic"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "error-assign-unknown-envelope",
+  "request": {
+    "method": "POST",
+    "path": "/api/assign",
+    "body": {
+      "envelope_type": "goal",
+      "envelope_id": "99999",
+      "week": "2026-10-12",
+      "minutes": 30
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "goal 99999 not found"
+    }
+  }
+}

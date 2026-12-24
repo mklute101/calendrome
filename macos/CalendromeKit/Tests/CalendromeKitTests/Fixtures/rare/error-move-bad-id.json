@@ -1,0 +1,16 @@
+{
+  "name": "error-move-bad-id",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/abc/move",
+    "body": {
+      "start": "2026-10-16T20:00:00Z"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "invalid id: abc"
+    }
+  }
+}

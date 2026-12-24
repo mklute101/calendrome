@@ -1,0 +1,35 @@
+{
+  "name": "rare-confirm-again",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/58/confirm",
+    "body": {
+      "actual_minutes": 5
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "time_entry": {
+        "id": 58,
+        "task_id": 20,
+        "project_id": "luxe",
+        "goal_id": null,
+        "start_at": "2026-10-16T17:00:00Z",
+        "end_at": "2026-10-16T18:30:00Z",
+        "actual_minutes": null,
+        "status": "CONFIRMED",
+        "confirmed_at": "2026-10-16T12:45:00Z",
+        "source": "placement",
+        "external_id": "local-bb33381b-ff78-4c35-a9cd-7482c84ec977",
+        "is_meeting": 0,
+        "synced_at": null,
+        "harvest_entry_id": null,
+        "notes": null,
+        "feeds_time_entry_id": null,
+        "created_at": "2026-10-12T12:30:00Z",
+        "updated_at": "2026-10-16T12:45:00Z"
+      }
+    }
+  }
+}

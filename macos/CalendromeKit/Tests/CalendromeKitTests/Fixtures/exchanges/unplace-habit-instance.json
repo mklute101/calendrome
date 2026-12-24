@@ -1,0 +1,23 @@
+{
+  "name": "unplace-habit-instance",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/37/unplace"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deleted": {
+        "id": 37,
+        "habit_id": 3,
+        "scheduled_start": "2026-10-17T11:00:00Z",
+        "scheduled_end": "2026-10-17T11:30:00Z",
+        "status": "PLANNED",
+        "calendar_event_id": null,
+        "completed_at": null,
+        "time_entry_id": 81,
+        "origin": "placed"
+      }
+    }
+  }
+}
