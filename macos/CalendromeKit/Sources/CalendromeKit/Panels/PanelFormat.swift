@@ -39,8 +39,8 @@ public enum JSNumber {
         }
         var out = whole.map(String.init).joined()
         if digits > 0 { out += "." + kept.map(String.init).joined() }
-        let isZero = !out.contains { $0 != "0" && $0 != "." }
-        return negative && !isZero ? "-" + out : out
+        // JS keeps the sign of a negative that rounds to zero: (-0.01).toFixed(1) is "-0.0".
+        return negative ? "-" + out : out
     }
 
     /// `String(x)` for the magnitudes labels use: integers print bare, the

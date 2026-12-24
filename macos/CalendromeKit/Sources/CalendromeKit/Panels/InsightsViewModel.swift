@@ -93,7 +93,7 @@ public struct ProjectInsightRow: Sendable, Hashable, Identifiable {
 /// One column of a goal's recent-weeks spark.
 public struct GoalSparkColumn: Sendable, Hashable, Identifiable {
     public var weekStart: String
-    /// "Oct 12"
+    /// "Oct 12", joined by a no-break space so the label never wraps.
     public var label: String
     /// Heights as fractions of the track, 0...1.
     public var confirmed: Double
@@ -181,7 +181,7 @@ public struct GoalInsightRow: Sendable, Hashable, Identifiable {
         spark = points.enumerated().map { i, pt in
             GoalSparkColumn(
                 weekStart: pt.weekStart,
-                label: PanelFormat.date(pt.weekStart),
+                label: PanelFormat.date(pt.weekStart).replacingOccurrences(of: " ", with: "\u{00A0}"),
                 confirmed: Double(pt.weekConfirmed) / top,
                 planned: Double(pt.weekConfirmed + pt.weekScheduled) / top,
                 ask: pt.weeklyAsk > 0 ? Double(pt.weeklyAsk) / top : nil,

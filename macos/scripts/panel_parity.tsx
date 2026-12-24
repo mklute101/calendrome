@@ -34,6 +34,11 @@ import { WeekPlanBar } from '../../src/gui/app/components/WeekPlanBar';
 import { SyncBadge } from '../../src/gui/app/components/SyncBadge';
 import { CompactGrid } from '../../src/gui/app/components/CompactGrid';
 import { PlacePicker } from '../../src/gui/app/components/PlacePicker';
+// Private to their modules; panel_parity_build.mjs exports them in the bundle.
+// @ts-expect-error not exported in the source
+import { EnvelopeRowView } from '../../src/gui/app/components/BudgetView';
+// @ts-expect-error not exported in the source
+import { GoalRow, HabitRow, LookaheadPanel, ProjectRow, TotalsTable, TrendCard, WeekTiles } from '../../src/gui/app/components/InsightsView';
 
 const [fixtures, outFile, nowIso] = process.argv.slice(2);
 const NOW = Date.parse(nowIso ?? '2026-10-16T12:45:00Z');
@@ -78,14 +83,14 @@ const VOID = new Set(['input', 'br', 'hr', 'img']);
 function parse(html: string): El {
   const root: El = { tag: 'root', attrs: {}, children: [] };
   const stack = [root];
-  const re = /<(\/)?([a-zA-Z0-9]+)((?:\s+[a-zA-Z:-]+(?:="[^"]*")?)*)\s*(\/)?>|([^<]+)/g;
+  const re = /<(\/)?([a-zA-Z0-9]+)((?:\s+[a-zA-Z0-9:-]+(?:="[^"]*")?)*)\s*(\/)?>|([^<]+)/g;
   for (const m of html.matchAll(re)) {
     const top = stack[stack.length - 1];
     if (m[5] !== undefined) top.children.push(decode(m[5]));
     else if (m[1]) stack.pop();
     else {
       const attrs: Record<string, string> = {};
-      for (const a of m[3].matchAll(/([a-zA-Z:-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = decode(a[2] ?? '');
+      for (const a of m[3].matchAll(/([a-zA-Z0-9:-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = decode(a[2] ?? '');
       const el: El = { tag: m[2], attrs, children: [] };
       top.children.push(el);
       if (!m[4] && !VOID.has(m[2])) stack.push(el);
@@ -111,6 +116,16 @@ const textOf = (el: El, cls: string): string | null => {
 };
 const render = (node: unknown) => parse(renderToStaticMarkup(node as never));
 const width = (el: El) => Number((el.attrs.style ?? '').match(/(?:width|left):([\d.]+)%/)?.[1] ?? 0);
+const pctOf = (el: El | undefined, prop: string) =>
+  el ? Number((el.attrs.style ?? '').match(new RegExp(`(?:^|;)${prop}:([\\d.]+)%`))?.[1] ?? 0) : null;
+function byTag(el: El, tag: string, out: El[] = []): El[] {
+  for (const c of el.children) {
+    if (typeof c === 'string') continue;
+    if (c.tag === tag) out.push(c);
+    byTag(c, tag, out);
+  }
+  return out;
+}
 
 /* ---------- inputs ---------- */
 
@@ -524,6 +539,215 @@ function pickerOf(v: string) {
   return { head: text(one(root, 'place-picker-head')), style: picker.attrs.style, empty: textOf(body, 'empty'), rows: items };
 }
 out.pickerRendered = Object.fromEntries(VIEWS.map((v) => [v, pickerOf(v)]));
+
+/* ---------- BudgetView.tsx rows ---------- */
+
+function budgetOf(v: string) {
+  const visible = filterEnvelopes(envelopes, v, meta);
+  return groupEnvelopes(visible, meta).map((g) => ({
+    category: g.category,
+    rows: g.rows.map((row) => {
+      const sources = visible.filter((e: never) => key(e) !== key(row) && (e as { available: number }).available > 0);
+      const props = { row, color: colorOf(meta, row.project_id), onEdit: noop, onCancelEdit: noop, onCommit: noop, onTogglePull: noop, sources, onPull: noop };
+      const el = one(render(h(EnvelopeRowView, { ...props, editing: false, pullOpen: true })), 'env-row') as El;
+      const editing = render(h(EnvelopeRowView, { ...props, editing: true, pullOpen: false }));
+      const pill = one(el, 'pill') as El;
+      const menu = one(el, 'pull-menu') as El;
+      const button = one(el, 'env-assigned-btn') as El;
+      return {
+        key: key(row),
+        classes: classes(el),
+        color: (el.attrs.style ?? '').match(/--c:([^;]+)/)?.[1] ?? null,
+        title: text(one(el, 'env-title')),
+        type: textOf(el, 'env-type'),
+        score: textOf(el, 'habit-frac'),
+        fill: width(one(el, 'goal-bar-fill') as El),
+        status: text(one(el, 'env-status')),
+        statusClasses: classes(one(el, 'env-status') as El),
+        assigned: text(button),
+        assignTitle: button.attrs.title,
+        activity: text(all(el, 'env-cell')[1]),
+        pill: { text: text(pill), title: pill.attrs.title, classes: classes(pill), disabled: 'disabled' in pill.attrs },
+        menuHead: text(one(menu, 'pull-menu-head')),
+        menuEmpty: textOf(menu, 'empty'),
+        sources: all(menu, 'snooze-option').map((b) => ({ title: text(b.children[0]), free: text(one(b, 'pull-surplus')) })),
+        input: one(editing, 'assign-input')?.attrs.value ?? null,
+      };
+    }),
+  }));
+}
+out.budget = Object.fromEntries(VIEWS.map((v) => [v, budgetOf(v)]));
+
+/* ---------- InsightsView.tsx sections ---------- */
+
+const insights = get('insights');
+// The same week with trouble in it: a day booked past what it holds, asks
+// that cannot fit, tasks due with no block, a block in progress.
+const troubled = JSON.parse(JSON.stringify(insights));
+troubled.lookahead.days[0].open_minutes = 100;
+troubled.lookahead.days[0].open_by_category = { work: 60, personal: 40 };
+troubled.lookahead.days[0].entries[0].in_progress = true;
+troubled.lookahead.days[1].meeting_minutes = 45;
+troubled.lookahead.remaining_supply_minutes = 400;
+troubled.lookahead.remaining_supply_by_category = { work: 100, personal: 300 };
+troubled.lookahead.asks = [
+  ...insights.lookahead.asks,
+  { type: 'habit', id: '3', title: 'Morning run', project_id: 'wellness', needed_minutes: 6000 },
+  { type: 'goal', id: '9', title: 'Client workshop', project_id: 'luxe', needed_minutes: 95 },
+];
+troubled.lookahead.due_unplaced = [
+  { task_id: 501, title: 'LUXE: sign-off memo', project_id: 'luxe', due: '2026-10-15', duration_minutes: 90, priority: 'HIGH', overdue: true },
+  { task_id: 502, title: 'Order pie tins', project_id: 'hollow', due: '2026-10-17T00:00:00Z', duration_minutes: 20, priority: 'LOW', overdue: false },
+];
+troubled.lookahead.awaiting_review = { count: 3, minutes: 135 };
+const over = JSON.parse(JSON.stringify(insights));
+over.lookahead.in_week = false;
+over.lookahead.days = [];
+const ahead = JSON.parse(JSON.stringify(insights));
+ahead.lookahead.in_week = false;
+ahead.lookahead.asks = [];
+ahead.lookahead.awaiting_review = { count: 0, minutes: 0 };
+out.insightsInputs = { troubled, over, ahead };
+
+function insightsOf(data: typeof insights, v: string) {
+  const visible = (projectId: string | null | undefined) =>
+    v === 'all' || !projectId ? true : (meta[projectId]?.category_id ?? 'work') === v;
+  const envs = filterEnvelopes(data.envelopes, v, meta);
+  const tiles = (root: El) =>
+    all(root, 'ins-tile').map((t) => ({ classes: classes(t), label: text(one(t, 'ins-tile-label')), value: text(one(t, 'ins-tile-value')), note: plain(text(one(t, 'ins-tile-note'))) }));
+  const bar = (el: El) => {
+    const b = one(el, 'ins-bar') as El;
+    return { label: b.attrs['aria-label'], segs: all(b, 'ins-seg').map(width), mark: one(b, 'ins-mark') ? width(one(b, 'ins-mark') as El) : null };
+  };
+  const figs = (el: El) => all(el, 'ins-row-figs').map((f) => f.children.filter((c) => typeof c !== 'string').map(text));
+  const look = render(h(LookaheadPanel, { data, meta, categoryView: v, visible }));
+  const risk = one(look, 'ins-risk');
+  return {
+    tiles: tiles(render(h(WeekTiles, { data, envelopes: envs, categoryView: v }))),
+    projects: envs
+      .filter((e: { envelope_type: string }) => e.envelope_type === 'project')
+      .map((row: never) => {
+        const r = one(render(h(ProjectRow, { row, color: colorOf(meta, (row as { project_id: string }).project_id) })), 'ins-row') as El;
+        return { classes: classes(r), title: text(one(r, 'ins-row-title')), state: text(one(r, 'ins-state')), bar: bar(r), figs: figs(r) };
+      }),
+    goals: data.goals
+      .filter((g: { project_id: string }) => visible(g.project_id))
+      .map((goal: never) => {
+        const r = one(render(h(GoalRow, { goal, color: '#000' })), 'ins-row') as El;
+        const state = one(r, 'ins-state') as El;
+        const spark = one(r, 'ins-spark') as El;
+        return {
+          classes: classes(r),
+          title: text(one(r, 'ins-row-title')),
+          kind: text(one(r, 'ins-kind')),
+          state: text(state),
+          pace: state.attrs['data-pace'],
+          bar: bar(r),
+          figs: figs(r),
+          sparkLabel: spark.attrs['aria-label'],
+          spark: all(spark, 'ins-spark-col').map((c) => ({
+            classes: classes(c),
+            title: c.attrs.title,
+            label: text(one(c, 'ins-spark-label')),
+            planned: pctOf(one(c, 'ins-spark-sched'), 'height'),
+            confirmed: pctOf(one(c, 'ins-spark-fill'), 'height'),
+            ask: pctOf(one(c, 'ins-spark-ask'), 'bottom'),
+          })),
+        };
+      }),
+    habits: data.habits
+      .filter((x: { project_id: string }) => visible(x.project_id))
+      .map((habit: never) => {
+        const r = one(render(h(HabitRow, { habit, color: '#000' })), 'ins-row') as El;
+        const meter = one(r, 'habit-meter') as El;
+        const state = one(r, 'ins-state') as El;
+        return {
+          classes: classes(r),
+          title: text(one(r, 'ins-row-title')),
+          dots: text(one(meter, 'habit-dots')),
+          num: text(one(meter, 'num')),
+          meterTitle: meter.attrs.title,
+          streak: text(state),
+          streakWeeks: Number(state.attrs['data-streak']),
+          weeksLabel: (one(r, 'ins-weeks') as El).attrs['aria-label'],
+          cells: all(r, 'ins-week-cell').map((c) => ({ classes: classes(c), title: c.attrs.title, done: text(c) })),
+        };
+      }),
+    trend: data.trend.projects
+      .filter((x: { project_id: string }) => visible(x.project_id))
+      .map((project: { title: string; project_id: string; points: never }) => {
+        const root = render(h(TrendCard, { title: project.title, color: colorOf(meta, project.project_id), points: project.points, weeks: data.trend.weeks }));
+        const svg = byTag(root, 'svg')[0];
+        const axis = one(root, 'ins-axis') as El;
+        return {
+          title: text(one(root, 'ins-row-title')),
+          aria: svg.attrs['aria-label'],
+          viewBox: svg.attrs.viewBox,
+          axis: [axis.attrs.x1, axis.attrs.x2, axis.attrs.y1].map(Number),
+          labels: (one(root, 'ins-trend-labels') as El).children.map(text),
+          bars: all(root, 'ins-trend-bar').map((g) => {
+            const solid = one(g, 'ins-rect-solid') as El;
+            const hatch = one(g, 'ins-rect-hatch') as El;
+            const tick = one(g, 'ins-tick');
+            return {
+              classes: classes(g),
+              title: text(byTag(g, 'title')[0]),
+              x: Number(solid.attrs.x),
+              width: Number(solid.attrs.width),
+              confirmedY: Number(solid.attrs.y),
+              confirmedHeight: Number(solid.attrs.height),
+              scheduledY: Number(hatch.attrs.y),
+              scheduledHeight: Number(hatch.attrs.height),
+              assignedY: tick ? Number(tick.attrs.y1) : null,
+            };
+          }),
+        };
+      }),
+    totals:
+      v === 'all'
+        ? byTag(render(h(TotalsTable, { totals: data.trend.totals })), 'tbody')[0].children.map((tr) => ({
+            cells: (tr as El).children.map(text),
+            over: classes((tr as El).children[5] as El).includes('st-overspent'),
+          }))
+        : null,
+    lookahead: {
+      over: look.children.length === 1 ? textOf(look, 'empty') : null,
+      tiles: tiles(look),
+      riskCount: risk ? Number(risk.attrs['data-count']) : null,
+      risks: all(look, 'ins-risk-item').map((i) => ({ classes: classes(i), text: text(i), strong: byTag(i, 'strong').map(text), dot: (one(i, 'pdot')?.attrs.style ?? '').match(/--c:([^;]+)/)?.[1] ?? null })),
+      noDays: look.children.filter((c) => typeof c !== 'string' && classes(c).includes('empty')).map(text),
+      days: all(look, 'ins-day').map((d) => {
+        const cap = one(d, 'ins-cap') as El;
+        return {
+          classes: classes(d),
+          head: (one(d, 'ins-day-head') as El).children.map(text),
+          capLabel: cap.attrs['aria-label'],
+          capTitle: cap.attrs.title,
+          fill: width(one(cap, 'ins-cap-fill') as El),
+          mark: one(cap, 'ins-cap-mark') ? width(one(cap, 'ins-cap-mark') as El) : null,
+          room: text(one(d, 'ins-day-room')),
+          roomOver: classes(one(d, 'ins-day-room') as El).includes('st-overspent'),
+          entries: all(d, 'ins-entry').map((e) => ({
+            classes: classes(e),
+            time: textOf(e, 'ins-entry-time'),
+            title: textOf(e, 'ins-entry-title'),
+            kind: textOf(e, 'ins-kind'),
+            min: textOf(e, 'ins-entry-min'),
+            color: (e.attrs.style ?? '').match(/--c:([^;]+)/)?.[1] ?? null,
+            text: plain(text(e)),
+          })),
+        };
+      }),
+    },
+  };
+}
+out.insights = {
+  ...Object.fromEntries(VIEWS.map((v) => [v, insightsOf(insights, v)])),
+  ...Object.fromEntries(VIEWS.map((v) => [`troubled-${v}`, insightsOf(troubled, v)])),
+  over: insightsOf(over, 'all'),
+  ahead: insightsOf(ahead, 'work'),
+};
+
 
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, JSON.stringify(out, null, 1) + '\n');
