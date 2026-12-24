@@ -50,19 +50,26 @@ public struct MainWindowView: View {
     /// The detail column. Everything a placement drag crosses lives under
     /// it, so it declares the drag's coordinate space.
     private var detail: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                ServerStatusView()
-                routeContent
-            }
-            .frame(minWidth: WindowLayout.minContentWidth, maxWidth: .infinity, maxHeight: .infinity)
-            if layout.terminalVisible {
-                PaneDivider(
-                    width: layout.terminalWidth, range: WindowLayout.terminalWidthRange, name: "terminal"
-                ) { layout.setTerminalWidth($0) }
-                TerminalPaneView()
-                    .frame(width: layout.terminalWidth)
-                    .frame(maxHeight: .infinity)
+        GeometryReader { proxy in
+            let fit = paneFit(available: proxy.size.width)
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    ServerStatusView()
+                    routeContent
+                }
+                .environment(\.taskPanelFitWidth, fit.taskPanel)
+                .environment(\.taskPanelFitted, true)
+                .environment(\.railFolded, fit.railFolded)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                if let width = fit.terminal {
+                    PaneDivider(
+                        width: layout.terminalWidth, range: WindowLayout.terminalWidthRange, name: "terminal"
+                    ) { layout.setTerminalWidth($0) }
+                    TerminalPaneView()
+                        .frame(width: width)
+                        .frame(maxHeight: .infinity)
+                }
             }
         }
         .background(theme.color(.bg))
@@ -79,6 +86,20 @@ public struct MainWindowView: View {
         .coordinateSpace(PlacementDragCoordinator.coordinateSpace)
         .toolbar { TopBarToolbar() }
         .navigationTitle(Copy.TopBar.brand)
+    }
+
+    /// The panes' widths for this column: wishes clamped to what fits.
+    private func paneFit(available: Double) -> WindowLayout.PaneFit {
+        let onWeek = router.destination == .timeline || router.destination == .compact
+        // The rail pads its leading edge by 10.
+        let strip = Double(DesignTokens.Geometry.railCollapsedWidth) + 10
+        let open = Double(DesignTokens.Geometry.railWidth) + 10
+        return WindowLayout.fit(
+            available: available,
+            rail: onWeek ? WindowLayout.RailColumn(width: store.railCollapsed ? strip : open, strip: strip) : nil,
+            terminal: layout.terminalVisible ? layout.terminalWidth : nil,
+            taskPanel: onWeek && layout.taskPanelOpen ? layout.taskPanelWidth : nil
+        )
     }
 
     @ViewBuilder private var routeContent: some View {
@@ -101,6 +122,10 @@ public struct MainWindowView: View {
 struct WeekRouteView: View {
     @Environment(AppStore.self) private var store
     @Environment(WindowLayout.self) private var layout
+    /// Set by the main window: the task panel's width once the terminal
+    /// and the grid's floor are accounted for; nil hides it.
+    @Environment(\.taskPanelFitWidth) private var fitWidth
+    @Environment(\.taskPanelFitted) private var fitted
 
     var body: some View {
         HStack(spacing: 0) {
@@ -120,12 +145,12 @@ struct WeekRouteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
-            if layout.taskPanelOpen {
+            if layout.taskPanelOpen, let width = fitted ? fitWidth : layout.taskPanelWidth {
                 PaneDivider(
                     width: layout.taskPanelWidth, range: WindowLayout.taskPanelWidthRange, name: "taskPanel"
                 ) { layout.setTaskPanelWidth($0) }
                 TaskPanelView()
-                    .frame(width: layout.taskPanelWidth)
+                    .frame(width: width)
                     .frame(maxHeight: .infinity)
             }
         }
@@ -199,4 +224,14 @@ struct PaneDivider: View {
             }
             .accessibilityIdentifier("divider.\(name)")
     }
+}
+
+extension EnvironmentValues {
+    /// The task panel's width inside the main window; nil when it cannot fit.
+    @Entry var taskPanelFitWidth: Double?
+    /// False when `WeekRouteView` is hosted alone (a snapshot): it then
+    /// uses the remembered width as is.
+    @Entry var taskPanelFitted = false
+    /// The envelope rail draws as its strip to make room for the panes.
+    @Entry var railFolded = false
 }

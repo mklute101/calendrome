@@ -28,6 +28,7 @@ public struct SettingsView: View {
 
 /// One tab's form. Public so a snapshot can render a pane without the tab bar.
 public struct SettingsPane: View {
+    @Environment(AppContext.self) private var context
     let tab: SettingsTab
 
     public init(tab: SettingsTab) {
@@ -39,7 +40,13 @@ public struct SettingsPane: View {
             switch tab {
             case .general: GeneralSettings()
             case .server: ServerSettings()
-            case .claude: ClaudeSettings()
+            case .claude:
+                // The terminal owns these: one form here and in the pane's popover.
+                if context.terminalPane != nil {
+                    TerminalSettingsView(width: nil)
+                } else {
+                    ClaudeSettings()
+                }
             case .notifications: NotificationSettingsPane()
             case .shortcuts: ShortcutSettings()
             }

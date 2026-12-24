@@ -158,7 +158,7 @@ struct TimelineBlockView: View {
         .opacity(block.opacity)
         .onHover { pointerInside = $0 }
         .pointerStyle(block.isDraggable ? (gestureActive ? .grabActive : .grabIdle) : .default)
-        .contextMenu { if isInteractive { menu } }
+        .contextMenu { fullMenu }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -288,6 +288,15 @@ struct TimelineBlockView: View {
                     .disabled(plan == nil)
             }
         }
+    }
+
+    /// Every block hands itself to Claude, read-only ones included.
+    @ViewBuilder private var fullMenu: some View {
+        if isInteractive {
+            menu
+            Divider()
+        }
+        AskClaudeButton(ClaudeSubject(block))
     }
 
     private var accessibilityLabel: String {

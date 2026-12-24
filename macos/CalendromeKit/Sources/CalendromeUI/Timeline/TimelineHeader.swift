@@ -64,6 +64,8 @@ struct DayHeaderCell: View {
         .overlay(alignment: .trailing) {
             if !isLast { theme.color(.borderSoft).frame(width: 1) }
         }
+        .contentShape(Rectangle())
+        .contextMenu { AskClaudeButton(.day(day.date)) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isHeader)

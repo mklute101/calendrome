@@ -86,6 +86,7 @@ private struct CompactDayColumn: View {
         }
         .frame(maxWidth: .infinity, minHeight: DesignTokens.Geometry.compactDayMinHeight, maxHeight: .infinity, alignment: .top)
         .cardSurface(border: day.isToday ? theme.color(.accent) : nil)
+        .contextMenu { AskClaudeButton(.day(day.date)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(day.isToday ? "\(day.name), today, \(day.hours)" : "\(day.name), \(day.hours)")
         .accessibilityIdentifier("compact.day.\(day.date)")

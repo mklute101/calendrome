@@ -60,6 +60,58 @@ public final class WindowLayout {
         onboardingPresented = !prefs.onboarded
     }
 
+    /// The grid's floor inside the week route.
+    public static let minGridWidth: Double = 460
+
+    /// What the panes actually get in a detail column `available` wide.
+    /// The remembered widths are wishes. When they cannot all be met the
+    /// envelope rail folds to its strip first, then the terminal gives
+    /// way, then the task panel; the grid never drops under its floor
+    /// (a task panel that still cannot fit is not drawn until it can).
+    public struct PaneFit: Sendable, Hashable {
+        public var terminal: Double?
+        public var taskPanel: Double?
+        /// The rail is drawn as its strip although it is not collapsed.
+        public var railFolded = false
+    }
+
+    /// The rail's column on the week route: its width now, and as a strip.
+    public struct RailColumn: Sendable, Hashable {
+        public var width: Double
+        public var strip: Double
+        public init(width: Double, strip: Double) {
+            self.width = width
+            self.strip = strip
+        }
+    }
+
+    public static func fit(
+        available: Double, rail: RailColumn?, terminal: Double?, taskPanel: Double?
+    ) -> PaneFit {
+        var fit = PaneFit()
+        // Each divider is one point.
+        let terminalFloor = terminal == nil ? 0 : terminalWidthRange.lowerBound + 1
+        let panelFloor = (rail != nil && taskPanel != nil) ? taskPanelWidthRange.lowerBound + 1 : 0
+        var weekFloor = rail.map { $0.width + minGridWidth }
+        if let rail, let floor = weekFloor, floor + terminalFloor + panelFloor > available, rail.strip < rail.width {
+            fit.railFolded = true
+            weekFloor = rail.strip + minGridWidth
+        }
+        let contentFloor = weekFloor ?? minContentWidth
+        var content = available
+        if let terminal {
+            let room = available - contentFloor - panelFloor - 1
+            let width = max(terminalWidthRange.lowerBound, min(terminal, room))
+            fit.terminal = width
+            content -= width + 1
+        }
+        if let weekFloor, let taskPanel {
+            let room = content - weekFloor - 1
+            if room >= taskPanelWidthRange.lowerBound { fit.taskPanel = min(taskPanel, room) }
+        }
+        return fit
+    }
+
     static func clamp(_ value: Double, _ range: ClosedRange<Double>) -> Double {
         min(range.upperBound, max(range.lowerBound, value))
     }

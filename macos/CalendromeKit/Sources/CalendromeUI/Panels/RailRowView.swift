@@ -37,10 +37,11 @@ struct RailRowView: View {
                 } else if model.showsFraction {
                     fraction(state, readOnly: readOnly)
                 }
-                if let action = model.action, !editing {
+                // Laid out only while it shows, so the title keeps the room
+                // (the context menu carries the action at rest).
+                if let action = model.action, !editing, hovered || model.isSnoozed {
                     Button(action.label) { act { await state.perform(action, on: model.row) } }
                         .buttonStyle(RailActionStyle())
-                        .opacity(hovered || model.isSnoozed ? 1 : 0)
                         .help(action.tooltip)
                         .accessibilityLabel(model.actionLabel ?? action.label)
                         .accessibilityIdentifier("rail.\(model.id).\(action == .snooze ? "snooze" : "unsnooze")")
@@ -209,6 +210,7 @@ struct RailRowView: View {
         Button { router.go(.budget) } label: {
             Label(Copy.Native.openBudget, systemImage: "chart.bar.doc.horizontal")
         }
+        AskClaudeButton(.envelope(model.row))
     }
 }
 

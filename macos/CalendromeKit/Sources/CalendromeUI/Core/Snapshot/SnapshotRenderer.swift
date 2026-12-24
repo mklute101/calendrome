@@ -96,8 +96,46 @@ public enum SnapshotRenderer {
         return rep.representation(using: .png, properties: [:])
     }
 
+    /// True while the login session's screen is locked. The window server
+    /// composites nothing then, so a live window captures blank.
+    public static var screenLocked: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (session["CGSSessionScreenIsLocked"] as? Bool) == true
+    }
+
     /// Lets layout, `.task`s and animations run on the main run loop.
     static func pause(_ seconds: Double) async {
         try? await Task.sleep(for: .milliseconds(Int(max(0, seconds) * 1000)))
     }
+}
+
+/// A window that is never ordered in, hosting a view for as long as it
+/// is kept: what a scripted run photographs (and lays its timeline grid
+/// out in) while the screen is locked.
+@MainActor
+public final class OffscreenHost {
+    private let window: NSWindow
+    private let host: NSView
+
+    public init<Content: View>(_ view: Content, size: CGSize, appearance: NSAppearance?) {
+        _ = NSApplication.shared
+        window = NSWindow(
+            contentRect: CGRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = appearance
+        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        hosting.sceneBridgingOptions = [.title, .toolbars]
+        window.contentView = hosting
+        window.setContentSize(size)
+        host = hosting
+    }
+
+    public func png(scale: Double = 2) -> Data? {
+        SnapshotRenderer.png(of: host.superview ?? host, scale: scale)
+    }
+
+    public func close() { window.close() }
 }

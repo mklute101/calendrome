@@ -62,6 +62,7 @@ struct GoalItemView: View {
         )
         .contentShape(Rectangle())
         .placementDragSource(drag) { item.isDraggable ? .placeGoal(item.goal, meta: store.meta) : nil }
+        .contextMenu { AskClaudeButton(.goal(item.goal)) }
         .help(item.isDraggable ? Copy.Commitments.goalGripTooltip : "")
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.title), \(item.progressLabel), \(item.statusLine)")
@@ -125,6 +126,8 @@ struct HabitItemView: View {
             } else {
                 sessionItems(sessions, state)
             }
+            Divider()
+            AskClaudeButton(.habit(item.score))
         }
         .help(item.isDraggable ? Copy.Commitments.habitGripTooltip : "")
         .accessibilityElement(children: .contain)

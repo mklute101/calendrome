@@ -10,6 +10,8 @@ public struct EnvelopeRailView: View {
     @Environment(AppStore.self) private var store
     @Environment(AppRouter.self) private var router
     @Environment(\.theme) private var theme
+    /// The window is too narrow for the open rail beside its panes.
+    @Environment(\.railFolded) private var folded
 
     public init() {}
 
@@ -17,7 +19,7 @@ public struct EnvelopeRailView: View {
         let state = PanelsState.of(context)
         Group {
             if let model = state.railModel() {
-                if model.isCollapsed {
+                if model.isCollapsed || folded {
                     strip(model)
                 } else {
                     open(model, state)

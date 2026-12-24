@@ -72,7 +72,7 @@ public enum PanelsFeature {
             ),
             AppCommand(
                 id: "tasks.complete", title: Copy.Native.commandComplete, symbol: "checkmark",
-                group: .tasks, order: 200, shortcut: KeyboardShortcut(.return, modifiers: .command),
+                group: .tasks, order: 200, shortcut: KeyboardShortcut(.return, modifiers: [.command, .option]),
                 isEnabled: { [weak state] in hasTasks() && state?.selectedTask != nil },
                 action: { [weak state] in
                     guard let state, let task = state.selectedTask else { return }
@@ -81,7 +81,7 @@ public enum PanelsFeature {
             ),
             AppCommand(
                 id: "tasks.unplace", title: Copy.Native.commandUnplace, symbol: "eject",
-                group: .tasks, order: 201, shortcut: KeyboardShortcut(.delete, modifiers: .command),
+                group: .tasks, order: 201, shortcut: KeyboardShortcut(.delete, modifiers: [.command, .option]),
                 isEnabled: { [weak state] in hasTasks() && state?.selectedTask?.status == .scheduled },
                 action: { [weak state] in
                     guard let state, let task = state.selectedTask else { return }

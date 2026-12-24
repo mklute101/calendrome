@@ -400,6 +400,8 @@ private struct BudgetRow: View {
         } else {
             Button(Copy.Rail.snoozeLabel(row.title), systemImage: "moon.zzz") { Task { await actions.snooze(row) } }
         }
+        Divider()
+        AskClaudeButton(.envelope(row.row))
     }
 }
 

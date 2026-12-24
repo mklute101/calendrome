@@ -166,6 +166,8 @@ struct TaskRowView: View {
                 Label(Copy.Native.unplace, systemImage: "eject")
             }
         }
+        Divider()
+        AskClaudeButton(.task(row.task))
     }
 }
 

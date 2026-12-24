@@ -13,6 +13,8 @@ public final class AppScript {
     /// One line per executed step: `ok route budget`, `FAIL command nope: …`.
     public private(set) var log: [String] = []
     public var echo = true
+    /// The stand-in window of a run under a locked screen.
+    private var offscreen: OffscreenHost?
 
     public init(context: AppContext, window: @escaping @MainActor () -> NSWindow? = { nil }) {
         self.context = context
@@ -32,6 +34,8 @@ public final class AppScript {
     @discardableResult
     public func run(_ text: String) async -> Bool {
         var ok = true
+        hostOffscreenIfLocked()
+        defer { offscreen?.close(); offscreen = nil }
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
@@ -71,6 +75,10 @@ public final class AppScript {
     ///     drag <kind> <id> <place>            begin, move, release
     ///     drag-begin <kind> <id>              drag-move <place>
     ///     drag-end                            drag-cancel
+    ///     click-slot <dayIndex> <HH:MM>       pick <search text>
+    ///     block <timeEntryID> <confirm|complete|skip|…>
+    ///     task <id> complete|unplace|snooze <date|clear>
+    ///     assign <type:id> <hours>            cover <type:id> <donor type:id>
     ///     expect <key> <value>                snapshot <path.png>
     ///     quit
     ///
@@ -146,6 +154,68 @@ public final class AppScript {
             await settle()
         case "drag-cancel":
             context.drag.cancel()
+        case "click-slot":
+            // An empty-slot click on the timeline: opens the place picker.
+            guard args.count == 2, let day = Int(args[0]) else { throw Failure("expected <dayIndex> <HH:MM>") }
+            let parts = args[1].split(separator: ":").compactMap { Int($0) }
+            guard parts.count == 2, let frame = context.drag.gridFrame, let grid = context.drag.grid,
+                  let point = context.drag.windowPoint(dayIndex: day, minutes: parts[0] * 60 + parts[1]),
+                  let model = context.store.timelineModel()
+            else { throw Failure("no timeline grid is registered") }
+            let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+            guard TimelineInteraction.of(context).emptyClick(at: local, model: model, grid: grid) else {
+                throw Failure("the click did not land on empty space")
+            }
+            PanelsState.of(context).resetPicker()
+        case "pick":
+            // Types into the open picker and takes the first match.
+            guard context.picker.isOpen else { throw Failure("the picker is not open") }
+            let panels = PanelsState.of(context)
+            panels.setPickerQuery(args.joined(separator: " "))
+            guard panels.pickerModel()?.rows.isEmpty == false else { throw Failure("no picker row matches") }
+            panels.pickerKey(.enter)
+            await settle()
+        case "block":
+            // block <timeEntryID> <action>: a timeline block's own button.
+            guard args.count == 2, let model = context.store.timelineModel() else { throw Failure("expected <id> <action>") }
+            let blocks = model.days.flatMap(\.blocks)
+            guard let block = blocks.first(where: {
+                if case .placement(let placement) = $0.source { return String(placement.timeEntryID) == args[0] }
+                return false
+            }) else { throw Failure("no such placement on the grid") }
+            guard let action = block.actions.first(where: { "\($0)" == args[1] }) else {
+                throw Failure("the block offers \(block.actions.map { "\($0)" })")
+            }
+            TimelineInteraction.of(context).perform(action, on: block)
+            await settle()
+        case "task":
+            // task <id> complete | unplace | snooze <YYYY-MM-DD|clear>
+            guard args.count >= 2, let task = context.store.tasks.value?.first(where: { String($0.id) == args[0] }) else {
+                throw Failure("no such task")
+            }
+            let panels = PanelsState.of(context)
+            switch args[1] {
+            case "complete": await panels.complete(task)
+            case "unplace": await panels.unplace(task)
+            case "snooze" where args.count == 3: await panels.snooze(task, until: args[2] == "clear" ? nil : args[2])
+            default: throw Failure("expected complete, unplace or snooze <date|clear>")
+            }
+            await settle()
+        case "assign":
+            // assign <type:id> <hours>: the rail's inline editor, committed.
+            guard args.count == 2, let hours = Double(args[1]), let row = envelope(args[0]) else {
+                throw Failure("expected <type:id> <hours>")
+            }
+            await PanelsState.of(context).assign(row, minutes: Int((hours * 60).rounded()))
+            await settle()
+        case "cover":
+            // cover <type:id> <donor type:id>: the rail's "Cover from" list.
+            guard args.count == 2, let row = envelope(args[0]),
+                  let target = PanelsState.of(context).budgetRow(for: row),
+                  let source = target.sources.first(where: { $0.source.id == args[1] })
+            else { throw Failure("no such overspent envelope or donor") }
+            await PanelsState.of(context).cover(target, from: source)
+            await settle()
         case "expect":
             guard args.count >= 2 else { throw Failure("expected <key> <value>") }
             let actual = try value(of: args[0])
@@ -157,7 +227,11 @@ public final class AppScript {
             var written = false
             for _ in 0..<10 where !written {
                 try? await Task.sleep(for: .milliseconds(250))
-                written = Self.writeSnapshot(of: window(), to: path)
+                if let offscreen {
+                    written = Self.write(offscreen.png(), to: path)
+                } else {
+                    written = Self.writeSnapshot(of: window(), to: path)
+                }
             }
             guard written else { throw Failure("could not write \(path)") }
         default:
@@ -177,6 +251,10 @@ public final class AppScript {
             if !store.isMutating && !loading { break }
         }
         try? await Task.sleep(for: .milliseconds(150))
+    }
+
+    private func envelope(_ key: String) -> BudgetEnvelope? {
+        (context.store.week.value?.envelopes ?? context.store.envelopes.value?.envelopes)?.first { $0.id == key }
     }
 
     /// What `expect` can read.
@@ -293,9 +371,27 @@ public final class AppScript {
 
     // MARK: Snapshot
 
+    /// A locked screen composites no window: the script then lays the
+    /// main window out in one that is never ordered in, on the same
+    /// context, and photographs that. Liquid Glass draws flat there.
+    private func hostOffscreenIfLocked() {
+        guard offscreen == nil, SnapshotRenderer.screenLocked, let live = window() else { return }
+        print("script: screen locked, snapshots come from an offscreen stand-in window")
+        offscreen = OffscreenHost(
+            MainWindowView().appContext(context),
+            size: live.frame.size,
+            appearance: live.appearance ?? NSApp.appearance
+        )
+    }
+
     @discardableResult
     public static func writeSnapshot(of window: NSWindow?, to path: String) -> Bool {
-        guard let window, let data = SnapshotRenderer.png(of: window) else { return false }
+        guard let window else { return false }
+        return write(SnapshotRenderer.png(of: window), to: path)
+    }
+
+    static func write(_ data: Data?, to path: String) -> Bool {
+        guard let data else { return false }
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         return (try? data.write(to: url)) != nil

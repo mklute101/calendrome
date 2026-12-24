@@ -9,25 +9,31 @@ import CalendromeKit
 public struct TerminalSettingsView: View {
     @Environment(AppContext.self) private var context
     private let given: SwiftTermBridge?
+    private let width: CGFloat?
 
-    /// Reads the bridge from the Environment.
-    public init() {
+    /// Reads the bridge from the Environment. `width` nil fills the
+    /// container (the Settings window's Claude tab); the pane's popover
+    /// keeps its own 440pt.
+    public init(width: CGFloat? = 440) {
         given = nil
+        self.width = width
     }
 
     init(bridge: SwiftTermBridge) {
         given = bridge
+        width = 440
     }
 
     public var body: some View {
         if let bridge = given ?? context.terminalPane {
-            TerminalSettingsForm(bridge: bridge)
+            TerminalSettingsForm(bridge: bridge, width: width)
         }
     }
 }
 
 struct TerminalSettingsForm: View {
     @Bindable var bridge: SwiftTermBridge
+    var width: CGFloat? = 440
     @Environment(\.theme) private var theme
     @State private var directory = ""
     @State private var command = ""
@@ -82,7 +88,7 @@ struct TerminalSettingsForm: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             directory = (bridge.claudeDirectory as NSString).abbreviatingWithTildeInPath
