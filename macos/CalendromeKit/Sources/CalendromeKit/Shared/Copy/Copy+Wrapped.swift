@@ -48,23 +48,6 @@ extension Copy {
         public static let downloadTooltip = "Save this card as a PNG with the numbers blurred, for sharing"
         public static let barChartLabel = "Bar chart"
 
-        // Native additions (no React source): autoplay and the share panel.
-        public static let play = "Play"
-        public static let pause = "Pause"
-        public static let playTooltip = "Advance through the cards automatically"
-        public static let share = "Share"
-        public static let shareTooltip = "Share this card as an image with the numbers blurred"
-        public static let shareHeading = "Share this card"
-        public static let shareNote = "A 1080 x 1920 PNG. Every number is blurred."
-        public static let copyImage = "Copy Image"
-        public static let saveImage = "Save as PNG…"
-        public static let shareMore = "Share…"
-        public static let shareDone = "Done"
-        public static let copied = "Copied the card image"
-        public static func saved(_ filename: String) -> String { "Saved \(filename)" }
-        public static let renderFailed = "Could not render the card image."
-        public static func yearLabel(_ year: Int) -> String { String(year) }
-
         // Visual labels
         public static let statSessions = "Sessions"
         public static let statHours = "Hours"

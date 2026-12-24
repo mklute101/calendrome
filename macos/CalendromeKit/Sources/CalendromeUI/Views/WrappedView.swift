@@ -137,7 +137,7 @@ public struct WrappedActions {
         state.shareBusy = true
         defer { state.shareBusy = false }
         guard let image = WrappedShareImage.render(spec, theme: theme) else {
-            context.toasts.error(Copy.Wrapped.renderFailed)
+            context.toasts.error(Copy.WrappedNative.renderFailed)
             return nil
         }
         return image
@@ -146,7 +146,7 @@ public struct WrappedActions {
     public func copyShare(theme: Theme, to pasteboard: NSPasteboard = .general) {
         guard let image = renderShare(theme: theme) else { return }
         image.copy(to: pasteboard)
-        context.toasts.info(Copy.Wrapped.copied)
+        context.toasts.info(Copy.WrappedNative.copied)
     }
 
     /// Writes the PNG to `url`; with none, asks where with a save panel.
@@ -164,7 +164,7 @@ public struct WrappedActions {
         guard let target else { return }
         do {
             try image.write(to: target)
-            context.toasts.info(Copy.Wrapped.saved(target.lastPathComponent))
+            context.toasts.info(Copy.WrappedNative.saved(target.lastPathComponent))
         } catch {
             context.toasts.error(error.localizedDescription)
         }
@@ -529,7 +529,7 @@ private struct WrappedControls: View {
             .labelStyle(.iconOnly)
             .fixedSize()
 
-            Text(Copy.Wrapped.yearLabel(model.year))
+            Text(Copy.WrappedNative.yearLabel(model.year))
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(theme.color(.text))
                 .accessibilityIdentifier("wrapped.year")
@@ -555,12 +555,12 @@ private struct WrappedControls: View {
                 .accessibilityIdentifier("wrapped.back")
                 Button { actions.toggleAutoplay() } label: {
                     Label(
-                        state.wrappedAutoplay ? Copy.Wrapped.pause : Copy.Wrapped.play,
+                        state.wrappedAutoplay ? Copy.WrappedNative.pause : Copy.WrappedNative.play,
                         systemImage: state.wrappedAutoplay ? "pause.fill" : "play.fill"
                     )
                 }
                 .disabled(model.count < 2)
-                .help(Copy.Wrapped.playTooltip)
+                .help(Copy.WrappedNative.playTooltip)
                 .accessibilityIdentifier("wrapped.autoplay")
                 Button { actions.go(1) } label: {
                     Label(Copy.Wrapped.next, systemImage: "chevron.forward")
@@ -574,10 +574,10 @@ private struct WrappedControls: View {
             .fixedSize()
 
             Button { actions.presentShare() } label: {
-                Label(Copy.Wrapped.share, systemImage: "square.and.arrow.up")
+                Label(Copy.WrappedNative.share, systemImage: "square.and.arrow.up")
             }
             .disabled(!model.canDownload)
-            .help(Copy.Wrapped.shareTooltip)
+            .help(Copy.WrappedNative.shareTooltip)
             .accessibilityIdentifier("wrapped.share")
         }
         .controlSize(.regular)
@@ -606,11 +606,11 @@ struct WrappedSharePanel: View {
                 .accessibilityHidden(true)
             VStack(spacing: 14) {
                 VStack(spacing: 3) {
-                    Text(Copy.Wrapped.shareHeading)
+                    Text(Copy.WrappedNative.shareHeading)
                         .font(.headline)
                         .foregroundStyle(theme.color(.text))
                         .accessibilityAddTraits(.isHeader)
-                    Text(Copy.Wrapped.shareNote)
+                    Text(Copy.WrappedNative.shareNote)
                         .font(.caption)
                         .foregroundStyle(theme.color(.textMuted))
                 }
@@ -628,11 +628,11 @@ struct WrappedSharePanel: View {
                     .accessibilityIdentifier("wrapped.share.preview")
                 HStack(spacing: 8) {
                     Button { actions.copyShare(theme: theme) } label: {
-                        Label(Copy.Wrapped.copyImage, systemImage: "doc.on.doc")
+                        Label(Copy.WrappedNative.copyImage, systemImage: "doc.on.doc")
                     }
                     .accessibilityIdentifier("wrapped.share.copy")
                     Button { actions.saveShare(theme: theme) } label: {
-                        Label(state.shareBusy ? Copy.Wrapped.downloading : Copy.Wrapped.saveImage, systemImage: "arrow.down.to.line")
+                        Label(state.shareBusy ? Copy.Wrapped.downloading : Copy.WrappedNative.saveImage, systemImage: "arrow.down.to.line")
                     }
                     .help(Copy.Wrapped.downloadTooltip)
                     .accessibilityIdentifier("wrapped.share.save")
@@ -641,13 +641,13 @@ struct WrappedSharePanel: View {
                             item: image,
                             preview: SharePreview(image.title, image: Image(systemName: "sparkles.rectangle.stack"))
                         ) {
-                            Label(Copy.Wrapped.shareMore, systemImage: "square.and.arrow.up")
+                            Label(Copy.WrappedNative.shareMore, systemImage: "square.and.arrow.up")
                         }
                         .accessibilityIdentifier("wrapped.share.link")
                     }
                 }
                 .disabled(state.shareBusy)
-                Button(Copy.Wrapped.shareDone) { actions.dismissShare() }
+                Button(Copy.WrappedNative.shareDone) { actions.dismissShare() }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("wrapped.share.done")
             }

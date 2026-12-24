@@ -79,13 +79,13 @@ public enum ViewsFeature {
                 action: { [weak context] in context.map { WrappedActions(context: $0).handle(.end) } }
             ),
             AppCommand(
-                id: "wrapped.autoplay", title: "Play Wrapped", subtitle: Copy.Wrapped.playTooltip, symbol: "play",
+                id: "wrapped.autoplay", title: "Play Wrapped", subtitle: Copy.WrappedNative.playTooltip, symbol: "play",
                 isEnabled: on(.wrapped),
                 isOn: { [weak context] in context.map { ViewsState.of($0).wrappedAutoplay } ?? false },
                 action: { [weak context] in context.map { WrappedActions(context: $0).toggleAutoplay() } }
             ),
             AppCommand(
-                id: "wrapped.share", title: "Share This Card…", subtitle: Copy.Wrapped.shareTooltip,
+                id: "wrapped.share", title: "Share This Card…", subtitle: Copy.WrappedNative.shareTooltip,
                 symbol: "square.and.arrow.up",
                 isEnabled: { [weak context] in
                     guard let context, context.router.destination == .wrapped else { return false }
@@ -112,6 +112,12 @@ public enum ViewsFeature {
                 }
             ),
         ])
+
+        // A debug seam for a sandboxed launch, where nothing can hover:
+        // CALENDROME_VIEWS_HOVER=<tip id> shows that Insights tooltip.
+        if let tip = context.options.environment["CALENDROME_VIEWS_HOVER"], !tip.isEmpty {
+            ViewsState.of(context).hoveredTip = tip
+        }
 
         // Insights: jump to a section, from anywhere.
         for section in InsightsSection.allCases {
@@ -190,6 +196,17 @@ public enum ViewsFeature {
                         .padding(16)
                 }
             },
+            SnapshotEntry(
+                name: "budget/overcommitted", summary: "More assigned than the week supplies: the strip warns, nothing blocks",
+                route: .budget,
+                afterLayout: { context in
+                    // No fixture is overcommitted: push the recorded supply 2.5h under.
+                    guard var supply = context.store.supply.value else { return }
+                    supply.assignedMinutes = supply.totalSupplyMinutes + 150
+                    supply.toBeAssignedMinutes = -150
+                    context.store.supply.value = supply
+                }
+            ) { _ in BudgetView() },
             SnapshotEntry(name: "budget/empty", summary: "Budget with no envelopes", route: .budget, fixtureSet: "empty") { _ in BudgetView() },
 
             SnapshotEntry(name: "insights", summary: "Insights, work view", size: tall, route: .insights) { _ in InsightsView() },

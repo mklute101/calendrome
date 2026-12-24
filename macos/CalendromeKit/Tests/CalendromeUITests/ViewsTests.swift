@@ -231,7 +231,7 @@ private func viewsContext(on destination: AppDestination, category: CategoryView
         actions.saveShare(theme: .light, to: target)
         let saved = try Data(contentsOf: target)
         #expect(saved.starts(with: [0x89, 0x50, 0x4E, 0x47]))
-        #expect(context.toasts.toasts.last?.message == Copy.Wrapped.saved("card.png"))
+        #expect(context.toasts.toasts.last?.message == Copy.WrappedNative.saved("card.png"))
 
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("calendrome-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
