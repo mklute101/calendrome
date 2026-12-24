@@ -16,6 +16,13 @@ CoreGraphics only: no SwiftUI, no AppKit.
 | `Timeline/` | the week timeline: model, grid, drag, picker anchor, plans, clock, agent lane | see `Sources/CalendromeKit/Timeline/README.md` |
 | `Panels/` | every panel and secondary view: tasks, rail, week plan, picker, budget, insights, wrapped, compact | see `Sources/CalendromeKit/Panels/README.md` |
 
+`Shared/NowPlaying.swift` has no TypeScript source: the current and next
+block for the menu bar, notifications and widgets.
+
+The same package holds `CalendromeUI` (SwiftUI/AppKit: the store, the
+seams between features, the window scaffold) and `calendrome-snap` (views
+to PNG). Those are described in `../ARCHITECTURE.md`.
+
 Naming: timeline-only types carry the `Timeline` prefix; everything else is
 unprefixed. The viewer's time zone is always a `zone: ViewerZone`
 parameter, the category view a `view: CategoryView`, project metadata a
