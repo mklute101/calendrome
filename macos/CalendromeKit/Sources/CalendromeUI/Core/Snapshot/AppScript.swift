@@ -198,7 +198,7 @@ public final class AppScript {
         case "view-mode": return store.viewMode.rawValue
         case "today": return context.clock.today
         case "terminal-requests":
-            return String((context.terminal as? PendingTerminalBridge)?.requests.count ?? -1)
+            return String((context.terminal as? PendingTerminalBridge)?.requests.count ?? context.terminal.sessions.count)
         default: throw Failure("unknown key")
         }
     }
