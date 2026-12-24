@@ -188,6 +188,8 @@ public final class ShellServices {
 
     /// Brings the main window forward, reopening it when it was closed.
     public func showMainWindow() {
+        // No application in a test or a snapshot.
+        guard NSApp != nil else { return }
         NSApp.activate()
         if let window = mainWindow, window.isVisible || openWindow == nil {
             if window.isMiniaturized { window.deminiaturize(nil) }
@@ -199,6 +201,7 @@ public final class ShellServices {
 
     /// The summon shortcut: forward when hidden or behind, hidden when frontmost.
     public func toggleApp() {
+        guard NSApp != nil else { return }
         if NSApp.isActive, mainWindow?.isKeyWindow == true {
             NSApp.hide(nil)
         } else {
@@ -213,6 +216,7 @@ public final class ShellServices {
     }
 
     public func showSettings() {
+        guard NSApp != nil else { return }
         NSApp.activate()
         if let openSettings {
             openSettings()

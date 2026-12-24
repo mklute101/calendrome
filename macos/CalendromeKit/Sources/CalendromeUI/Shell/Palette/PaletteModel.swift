@@ -7,11 +7,26 @@ import CalendromeKit
 /// Fuzzy match: every query character in order. Higher is better; nil
 /// is no match.
 public enum PaletteRanker {
-    public static func score(_ query: String, in candidate: String) -> Int? {
+public static func score(_ query: String, in candidate: String) -> Int? {
         let needle = Array(query.lowercased())
         let hay = Array(candidate.lowercased())
         guard !needle.isEmpty else { return 0 }
         guard needle.count <= hay.count else { return nil }
+        // The query as one piece beats the same letters scattered:
+        // "pro" is "proofread" before it is "Place … round".
+        let best = [scattered(needle, hay), contiguous(needle, hay)].compactMap { $0 }.max()
+        guard var total = best else { return nil }
+        if hay.count == needle.count { total += 10 }                                 // exact
+        // Shorter candidates win ties: "Tasks" before "Task Panel".
+        return total * 4 - min(hay.count, 60) / 4
+    }
+
+    static func isWordStart(_ hay: [Character], _ index: Int) -> Bool {
+        index == 0 || (!hay[index - 1].isLetter && !hay[index - 1].isNumber)
+    }
+
+    /// Every character in order, leftmost first.
+    static func scattered(_ needle: [Character], _ hay: [Character]) -> Int? {
         var total = 0
         var position = 0
         var previous = -2
@@ -20,15 +35,27 @@ public enum PaletteRanker {
             var gain = 1
             if found == previous + 1 { gain += 5 }                                   // a run
             if found == 0 { gain += 8 }                                              // the very start
-            else if !hay[found - 1].isLetter, !hay[found - 1].isNumber { gain += 6 } // a word start
+            else if isWordStart(hay, found) { gain += 6 }                            // a word start
             total += gain
             total -= min(3, found - position)                                        // a gap
             previous = found
             position = found + 1
         }
-        if hay.count == needle.count { total += 10 }                                 // exact
-        // Shorter candidates win ties: "Tasks" before "Task Panel".
-        return total * 4 - min(hay.count, 60) / 4
+        return total
+    }
+
+    /// The query as a substring, best at a word start.
+    static func contiguous(_ needle: [Character], _ hay: [Character]) -> Int? {
+        var best: Int?
+        var index = 0
+        while index + needle.count <= hay.count {
+            if Array(hay[index..<(index + needle.count)]) == needle {
+                let score = needle.count * 6 + (index == 0 ? 8 : (isWordStart(hay, index) ? 6 : 0))
+                best = max(best ?? Int.min, score)
+            }
+            index += 1
+        }
+        return best
     }
 
     /// Every space-separated word must match the title or, for less, the
@@ -185,41 +212,113 @@ public struct PaletteModel: Sendable, Hashable {
         // No query: the commands, as a menu to browse.
         guard !query.isEmpty else { return commandRows }
 
-        var rows = commandRows
-        rows += weekItems(query: query, today: today)
         // The work view never lists a personal task, even by name.
         let visible = TaskSorting.visibleTasks(tasks, meta: meta, view: view)
             .filter { $0.status != .complete && $0.status != .archived }
-        for task in visible {
-            let project = meta[task.projectID]?.name ?? task.projectID
-            let color = meta.color(of: task.projectID)
-            let detail = "\(project) · \(Format.duration(task.durationMinutes))"
-            rows.append(PaletteItem(
+        let ranked = rank(commandRows + weekItems(query: query, today: today), query: query, scored: true)
+            + taskItems(query: query, tasks: visible, meta: meta)
+        return Array(
+            ranked.enumerated()
+                .sorted { a, b in a.element.0 != b.element.0 ? a.element.0 > b.element.0 : a.offset < b.offset }
+                .map(\.element.1)
+                .prefix(maxRows)
+        )
+    }
+
+    // MARK: Tasks
+
+    enum TaskVerb: CaseIterable {
+        case place, complete, claude
+
+        var keywords: [String] {
+            switch self {
+            case .place: ["place", "schedule", "plan"]
+            case .complete: ["complete", "done", "finish"]
+            case .claude: ["ask", "claude"]
+            }
+        }
+    }
+
+    /// A leading "complete", "ask", "place" (or the start of one) names
+    /// what to do; the rest names the task.
+    static func verb(of query: String) -> (TaskVerb, rest: String)? {
+        let words = query.split(separator: " ").map { $0.lowercased() }
+        guard let first = words.first, first.count >= 2 else { return nil }
+        guard let verb = TaskVerb.allCases.first(where: { $0.keywords.contains { $0.hasPrefix(first) } }) else { return nil }
+        return (verb, words.dropFirst().joined(separator: " "))
+    }
+
+    static func taskRow(_ verb: TaskVerb, _ task: TaskItem, meta: ProjectMeta) -> PaletteItem {
+        let project = meta[task.projectID]?.name ?? task.projectID
+        let color = meta.color(of: task.projectID)
+        let detail = "\(project) · \(Format.duration(task.durationMinutes))"
+        switch verb {
+        case .place:
+            return PaletteItem(
                 id: "place-\(task.id)", title: ShellCopy.Palette.place(task.title), subtitle: detail,
                 symbol: "calendar.badge.plus", section: .tasks, trailing: nil, color: color, action: .chooseSlot(task)
-            ))
-            rows.append(PaletteItem(
+            )
+        case .complete:
+            return PaletteItem(
                 id: "complete-\(task.id)", title: ShellCopy.Palette.complete(task.title), subtitle: detail,
                 symbol: "checkmark.circle", section: .tasks, trailing: nil, color: color, action: .complete(task)
-            ))
-            rows.append(PaletteItem(
+            )
+        case .claude:
+            return PaletteItem(
                 id: "claude-\(task.id)", title: ShellCopy.Palette.claude(task.title), subtitle: detail,
                 symbol: "sparkles", section: .tasks, trailing: nil, color: color, action: .claude(task)
-            ))
+            )
         }
-        return Array(rank(rows, query: query).prefix(maxRows))
+    }
+
+    /// A task named outright offers placing it; the best match also
+    /// offers completing it and asking Claude. A leading verb lists that
+    /// verb for every task it fits.
+    static func taskItems(query: String, tasks: [TaskItem], meta: ProjectMeta) -> [(Int, PaletteItem)] {
+        func matches(_ text: String) -> [(score: Int, task: TaskItem)] {
+            tasks.enumerated()
+                .compactMap { index, task -> (Int, Int, TaskItem)? in
+                    let project = meta[task.projectID]?.name ?? task.projectID
+                    return PaletteRanker.score(query: text, title: task.title, subtitle: project).map { ($0, index, task) }
+                }
+                .sorted { a, b in a.0 != b.0 ? a.0 > b.0 : a.1 < b.1 }
+                .map { ($0.0, $0.2) }
+        }
+        var out: [(Int, PaletteItem)] = []
+        var seen: Set<String> = []
+        func add(_ score: Int, _ item: PaletteItem) {
+            if seen.insert(item.id).inserted { out.append((score, item)) }
+        }
+        if let (verb, rest) = verb(of: query) {
+            // The verb itself is a match worth a word-start hit.
+            for match in matches(rest) { add(match.score + 40, taskRow(verb, match.task, meta: meta)) }
+        }
+        let named = matches(query)
+        for (index, match) in named.enumerated() {
+            add(match.score, taskRow(.place, match.task, meta: meta))
+            if index == 0 {
+                add(match.score - 1, taskRow(.complete, match.task, meta: meta))
+                add(match.score - 2, taskRow(.claude, match.task, meta: meta))
+            }
+        }
+        return out
     }
 
     /// Best match first; ties keep the given order (place, complete, Claude).
     static func rank(_ rows: [PaletteItem], query: String) -> [PaletteItem] {
         guard !query.isEmpty else { return rows }
-        return rows.enumerated()
+        return rank(rows, query: query, scored: true).map(\.1)
+    }
+
+    /// The matching rows with their scores, best first.
+    static func rank(_ rows: [PaletteItem], query: String, scored: Bool) -> [(Int, PaletteItem)] {
+        rows.enumerated()
             .compactMap { (index, row) -> (Int, Int, PaletteItem)? in
                 let score = row.pinned ? Int.max : PaletteRanker.score(query: query, title: row.title, subtitle: row.subtitle)
                 return score.map { ($0, index, row) }
             }
             .sorted { a, b in a.0 != b.0 ? a.0 > b.0 : a.1 < b.1 }
-            .map(\.2)
+            .map { ($0.0, $0.2) }
     }
 
     // MARK: Weeks

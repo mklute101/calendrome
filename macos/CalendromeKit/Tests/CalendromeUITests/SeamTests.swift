@@ -386,7 +386,9 @@ import CalendromeKit
         #expect(!prefs.onboarded)
         // The features registered without touching anything.
         #expect(context.terminal is PendingTerminalBridge)
-        #expect(context.supervisor is NoServerSupervisor)
+        // The Shell installs its supervisor; nothing runs until `ensureRunning`.
+        #expect(context.supervisor is ServerSupervisor)
+        #expect(context.supervisor.statusLine == nil)
     }
 
     @Test func fixtureSetsAnswerAndNeverUsePort3737() async throws {

@@ -165,7 +165,8 @@ public struct AppCommands: Commands {
         CommandMenu(CommandMenuGroup.tasks.title) { CommandItems(context: context, group: .tasks) }
         CommandMenu(CommandMenuGroup.terminal.title) { CommandItems(context: context, group: .terminal) }
         CommandGroup(after: .windowArrangement) { CommandItems(context: context, group: .window) }
-        CommandGroup(after: .help) { CommandItems(context: context, group: .help) }
+        // Replaces the system's "Help isn't available" item.
+        CommandGroup(replacing: .help) { CommandItems(context: context, group: .help) }
     }
 }
 

@@ -97,6 +97,11 @@ public final class CalendromeAppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// The Dock menu is the Shell's (today's current and next block).
+    public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        ShellFeature.dockMenu(for: context)
+    }
+
     public func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { context.router.open(url) }
     }
