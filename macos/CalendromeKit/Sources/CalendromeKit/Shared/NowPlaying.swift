@@ -5,8 +5,8 @@
 import Foundation
 
 public struct NowPlaying: Sendable, Hashable {
-    public struct Block: Sendable, Hashable, Identifiable {
-        public enum Kind: String, Sendable, Hashable {
+    public struct Block: Sendable, Hashable, Identifiable, Codable {
+        public enum Kind: String, Sendable, Hashable, Codable {
             case placement, habit, meeting
         }
 
@@ -51,9 +51,14 @@ public struct NowPlaying: Sendable, Hashable {
         now: Date,
         zone: ViewerZone = .current
     ) {
+        self.init(blocks: week.map { Self.blocks(in: $0, meta: meta, view: view, zone: zone) } ?? [], now: now, zone: zone)
+    }
+
+    /// From blocks already built and sorted (`blocks(in:)`): a widget
+    /// timeline asks the same list at many instants.
+    public init(blocks all: [Block], now: Date, zone: ViewerZone = .current) {
         self.now = now
         self.zone = zone
-        let all = week.map { Self.blocks(in: $0, meta: meta, view: view, zone: zone) } ?? []
         upcoming = all.filter { $0.end > now }
         // Overlapping blocks: the one that started last is the one "on".
         current = upcoming.last { $0.start <= now }
