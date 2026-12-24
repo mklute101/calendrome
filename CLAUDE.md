@@ -46,8 +46,8 @@ sentence — never a click path.
   habit, not the project cap.
 - The `/week` planner skill is the primary UX — collaborative weekly
   planning that pulls from Jira, Google Calendar, and calendrome.
-- The GUI is an interactive weekly planner (React SPA + optional
-  Tauri desktop shell): drag placements to move/resize, drag task or
+- The GUI is an interactive weekly planner (React SPA, plus a native
+  Mac app in `macos/`): drag placements to move/resize, drag task or
   goal rows from the panel to place them, click an empty slot to
   place from a picker, complete/snooze/confirm/skip inline. The
   timeline view is the default — compact is a read-only overview
@@ -136,6 +136,11 @@ sentence — never a click path.
 - **MCP stdio server** — low-level `Server` class with JSON schemas
 - **GUI is a separate Express process** — reads same SQLite file,
   fresh DB connection per request for cross-process visibility
+- **Native Mac app in `macos/`** — SwiftUI client of the GUI server
+  over HTTP (attaches to a running server, else spawns
+  `node dist/src/gui/server.js` and leaves it running on quit); menu
+  bar item, notifications, widgets, and a Claude Code terminal pane
+  beside the week
 - **Skills are the UX layer** — `/week`, `/calendrome`, `/focus`
 - **Calendar events synced in** — planner skills fetch the whole
   visible week from the Google Calendar MCP and push it via
@@ -204,8 +209,17 @@ sentence — never a click path.
   looks wrong and `git status` looks clean, which reads as a bug
   in the code rather than a stale artifact. After any checkout
   that touches GUI source, either rebuild or work at :5173.
-- `npm run tauri:build` produces the native desktop app (needs the
-  Rust toolchain; run on the target machine)
+- `npm run mac:build` produces the native Mac app at
+  `macos/build/Calendrome.app` (needs Xcode 27 and XcodeGen);
+  `npm run mac:test` runs the Swift tests. See `macos/README.md`
+- **The Mac app is a client of the GUI server, never of SQLite.**
+  `macos/CalendromeKit` holds the Swift models, API client and all
+  view logic ported from `src/gui/app/`; SwiftUI views are thin
+  renderers over it. A change to a GUI route or to `types.ts` needs
+  the matching change in `macos/CalendromeKit/Sources/CalendromeKit/`
+  (Models, API) and refreshed fixtures (`macos/scripts/record-fixtures.sh`).
+  Never launch the app against port 3737 in a test: use
+  `macos/scripts/run-sandbox.sh`
 - GUI write posture: binds 127.0.0.1, no CORS, non-local Origin
   writes rejected — see the `src/gui/server.ts` header
 - Planner skill: `plugin/skills/week/SKILL.md` (the legacy

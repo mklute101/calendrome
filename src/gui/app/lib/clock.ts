@@ -6,7 +6,7 @@
  * now-line and roll the "today" column at midnight. This module is
  * the explicit clock: a tick aligned to the minute boundary, plus an
  * immediate tick on `focus` / `visibilitychange` / `pageshow` so a
- * backgrounded Tauri webview catches up the moment it wakes instead
+ * backgrounded webview catches up the moment it wakes instead
  * of up to a minute later. It knows nothing about data polling — the
  * two stay independent, so #132's "refetch only on change" is intact.
  *
