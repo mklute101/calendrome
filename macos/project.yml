@@ -1,6 +1,10 @@
 # XcodeGen spec for the native Mac app. `scripts/build-app.sh` runs
 # xcodegen and xcodebuild; Calendrome.xcodeproj is generated, not committed.
 name: Calendrome
+# Widgets and App Intents are additive: see extensions.yml.
+include:
+  - path: extensions.yml
+    enable: ${CALENDROME_EXTENSIONS}
 options:
   bundleIdPrefix: dev.calendrome
   deploymentTarget:

@@ -1,9 +1,13 @@
 #!/bin/sh
 # Builds macos/build/Calendrome.app: xcodegen, then xcodebuild.
 #   macos/scripts/build-app.sh [Debug|Release]
+#   CALENDROME_EXTENSIONS=false macos/scripts/build-app.sh   # no widget extension, no App Intents
 set -eu
 cd "$(dirname "$0")/.."
 CONFIG="${1:-Debug}"
+
+# The widget extension and the App Intents (extensions.yml) are on by default.
+export CALENDROME_EXTENSIONS="${CALENDROME_EXTENSIONS:-true}"
 
 xcodegen generate --spec project.yml --quiet
 

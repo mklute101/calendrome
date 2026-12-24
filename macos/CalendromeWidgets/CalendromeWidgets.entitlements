@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- A widget extension must be sandboxed. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- The GUI server on loopback, for a fresher week than the snapshot. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- The snapshot the app writes (WidgetSnapshotStore.homeRelativeDirectory).
+	     No App Group: those need a team id, and the build is signed ad hoc. -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+	<array>
+		<string>/Library/Application Support/Calendrome/Widgets/</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,48 @@
+# The widget extension and the App Intents, layered over project.yml when
+# CALENDROME_EXTENSIONS=true (scripts/build-app.sh sets it; =false builds
+# the app exactly as it was before either existed).
+targets:
+  Calendrome:
+    sources:
+      - path: CalendromeIntents
+    dependencies:
+      - target: CalendromeWidgets
+        embed: true
+        codeSign: true
+  CalendromeWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: CalendromeWidgets
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: CalendromeKit
+        product: CalendromeWidgetViews
+      - package: CalendromeKit
+        product: CalendromeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.calendrome.mac.widgets
+        PRODUCT_NAME: CalendromeWidgets
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # A widget extension must be sandboxed; ad-hoc signing carries
+        # the entitlements without a team.
+        ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_ENTITLEMENTS: CalendromeWidgets/CalendromeWidgets.entitlements
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+    info:
+      path: CalendromeWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Calendrome
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: ""
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -30,6 +30,9 @@ let package = Package(
         ),
         // Renders registered views to PNG: `swift run calendrome-snap --list`.
         .executableTarget(name: "calendrome-snap", dependencies: ["CalendromeUI"]),
+        // The widget extension's data path as a command-line tool, so it can
+        // be run inside the extension's sandbox: scripts/widget-probe.sh.
+        .executableTarget(name: "calendrome-widget-probe", dependencies: ["CalendromeKit"]),
         .testTarget(
             name: "CalendromeKitTests",
             dependencies: ["CalendromeKit"],

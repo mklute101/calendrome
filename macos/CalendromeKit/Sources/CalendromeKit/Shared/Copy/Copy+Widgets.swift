@@ -13,9 +13,6 @@ extension Copy {
         public static let todayDescription = "Today's blocks, in order."
         public static let budgetsName = "Budgets"
         public static let budgetsDescription = "This week's envelopes against the hours assigned to them."
-        public static let viewParameter = "Show"
-        public static let viewWork = "Work only"
-        public static let viewAll = "Everything"
 
         // Now & Next
         public static let now = "Now"
@@ -52,34 +49,6 @@ extension Copy {
     }
 
     public enum Intent {
-        // Titles and descriptions
-        public static let nowTitle = "What's On Now"
-        public static let nowDescription = "Says the block you are in and how long is left."
-        public static let nextTitle = "What's Next"
-        public static let nextDescription = "Says the next block on your week."
-        public static let openWeekTitle = "Open Week"
-        public static let openWeekDescription = "Opens the week timeline in Calendrome."
-        public static let openViewTitle = "Open Calendrome View"
-        public static let blockTitle = "Block Time"
-        public static let blockDescription = "Holds time on the week against a project or a goal."
-        public static let placeTitle = "Place Task"
-        public static let placeDescription = "Puts a task on the week at a time."
-        public static let completeTitle = "Complete Current Block"
-        public static let completeDescription = "Confirms the block you are in, or marks the habit done."
-        public static let planTitle = "Plan My Week with Claude"
-        public static let planDescription = "Opens the Calendrome terminal and starts the weekly planning session."
-        public static let focusTitle = "Set Calendrome View"
-        public static let focusDescription = "Show only work, or everything, while this Focus is on."
-
-        // Parameters
-        public static let viewParameter = "View"
-        public static let envelopeParameter = "Project or Goal"
-        public static let durationParameter = "Duration"
-        public static let startParameter = "Start"
-        public static let taskParameter = "Task"
-        public static let weekParameter = "Week"
-        public static let workOnlyParameter = "Work Only"
-
         // Spoken results
         public static func nowOn(_ title: String, _ detail: String, until: String) -> String { "\(title), \(detail), until \(until)." }
         public static let nothingOn = "Nothing is on right now."

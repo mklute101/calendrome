@@ -93,7 +93,9 @@ public final class WidgetSnapshotPublisher {
         pending = Task { [weak self] in
             try? await Task.sleep(for: debounce)
             guard !Task.isCancelled else { return }
-            await self?.publish()
+            // Its own task: a later change cancels the wait, never a
+            // capture half way through (which would write a partial week).
+            _ = await Task { await self?.publish() }.value
         }
     }
 
