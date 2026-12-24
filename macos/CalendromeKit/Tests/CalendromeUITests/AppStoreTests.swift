@@ -136,7 +136,16 @@ import CalendromeKit
         defer { h.store.stop() }
         await eventually { h.store.week.value != nil }
         await eventually { await h.poller.stamp == "v1" }
-        let before = await h.transport.count("GET /api/week?")
+        // The first answer also flips reachability to up, which may
+        // refetch once more: let that land before counting.
+        await eventually { h.store.reachability.isUp }
+        var before = await h.transport.count("GET /api/week?")
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(60))
+            let now = await h.transport.count("GET /api/week?")
+            if now == before, !h.store.week.isLoading { break }
+            before = now
+        }
 
         // Same stamp: nothing happens.
         await h.store.checkFreshness()
@@ -156,7 +165,16 @@ import CalendromeKit
         defer { h.store.stop() }
         await eventually { h.store.week.value != nil }
         await eventually { await h.poller.stamp == "v1" }
-        let before = await h.transport.count("GET /api/week?")
+        // The first answer also flips reachability to up, which may
+        // refetch once more: let that land before counting.
+        await eventually { h.store.reachability.isUp }
+        var before = await h.transport.count("GET /api/week?")
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(60))
+            let now = await h.transport.count("GET /api/week?")
+            if now == before, !h.store.week.isLoading { break }
+            before = now
+        }
 
         h.store.setDragging(true)
         await h.store.settlePause()
