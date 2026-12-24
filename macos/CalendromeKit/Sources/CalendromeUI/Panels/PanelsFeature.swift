@@ -240,10 +240,10 @@ public enum PanelsFeature {
                 afterLayout: { context in
                     let state = PanelsState.of(context)
                     state.setPending(PendingMode(mode: .light, ceilings: [
-                        ModeCeiling(envelopeType: .project, envelopeID: "LUXE", title: "Aurelia Luxe rebrand", standingMinutes: 960, minutes: 480, billable: true),
-                        ModeCeiling(envelopeType: .project, envelopeID: "OPS", title: "Agency ops", standingMinutes: 180, minutes: 90, billable: false),
+                        ModeCeiling(envelopeType: .project, envelopeID: "luxe", title: "Aurelia Luxe rebrand", standingMinutes: 960, minutes: 480, billable: true),
+                        ModeCeiling(envelopeType: .project, envelopeID: "ops", title: "Agency ops", standingMinutes: 180, minutes: 90, billable: false),
                     ]))
-                    state.toggleCeiling("LUXE")
+                    state.toggleCeiling("luxe")
                 }
             ) { _ in WeekPlanBarView() },
             SnapshotEntry(
