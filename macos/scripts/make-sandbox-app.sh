@@ -15,8 +15,11 @@ SANDBOX_ID="dev.calendrome.mac.sandbox"
 
 [ -d "$APP" ] || { echo "make-sandbox-app: build the app first: macos/scripts/build-app.sh" >&2; exit 1; }
 
-# Up to date already?
+# Up to date already? Same binary, same embedded server (or none in both).
+SERVER_VERSION="Contents/Resources/server/VERSION"
 if [ -d "$SANDBOX" ] && [ ! "$APP/Contents/MacOS/Calendrome" -nt "$SANDBOX/Contents/MacOS/Calendrome" ] \
+   && [ "$(cat "$APP/$SERVER_VERSION" 2>/dev/null)" = "$(cat "$SANDBOX/$SERVER_VERSION" 2>/dev/null)" ] \
+   && [ ! "$APP/$SERVER_VERSION" -nt "$SANDBOX/$SERVER_VERSION" ] \
    && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SANDBOX/Contents/Info.plist" 2>/dev/null)" = "$SANDBOX_ID" ]; then
   echo "$SANDBOX"
   exit 0
