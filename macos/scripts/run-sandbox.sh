@@ -14,6 +14,13 @@
 #   CALENDROME_SERVER_JS     the built server (default: <repo>/dist/src/gui/server.js)
 #   CALENDROME_SANDBOX_NOW   the pinned clock (default 2026-10-16T12:45:00Z, the demo week)
 #   CALENDROME_SANDBOX_KEEP  1 keeps the DB copy from the last run instead of a fresh one
+#   CALENDROME_SANDBOX_EMPTY 1 starts from an empty database on the real clock: what a
+#                            newcomer sees. Default is the populated demo week.
+#   CALENDROME_SANDBOX_CLAUDE 1 lets the terminal pane start Claude. It is never the
+#                            user's own Claude: it gets a throwaway config directory (no
+#                            memory, no installed plugins, no connectors; it will ask to
+#                            log in), the plugin from this checkout, a calendrome MCP on
+#                            the sandbox database, and an empty working directory.
 set -eu
 MACOS="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$MACOS/.." && pwd)"
@@ -28,7 +35,8 @@ fi
 
 DIR="${CALENDROME_SANDBOX_DIR:-$(mktemp -d -t calendrome-sandbox)}"
 SERVER_JS="${CALENDROME_SERVER_JS:-$REPO/dist/src/gui/server.js}"
-NOW="${CALENDROME_SANDBOX_NOW:-2026-10-16T12:45:00Z}"
+EMPTY="${CALENDROME_SANDBOX_EMPTY:-0}"
+if [ "$EMPTY" = "1" ]; then NOW="${CALENDROME_SANDBOX_NOW:-}"; else NOW="${CALENDROME_SANDBOX_NOW:-2026-10-16T12:45:00Z}"; fi
 SUITE="dev.calendrome.mac.sandbox.$PORT"
 SANDBOX_ID="dev.calendrome.mac.sandbox"
 
@@ -45,10 +53,40 @@ fi
 mkdir -p "$DIR"
 if [ "${CALENDROME_SANDBOX_KEEP:-0}" != "1" ] || [ ! -f "$DIR/demo.db" ]; then
   rm -f "$DIR/demo.db" "$DIR/demo.db-shm" "$DIR/demo.db-wal"
-  cp "$REPO/demo/calendrome-demo.db" "$DIR/demo.db"
+  # Empty: no file at all; the server creates and migrates one.
+  if [ "$EMPTY" != "1" ]; then cp "$REPO/demo/calendrome-demo.db" "$DIR/demo.db"; fi
 fi
 
-CALENDROME_NOW="$NOW" CALENDROME_DB="$DIR/demo.db" PORT="$PORT" \
+# The pane's Claude, isolated. The directories are set for every run, so
+# even a Claude started by hand in a sandbox shell tab is the throwaway
+# one; CALENDROME_SANDBOX_CLAUDE only decides whether Claude tabs start.
+CLAUDE_HOME="$DIR/claude-home"
+WORKSPACE="$DIR/workspace"
+mkdir -p "$CLAUDE_HOME" "$WORKSPACE"
+MCP_JS="$(cd "$(dirname "$SERVER_JS")/../mcp" 2>/dev/null && pwd)/server.js"
+if [ "${CALENDROME_SANDBOX_CLAUDE:-0}" = "1" ]; then
+  command -v claude >/dev/null 2>&1 || { echo "run-sandbox: claude is not on PATH" >&2; exit 1; }
+  [ -f "$MCP_JS" ] || { echo "run-sandbox: no MCP server at $MCP_JS" >&2; exit 1; }
+  CLAUDE_CONFIG_DIR="$CLAUDE_HOME" claude mcp remove -s user calendrome >/dev/null 2>&1 || true
+  if [ -n "$NOW" ]; then
+    CLAUDE_CONFIG_DIR="$CLAUDE_HOME" claude mcp add -s user calendrome \
+      -e CALENDROME_DB="$DIR/demo.db" -e CALENDROME_NOW="$NOW" -- node "$MCP_JS" >/dev/null
+  else
+    CLAUDE_CONFIG_DIR="$CLAUDE_HOME" claude mcp add -s user calendrome \
+      -e CALENDROME_DB="$DIR/demo.db" -- node "$MCP_JS" >/dev/null
+  fi
+  defaults write "$SUITE" calendrome-terminal-extra-args "--plugin-dir $REPO/plugin"
+  # The plugin's GUI hook keeps a pid file under ~/.calendrome by default.
+  export CALENDROME_GUI_PID_FILE="$DIR/gui.pid"
+  if [ -f "$HOME/.claude/calendrome.local.md" ]; then
+    echo "run-sandbox: note: the planner skills read ~/.claude/calendrome.local.md by its real path," >&2
+    echo "             so this Claude can still see (and edit) that one file. See issue #237." >&2
+  fi
+  export CALENDROME_TERMINAL_LIVE=1
+fi
+
+if [ -n "$NOW" ]; then export CALENDROME_NOW="$NOW"; else unset CALENDROME_NOW; fi
+CALENDROME_DB="$DIR/demo.db" PORT="$PORT" \
   node "$SERVER_JS" >"$DIR/server.log" 2>&1 &
 SERVER_PID=$!
 cleanup() {
@@ -85,6 +123,9 @@ echo "run-sandbox: server pid $SERVER_PID on :$PORT, db $DIR/demo.db, suite $SUI
 # The binary directly, not `open`: the environment reaches it and the
 # script waits for it. A fresh suite means onboarding shows, which is
 # the point of a rehearsal; pass --skip-onboarding to go straight in.
-CALENDROME_GUI_PORT="$PORT" CALENDROME_APP_NOW="$NOW" CALENDROME_REPO_DIR="$REPO" \
+if [ -n "$NOW" ]; then export CALENDROME_APP_NOW="$NOW"; else unset CALENDROME_APP_NOW; fi
+unset CALENDROME_NOW
+CLAUDE_CONFIG_DIR="$CLAUDE_HOME" CALENDROME_CLAUDE_DIR="$WORKSPACE" \
+CALENDROME_GUI_PORT="$PORT" CALENDROME_REPO_DIR="$REPO" \
   "$APP/Contents/MacOS/Calendrome" \
   --defaults-suite "$SUITE" --no-supervisor "$@"

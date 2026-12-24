@@ -105,7 +105,18 @@ fixtures with `swift run calendrome-snap --list`.
 
 ```sh
 macos/scripts/run-sandbox.sh 3851 -- --reset-onboarding     # first run, on the demo database
+CALENDROME_SANDBOX_EMPTY=1 macos/scripts/run-sandbox.sh 3851 -- --reset-onboarding    # first run, empty database, real clock: what a newcomer sees
+CALENDROME_SANDBOX_EMPTY=1 CALENDROME_SANDBOX_CLAUDE=1 macos/scripts/run-sandbox.sh 3851 -- --reset-onboarding    # and let the pane start Claude
 ```
+
+With `CALENDROME_SANDBOX_CLAUDE=1` the pane's Claude is not yours: it
+runs with a throwaway config directory (`CLAUDE_CONFIG_DIR`, so no
+memory, no installed plugins, no connectors, and it asks you to log in),
+loads the plugin from this checkout, talks to a calendrome MCP on the
+sandbox database, and starts in an empty working directory. One thing
+still reaches through: the planner skills read
+`~/.claude/calendrome.local.md` by its real path, so that file is
+visible to it. Without the variable, a sandbox run starts shells only.
 
 In the real app: Help > Replay Onboarding…, or the same button in Settings > General. The
 steps that are already true are skipped (the server answers, permission
