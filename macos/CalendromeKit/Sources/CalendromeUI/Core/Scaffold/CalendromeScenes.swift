@@ -45,14 +45,17 @@ public struct CalendromeScenes: Scene {
 @MainActor
 public final class CalendromeAppDelegate: NSObject, NSApplicationDelegate {
     public let context: AppContext
-    private var savedStandardDefaults: [String: Any]?
-    private var hadStandardDefaults = false
+    private var defaultsGuard: SandboxDefaultsGuard?
 
     public override init() {
         let options = LaunchOptions.process()
+        // Before anything reads or resets a pref.
+        var defaultsGuard = SandboxDefaultsGuard(options: options, realBundleID: ShellServices.bundleID)
+        defaultsGuard?.undoOnSignals()
+        self.defaultsGuard = defaultsGuard
         // A sandboxed launch must never reach the real server (3737).
         if options.isSandboxed, options.fixtureSet == nil {
-            let endpoint = ServerEndpoint.resolve(environment: options.environment, prefs: Prefs(suiteName: options.defaultsSuite))
+            let endpoint = ServerEndpoint.resolve(environment: options.environment, prefs: options.makePrefs())
             if endpoint.isProductionPort {
                 FileHandle.standardError.write(Data(
                     "calendrome: a sandboxed launch (--defaults-suite, --snapshot, --script) needs CALENDROME_GUI_PORT set to a sandbox server, not 3737.\n".utf8
@@ -73,7 +76,6 @@ public final class CalendromeAppDelegate: NSObject, NSApplicationDelegate {
         }
         context = AppContext(options: options, transport: transport, clockSource: clock)
         super.init()
-        rememberStandardDefaults()
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -108,7 +110,7 @@ public final class CalendromeAppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         context.store.stop()
-        restoreStandardDefaults()
+        defaultsGuard?.undo()
     }
 
     /// The main window, once SwiftUI has made it.
@@ -140,37 +142,8 @@ public final class CalendromeAppDelegate: NSObject, NSApplicationDelegate {
         }
         if options.snapshotPath != nil || options.scriptPath != nil {
             context.store.stop()
-            restoreStandardDefaults()
+            defaultsGuard?.undo()
             exit(failed ? 1 : 0)
         }
-    }
-
-    // MARK: Leaving the real preferences alone
-
-    // SwiftUI and AppKit write window frames and toolbar state to the
-    // bundle's own domain whatever suite the app uses. A sandboxed launch
-    // puts that domain back exactly as it found it.
-    private func rememberStandardDefaults() {
-        guard context.options.isSandboxed, let bundleID = Bundle.main.bundleIdentifier else { return }
-        savedStandardDefaults = UserDefaults.standard.persistentDomain(forName: bundleID)
-        hadStandardDefaults = savedStandardDefaults != nil || FileManager.default.fileExists(atPath: Self.preferencesFile(bundleID).path)
-    }
-
-    private func restoreStandardDefaults() {
-        guard context.options.isSandboxed, let bundleID = Bundle.main.bundleIdentifier else { return }
-        if hadStandardDefaults {
-            UserDefaults.standard.setPersistentDomain(savedStandardDefaults ?? [:], forName: bundleID)
-            UserDefaults.standard.synchronize()
-        } else {
-            UserDefaults.standard.removePersistentDomain(forName: bundleID)
-            UserDefaults.standard.synchronize()
-            // There was no file before this launch: leave none behind.
-            try? FileManager.default.removeItem(at: Self.preferencesFile(bundleID))
-        }
-    }
-
-    private static func preferencesFile(_ bundleID: String) -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Preferences/\(bundleID).plist")
     }
 }

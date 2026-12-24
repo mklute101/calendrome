@@ -39,6 +39,16 @@ public struct LaunchOptions: Sendable, Hashable {
         defaultsSuite != nil || snapshotPath != nil || scriptPath != nil || fixtureSet != nil
     }
 
+    /// The prefs this launch uses. A named suite is that suite. A
+    /// sandboxed launch without one (`--snapshot`, `--script`,
+    /// `--fixtures` alone) keeps its prefs in memory: it must neither
+    /// read nor write the user's real settings, and `--reset-defaults`
+    /// must have nothing real to wipe.
+    @MainActor public func makePrefs() -> Prefs {
+        if let defaultsSuite { return Prefs(suiteName: defaultsSuite) }
+        return isSandboxed ? .ephemeral() : Prefs()
+    }
+
     /// No flags: tests and snapshots.
     public init(environment: [String: String]) {
         self.environment = environment

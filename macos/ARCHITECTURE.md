@@ -440,7 +440,10 @@ Environment: `CALENDROME_GUI_PORT`, `CALENDROME_APP_NOW` (an ISO
 timestamp the clock starts from, or `-3d` / `+2h`), `CALENDROME_DEBUG=1`
 (launch log on stderr). A launch with `--defaults-suite`, `--snapshot`
 or `--script` exits with an error if it would talk to port 3737, and
-puts the app's own preference domain back as it found it.
+never writes the app's own preferences: `run-sandbox.sh` runs a copy
+with its own bundle identifier, and the real bundle started with such a
+flag undoes the keys AppKit wrote on quit, Ctrl-C or `kill`
+(`SandboxDefaultsGuard`).
 
 Do not pass `-ApplePersistenceIgnoreState YES`: SwiftUI then never opens
 the main window.

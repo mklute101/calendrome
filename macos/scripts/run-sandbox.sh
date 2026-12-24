@@ -1,7 +1,9 @@
 #!/bin/sh
 # Starts a throwaway GUI server on a copy of the demo database and
-# launches the built app against it, with its own defaults suite. Never
-# touches port 3737, calendrome.db or the app's real preferences.
+# launches the built app against it, with its own defaults suite and
+# under its own bundle identifier (build/CalendromeSandbox.app). Never
+# touches port 3737, calendrome.db or the app's real preferences, however
+# the run ends.
 #
 #   macos/scripts/run-sandbox.sh [port] [-- app flags...]
 #   macos/scripts/run-sandbox.sh 3851 -- --snapshot /tmp/x.png --after 3
@@ -27,10 +29,13 @@ fi
 DIR="${CALENDROME_SANDBOX_DIR:-$(mktemp -d -t calendrome-sandbox)}"
 SERVER_JS="${CALENDROME_SERVER_JS:-$REPO/dist/src/gui/server.js}"
 NOW="${CALENDROME_SANDBOX_NOW:-2026-10-16T12:45:00Z}"
-APP="$MACOS/build/Calendrome.app"
 SUITE="dev.calendrome.mac.sandbox.$PORT"
+SANDBOX_ID="dev.calendrome.mac.sandbox"
 
-[ -d "$APP" ] || { echo "run-sandbox: build the app first: macos/scripts/build-app.sh" >&2; exit 1; }
+[ -d "$MACOS/build/Calendrome.app" ] || { echo "run-sandbox: build the app first: macos/scripts/build-app.sh" >&2; exit 1; }
+# The same binary under another bundle identifier: AppKit's own keys go
+# to $SANDBOX_ID, so even a killed run leaves dev.calendrome.mac alone.
+APP="$("$MACOS/scripts/make-sandbox-app.sh")"
 [ -f "$SERVER_JS" ] || { echo "run-sandbox: no server at $SERVER_JS (npm run build, or set CALENDROME_SERVER_JS)" >&2; exit 1; }
 if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "run-sandbox: port $PORT is already in use" >&2
@@ -52,7 +57,12 @@ cleanup() {
   # cfprefsd leaves behind. A plist with anything in it is never removed.
   defaults delete "$SUITE" >/dev/null 2>&1 || true
   sleep 3
-  for domain in "$SUITE" dev.calendrome.mac; do
+  # The sandbox bundle's own domain holds only window state. It is
+  # shared by concurrent sandbox runs, so it goes when the last one does.
+  if ! pgrep -f "CalendromeSandbox.app/Contents/MacOS/Calendrome" >/dev/null 2>&1; then
+    defaults delete "$SANDBOX_ID" >/dev/null 2>&1 || true
+  fi
+  for domain in "$SUITE" "$SANDBOX_ID"; do
     file="$HOME/Library/Preferences/$domain.plist"
     if [ -f "$file" ] && [ "$(plutil -p "$file" 2>/dev/null | tr -d ' \n')" = "{}" ]; then
       rm -f "$file"

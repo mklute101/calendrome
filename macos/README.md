@@ -37,8 +37,12 @@ is not committed. To work in Xcode: `cd macos && CALENDROME_EXTENSIONS=true
 xcodegen generate`, then open the project.
 
 A build with extensions registers the widget extension with the system
-(`pluginkit -m -p com.apple.widgetkit-extension`). To undo:
+(`pluginkit -mv -p com.apple.widgetkit-extension` shows from which
+bundle). To undo, name the path it lists, usually one of:
+`pluginkit -r macos/build/Calendrome.app/Contents/PlugIns/CalendromeWidgets.appex`
 `pluginkit -r macos/build/DerivedData/Build/Products/Debug/Calendrome.app/Contents/PlugIns/CalendromeWidgets.appex`.
+The sandbox copy (`build/CalendromeSandbox.app`, below) has no extension,
+so sandbox runs register nothing.
 
 ## Run
 
@@ -56,7 +60,11 @@ used as is. First launch shows onboarding.
 
 Never test against port 3737 or `calendrome.db`. One script starts a
 throwaway server on a copy of the demo database, pinned into the demo
-week, and launches the app with its own preferences suite:
+week, and launches the app with its own preferences suite and under its
+own bundle identifier (`build/CalendromeSandbox.app`, made by
+`build-app.sh`: the same binary as `dev.calendrome.mac.sandbox`, without
+the widget extension or the URL scheme), so not even AppKit's window
+state reaches the real app's preferences, however the run ends:
 
 ```sh
 macos/scripts/run-sandbox.sh 3851 -- --skip-onboarding
@@ -72,7 +80,9 @@ somewhere you choose; `CALENDROME_SANDBOX_KEEP=1` reuses the copy;
 a launch the terminal starts shells only (`CALENDROME_TERMINAL_LIVE=1`
 lifts that), login items and global hotkeys are recorded instead of
 registered, and the menu bar item stays out of the menu bar for
-scripted runs.
+scripted runs. `--script`, `--snapshot` or `--fixtures` without
+`--defaults-suite` keeps its preferences in memory: it never reads or
+writes the real ones, and its terminal starts nothing.
 
 To test the supervisor itself, launch the binary without
 `--no-supervisor` and with nothing on the port, pointing it at a
@@ -106,7 +116,7 @@ is granted).
 | What | Where |
 | --- | --- |
 | App preferences (port, checkout, Claude directory and command, pane widths, theme, hotkeys, notification choices, terminal font) | `UserDefaults` domain `dev.calendrome.mac`, keys prefixed `calendrome-`; a sandboxed launch uses the suite named by `--defaults-suite` |
-| Window frame and split positions | the same domain, AppKit's own `NSWindow Frame ...` keys (written to `dev.calendrome.mac` even in a sandboxed launch) |
+| Window frame and split positions | the same domain, AppKit's own `NSWindow Frame ...` keys. `run-sandbox.sh` runs the copy whose domain is `dev.calendrome.mac.sandbox`; the real bundle started by hand with a sandbox flag writes them to `dev.calendrome.mac` and undoes exactly those keys on quit, Ctrl-C or `kill` (not on a crash or `kill -9`) |
 | Widget data | `~/Library/Application Support/Calendrome/Widgets/snapshot.json` (`CALENDROME_WIDGET_DIR` redirects it) |
 | Planner data | the server's database; the app holds none |
 | Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr) |

@@ -28,4 +28,6 @@ if [ ! -d "$APP" ]; then
 fi
 rm -rf build/Calendrome.app
 cp -R "$APP" build/Calendrome.app
+# The copy run-sandbox.sh launches: its own bundle identifier, no widgets.
+scripts/make-sandbox-app.sh >/dev/null
 echo "$(pwd)/build/Calendrome.app"

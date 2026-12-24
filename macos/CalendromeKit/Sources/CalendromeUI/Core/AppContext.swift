@@ -40,7 +40,7 @@ public final class AppContext {
         registersFeatures: Bool = true
     ) {
         self.options = options
-        let prefs = prefs ?? Prefs(suiteName: options.defaultsSuite)
+        let prefs = prefs ?? options.makePrefs()
         self.prefs = prefs
         if options.resetDefaults { prefs.reset() }
         if options.resetOnboarding { prefs.onboarded = false }

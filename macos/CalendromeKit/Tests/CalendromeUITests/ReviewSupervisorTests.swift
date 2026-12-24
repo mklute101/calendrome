@@ -74,19 +74,67 @@ import CalendromeKit
         let old = ProcessInfo.processInfo.environment["SHELL"]
         defer { if let old { setenv("SHELL", old, 1) } else { unsetenv("SHELL") } }
 
-        // Something the rc file started keeps the pipe open: the answer
-        // is already there, so it comes back at once.
-        setenv("SHELL", try shell("holder", "sleep 20 &\necho /opt/homebrew/bin/node"), 1)
+        // Something the rc file started keeps the pipe open for half a minute:
+        // the answer is already there, so it comes back when the shell
+        // exits, long before the holder or the limit. (The margins are
+        // wide: `sh -il` reads this machine's own profile first.)
+        setenv("SHELL", try shell("holder", "sleep 30 &\necho /opt/homebrew/bin/node"), 1)
         var started = ContinuousClock.now
-        let found = await LiveServerIO.shellWhich("node", timeout: 5)
+        let found = await LiveServerIO.shellWhich("node", timeout: 40)
         #expect(found == "/opt/homebrew/bin/node")
-        #expect(ContinuousClock.now - started < .seconds(3))
+        #expect(ContinuousClock.now - started < .seconds(20))
 
         // A shell that ignores SIGTERM and never answers is killed at the limit.
-        setenv("SHELL", try shell("stuck", "trap '' TERM\nsleep 20"), 1)
+        setenv("SHELL", try shell("stuck", "trap '' TERM\nsleep 30"), 1)
         started = ContinuousClock.now
         let missing = await LiveServerIO.shellWhich("node", timeout: 1)
         #expect(missing == nil)
-        #expect(ContinuousClock.now - started < .seconds(4))
+        #expect(ContinuousClock.now - started < .seconds(20))
+    }
+}
+
+@MainActor
+@Suite struct ReviewSandboxDefaultsTests {
+    @Test func aSandboxedLaunchWithoutASuiteKeepsItsPrefsInMemory() {
+        for flag in [["--fixtures"], ["--script", "/tmp/x"], ["--snapshot", "/tmp/x.png"], ["--fixtures", "--reset-defaults"]] {
+            let options = LaunchOptions(arguments: flag, environment: [:])
+            #expect(options.isSandboxed)
+            #expect(options.makePrefs().isEphemeral, "\(flag)")
+        }
+        let suite = LaunchOptions(arguments: ["--defaults-suite", "dev.calendrome.mac.tests.unused"], environment: [:])
+        #expect(suite.makePrefs().suiteName == "dev.calendrome.mac.tests.unused")
+        #expect(!LaunchOptions(arguments: [], environment: [:]).isSandboxed)
+    }
+
+    @Test func onlyARealBundleInASandboxedLaunchIsGuarded() {
+        let sandboxed = LaunchOptions(arguments: ["--fixtures"], environment: [:])
+        let real = "dev.calendrome.mac"
+        #expect(SandboxDefaultsGuard(options: sandboxed, bundleID: real, realBundleID: real) != nil)
+        // The sandbox copy has its own domain: nothing to undo.
+        #expect(SandboxDefaultsGuard(options: sandboxed, bundleID: "dev.calendrome.mac.sandbox", realBundleID: real) == nil)
+        #expect(SandboxDefaultsGuard(options: LaunchOptions(arguments: [], environment: [:]), bundleID: real, realBundleID: real) == nil)
+    }
+
+    /// The undo touches the keys AppKit wrote and nothing the real app
+    /// may have saved meanwhile.
+    @Test func theUndoRevertsWindowStateAndLeavesTheAppsOwnKeysAlone() {
+        let before: [String: Any] = [
+            "NSWindow Frame main": "0 0 1440 900",
+            "NSStatusItem Visible Item-0": true,
+            "calendrome-category-view": "work",
+        ]
+        let now: [String: Any] = [
+            "NSWindow Frame main": "0 0 980 620",                // the sandbox resized it
+            "NSSplitView Subview Frames main": ["0, 0, 188, 938"], // the sandbox added it
+            "calendrome-category-view": "all",                    // the real app changed it meanwhile
+            "calendrome-server-port": 3737,                       // and added this
+        ]
+        let plan = SandboxDefaultsGuard.undo(before: before, now: now)
+        #expect(plan.remove == ["NSSplitView Subview Frames main"])
+        #expect(Set(plan.restore.keys) == ["NSWindow Frame main", "NSStatusItem Visible Item-0"])
+        #expect(plan.restore["NSWindow Frame main"] as? String == "0 0 1440 900")
+        // Nothing changed: nothing to do.
+        let same = SandboxDefaultsGuard.undo(before: before, now: before)
+        #expect(same.remove.isEmpty && same.restore.isEmpty)
     }
 }
