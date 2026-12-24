@@ -1,0 +1,17 @@
+{
+  "name": "error-place-task-not-found",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements",
+    "body": {
+      "task_id": 99999,
+      "start": "2026-10-16T20:00:00Z"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "task 99999 not found"
+    }
+  }
+}

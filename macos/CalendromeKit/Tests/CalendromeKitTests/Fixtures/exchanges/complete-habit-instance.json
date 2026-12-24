@@ -1,0 +1,23 @@
+{
+  "name": "complete-habit-instance",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/14/complete"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "instance": {
+        "id": 14,
+        "habit_id": 2,
+        "scheduled_start": "2026-10-12T23:30:00Z",
+        "scheduled_end": "2026-10-13T00:00:00Z",
+        "status": "COMPLETE",
+        "calendar_event_id": null,
+        "completed_at": "2026-10-16T12:45:00Z",
+        "time_entry_id": 61,
+        "origin": "generated"
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "error-habit-not-found",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/99999/complete"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "habit_instance 99999 not found"
+    }
+  }
+}

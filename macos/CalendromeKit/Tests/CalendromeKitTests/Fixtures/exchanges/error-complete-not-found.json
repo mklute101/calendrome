@@ -1,0 +1,13 @@
+{
+  "name": "error-complete-not-found",
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/99999/complete"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "task 99999 not found"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "week_start": "2026-10-12",
+  "by_category": [
+    {
+      "category_id": "work",
+      "window_minutes": 2700,
+      "event_minutes": 240,
+      "blocked_minutes": 0,
+      "opened_minutes": 0,
+      "scheduled_outside_minutes": 180,
+      "supply_minutes": 2640
+    },
+    {
+      "category_id": "personal",
+      "window_minutes": 1440,
+      "event_minutes": 0,
+      "blocked_minutes": 0,
+      "opened_minutes": 300,
+      "scheduled_outside_minutes": 165,
+      "supply_minutes": 1905
+    }
+  ],
+  "total_supply_minutes": 4545,
+  "assigned_minutes": 2090,
+  "to_be_assigned_minutes": 2455
+}

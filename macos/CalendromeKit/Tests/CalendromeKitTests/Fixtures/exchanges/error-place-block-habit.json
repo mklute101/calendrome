@@ -1,0 +1,19 @@
+{
+  "name": "error-place-block-habit",
+  "request": {
+    "method": "POST",
+    "path": "/api/blocks",
+    "body": {
+      "envelope_type": "habit",
+      "envelope_id": "1",
+      "start": "2026-10-17T15:00:00Z",
+      "duration_minutes": 30
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "a habit block is placed with place_habit_instance (the instance carries the schedule)"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "error-place-task-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements",
+    "body": {
+      "task_id": "21"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires task_id (number) and start (string)"
+    }
+  }
+}

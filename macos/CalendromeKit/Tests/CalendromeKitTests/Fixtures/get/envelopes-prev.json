@@ -1,0 +1,217 @@
+{
+  "week": "2026-10-05",
+  "envelopes": [
+    {
+      "envelope_type": "project",
+      "envelope_id": "hollow",
+      "title": "Maple Hollow",
+      "assigned": null,
+      "activity": {
+        "confirmed_minutes": 0,
+        "scheduled_minutes": 0
+      },
+      "available": 0,
+      "funding": "on_track",
+      "status_line": "No cap",
+      "needed_minutes": 0,
+      "direction": "ceiling",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": null,
+      "project_id": "hollow"
+    },
+    {
+      "envelope_type": "project",
+      "envelope_id": "luxe",
+      "title": "Aurelia Luxe rebrand",
+      "assigned": 1380,
+      "activity": {
+        "confirmed_minutes": 1440,
+        "scheduled_minutes": 0
+      },
+      "available": -60,
+      "funding": "overspent",
+      "status_line": "Overspent: 24h of 23h",
+      "needed_minutes": 0,
+      "direction": "ceiling",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": "manual",
+      "standing_minutes": 1200,
+      "project_id": "luxe"
+    },
+    {
+      "envelope_type": "project",
+      "envelope_id": "ops",
+      "title": "Agency ops",
+      "assigned": 180,
+      "activity": {
+        "confirmed_minutes": 75,
+        "scheduled_minutes": 0
+      },
+      "available": 105,
+      "funding": "on_track",
+      "status_line": "On track",
+      "needed_minutes": 0,
+      "direction": "ceiling",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": 180,
+      "project_id": "ops"
+    },
+    {
+      "envelope_type": "project",
+      "envelope_id": "pitch",
+      "title": "Holiday campaign pitch",
+      "assigned": 420,
+      "activity": {
+        "confirmed_minutes": 330,
+        "scheduled_minutes": 0
+      },
+      "available": 90,
+      "funding": "on_track",
+      "status_line": "On track",
+      "needed_minutes": 0,
+      "direction": "ceiling",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": "manual",
+      "standing_minutes": 480,
+      "project_id": "pitch"
+    },
+    {
+      "envelope_type": "project",
+      "envelope_id": "wellness",
+      "title": "Wellness",
+      "assigned": null,
+      "activity": {
+        "confirmed_minutes": 0,
+        "scheduled_minutes": 0
+      },
+      "available": 0,
+      "funding": "on_track",
+      "status_line": "No cap",
+      "needed_minutes": 0,
+      "direction": "ceiling",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": null,
+      "project_id": "wellness"
+    },
+    {
+      "envelope_type": "goal",
+      "envelope_id": "1",
+      "title": "Pumpkin patch season",
+      "assigned": 120,
+      "activity": {
+        "confirmed_minutes": 240,
+        "scheduled_minutes": 0
+      },
+      "available": -120,
+      "funding": "on_track",
+      "status_line": "On track",
+      "needed_minutes": 0,
+      "direction": "floor",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": 120,
+      "project_id": "hollow"
+    },
+    {
+      "envelope_type": "goal",
+      "envelope_id": "2",
+      "title": "Learn the Hollow Inn pie",
+      "assigned": 90,
+      "activity": {
+        "confirmed_minutes": 90,
+        "scheduled_minutes": 0
+      },
+      "available": 0,
+      "funding": "on_track",
+      "status_line": "On track",
+      "needed_minutes": 0,
+      "direction": "floor",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": 90,
+      "project_id": "hollow"
+    },
+    {
+      "envelope_type": "habit",
+      "envelope_id": "1",
+      "title": "Saturday farmers market",
+      "assigned": 90,
+      "activity": {
+        "confirmed_minutes": 0,
+        "scheduled_minutes": 0
+      },
+      "available": 90,
+      "funding": "underfunded",
+      "status_line": "1.5h more needed this week",
+      "needed_minutes": 90,
+      "week_score": {
+        "done": 0,
+        "target": 1
+      },
+      "direction": "floor",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": 90,
+      "project_id": "hollow"
+    },
+    {
+      "envelope_type": "habit",
+      "envelope_id": "2",
+      "title": "Call Aunt Dot",
+      "assigned": 60,
+      "activity": {
+        "confirmed_minutes": 60,
+        "scheduled_minutes": 0
+      },
+      "available": 0,
+      "funding": "on_track",
+      "status_line": "On track",
+      "needed_minutes": 0,
+      "week_score": {
+        "done": 2,
+        "target": 2
+      },
+      "direction": "floor",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": 60,
+      "project_id": "hollow"
+    },
+    {
+      "envelope_type": "habit",
+      "envelope_id": "3",
+      "title": "Morning run",
+      "assigned": 90,
+      "activity": {
+        "confirmed_minutes": 60,
+        "scheduled_minutes": 30
+      },
+      "available": 0,
+      "funding": "on_track",
+      "status_line": "On track",
+      "needed_minutes": 0,
+      "week_score": {
+        "done": 2,
+        "target": 3
+      },
+      "direction": "floor",
+      "billable": false,
+      "umbrella_id": null,
+      "assignment_origin": null,
+      "standing_minutes": 90,
+      "project_id": "wellness"
+    }
+  ]
+}

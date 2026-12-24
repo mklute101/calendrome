@@ -1,0 +1,128 @@
+{
+  "name": "week-lock-again",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-lock",
+    "body": {
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "plan": {
+        "week_start": "2026-10-12",
+        "mode": "normal",
+        "factor": 1,
+        "note": null,
+        "locked_at": "2026-10-16T12:45:00Z",
+        "relocked_at": null,
+        "revisions": 0,
+        "updated_at": "2026-10-16T12:45:00Z"
+      },
+      "intents": [
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "goal",
+          "envelope_id": "1",
+          "title": "Pumpkin patch season",
+          "direction": "floor",
+          "original_minutes": 80,
+          "intended_minutes": 80,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "goal",
+          "envelope_id": "2",
+          "title": "Learn the Hollow Inn pie",
+          "direction": "floor",
+          "original_minutes": 90,
+          "intended_minutes": 90,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "habit",
+          "envelope_id": "1",
+          "title": "Saturday farmers market",
+          "direction": "floor",
+          "original_minutes": 90,
+          "intended_minutes": 90,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "habit",
+          "envelope_id": "2",
+          "title": "Call Aunt Dot",
+          "direction": "floor",
+          "original_minutes": 60,
+          "intended_minutes": 60,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "habit",
+          "envelope_id": "3",
+          "title": "Morning run",
+          "direction": "floor",
+          "original_minutes": 90,
+          "intended_minutes": 90,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "project",
+          "envelope_id": "hollow",
+          "title": "Maple Hollow",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "project",
+          "envelope_id": "luxe",
+          "title": "Aurelia Luxe rebrand",
+          "direction": "ceiling",
+          "original_minutes": 840,
+          "intended_minutes": 840,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "project",
+          "envelope_id": "ops",
+          "title": "Agency ops",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 1
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "project",
+          "envelope_id": "pitch",
+          "title": "Holiday campaign pitch",
+          "direction": "ceiling",
+          "original_minutes": 810,
+          "intended_minutes": 810,
+          "snoozed": 0
+        },
+        {
+          "week_start": "2026-10-12",
+          "envelope_type": "project",
+          "envelope_id": "wellness",
+          "title": "Wellness",
+          "direction": "ceiling",
+          "original_minutes": null,
+          "intended_minutes": null,
+          "snoozed": 0
+        }
+      ],
+      "already_locked": true
+    }
+  }
+}

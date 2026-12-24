@@ -1,0 +1,14 @@
+{
+  "name": "error-snooze-missing-until",
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/11/snooze",
+    "body": {}
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires until (string | null)"
+    }
+  }
+}

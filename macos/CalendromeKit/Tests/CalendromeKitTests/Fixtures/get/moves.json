@@ -1,0 +1,16 @@
+{
+  "week": "2026-10-12",
+  "moves": [
+    {
+      "id": 2,
+      "week_start": "2026-10-12",
+      "from_type": "project",
+      "from_id": "luxe",
+      "to_type": "project",
+      "to_id": "pitch",
+      "minutes": 240,
+      "note": "Pitch week: Aurelia on maintenance",
+      "created_at": "2026-10-12T12:30:00Z"
+    }
+  ]
+}

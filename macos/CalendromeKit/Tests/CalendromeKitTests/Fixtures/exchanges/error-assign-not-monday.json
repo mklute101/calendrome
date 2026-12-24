@@ -1,0 +1,19 @@
+{
+  "name": "error-assign-not-monday",
+  "request": {
+    "method": "POST",
+    "path": "/api/assign",
+    "body": {
+      "envelope_type": "project",
+      "envelope_id": "luxe",
+      "week": "2026-10-13",
+      "minutes": 60
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "week_start must be a Monday, got 2026-10-13 (a Tuesday); use 2026-10-12, the Monday of that week"
+    }
+  }
+}

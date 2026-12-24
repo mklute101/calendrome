@@ -1,0 +1,23 @@
+{
+  "name": "skip-habit-instance",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/17/skip"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "instance": {
+        "id": 17,
+        "habit_id": 3,
+        "scheduled_start": "2026-10-13T10:30:00Z",
+        "scheduled_end": "2026-10-13T11:00:00Z",
+        "status": "SKIPPED",
+        "calendar_event_id": null,
+        "completed_at": null,
+        "time_entry_id": null,
+        "origin": "generated"
+      }
+    }
+  }
+}

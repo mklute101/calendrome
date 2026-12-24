@@ -1,0 +1,13 @@
+{
+  "name": "error-insights-bad-weeks",
+  "request": {
+    "method": "GET",
+    "path": "/api/insights?week=2026-10-12&weeks=1.5"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "weeks must be an integer"
+    }
+  }
+}

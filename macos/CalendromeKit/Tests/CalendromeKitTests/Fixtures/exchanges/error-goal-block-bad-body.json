@@ -1,0 +1,17 @@
+{
+  "name": "error-goal-block-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/goal-blocks",
+    "body": {
+      "goal_id": 2,
+      "start": "2026-10-18T20:00:00Z"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires goal_id (number), start (string), and duration_minutes (number) or end (string)"
+    }
+  }
+}

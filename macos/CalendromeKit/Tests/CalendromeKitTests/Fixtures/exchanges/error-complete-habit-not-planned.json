@@ -1,0 +1,13 @@
+{
+  "name": "error-complete-habit-not-planned",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/14/complete"
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "habit_instance 14 is COMPLETE, not PLANNED"
+    }
+  }
+}

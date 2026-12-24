@@ -1,0 +1,17 @@
+{
+  "name": "error-snooze-envelope-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/envelope-snooze",
+    "body": {
+      "envelope_type": "habit",
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires envelope_type (project|goal|habit), envelope_id, week (string)"
+    }
+  }
+}

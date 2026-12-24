@@ -1,0 +1,19 @@
+{
+  "name": "error-assign-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/assign",
+    "body": {
+      "envelope_type": "team",
+      "envelope_id": "luxe",
+      "week": "2026-10-12",
+      "minutes": 60
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires envelope_type (project|goal|habit), envelope_id, week (string), minutes (number | null)"
+    }
+  }
+}

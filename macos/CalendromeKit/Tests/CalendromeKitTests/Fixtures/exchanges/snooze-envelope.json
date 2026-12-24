@@ -1,0 +1,30 @@
+{
+  "name": "snooze-envelope",
+  "request": {
+    "method": "POST",
+    "path": "/api/envelope-snooze",
+    "body": {
+      "envelope_type": "habit",
+      "envelope_id": "3",
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "envelope_type": "habit",
+      "envelope_id": "3",
+      "cascades_to": [],
+      "surplus_instances": [
+        {
+          "habit_id": 3,
+          "instance_id": 17,
+          "scheduled_start": "2026-10-13T10:30:00Z",
+          "skipped": false
+        }
+      ],
+      "relocked": false
+    }
+  }
+}

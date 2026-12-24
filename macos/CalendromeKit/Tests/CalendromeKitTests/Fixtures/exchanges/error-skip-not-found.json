@@ -1,0 +1,13 @@
+{
+  "name": "error-skip-not-found",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/99999/skip"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "time_entry 99999 not found"
+    }
+  }
+}

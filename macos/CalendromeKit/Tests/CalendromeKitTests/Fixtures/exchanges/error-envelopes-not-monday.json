@@ -1,0 +1,13 @@
+{
+  "name": "error-envelopes-not-monday",
+  "request": {
+    "method": "GET",
+    "path": "/api/envelopes?week=2026-10-13"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "week_start must be a Monday, got 2026-10-13 (a Tuesday); use 2026-10-12, the Monday of that week"
+    }
+  }
+}

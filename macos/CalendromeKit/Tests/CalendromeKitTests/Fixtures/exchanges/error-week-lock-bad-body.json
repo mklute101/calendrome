@@ -1,0 +1,14 @@
+{
+  "name": "error-week-lock-bad-body",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-lock",
+    "body": {}
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "body requires week (string)"
+    }
+  }
+}
