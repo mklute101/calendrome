@@ -1,0 +1,63 @@
+{
+  "name": "rare-wrapped-unknown-category",
+  "request": {
+    "method": "GET",
+    "path": "/api/wrapped?year=2026&category=nowhere"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "year": 2026,
+      "generated_at": "2026-10-16T12:45:00Z",
+      "category_id": "nowhere",
+      "deck": [
+        "intro",
+        "weeks_kept",
+        "outro"
+      ],
+      "totals": {
+        "work_minutes": 0,
+        "meeting_minutes": 0,
+        "goal_minutes": 0,
+        "habit_minutes": 0,
+        "tracked_minutes": 0,
+        "worked_days": 0,
+        "entries": 0,
+        "first_day": null,
+        "last_day": null
+      },
+      "top_projects": null,
+      "archetype": null,
+      "shape": null,
+      "deep_hour": null,
+      "got_away": null,
+      "habits": null,
+      "goals": null,
+      "weeks_kept": {
+        "counted": 3,
+        "kept": 0,
+        "by_mode": {
+          "light": {
+            "total": 0,
+            "kept": 0
+          },
+          "perfect": {
+            "total": 0,
+            "kept": 0
+          },
+          "normal": {
+            "total": 3,
+            "kept": 0
+          },
+          "ambitious": {
+            "total": 0,
+            "kept": 0
+          }
+        },
+        "longest_run": 0
+      },
+      "agents": null,
+      "roast": null
+    }
+  }
+}

@@ -121,6 +121,10 @@ struct APIClientTests {
         _ = try? await api.fetchAgentTasks(since: "2026-10-16T08:00:00+02:00", until: "2026-10-16T12:45:00Z")
         #expect(await transport.last?.pathAndQuery
             == "/api/agent-tasks?since=2026-10-16T08:00:00%2B02:00&until=2026-10-16T12:45:00Z")
+        // Reserved and non-ASCII characters in a category id are percent-encoded as UTF-8.
+        _ = try? await api.fetchWrapped(year: 2026, category: "caf\u{e9} & co")
+        #expect(await transport.last?.pathAndQuery == "/api/wrapped?year=2026&category=caf%C3%A9%20%26%20co")
+        #expect(CalendromeAPI.encodeQueryValue("a=b#c?d/e") == "a%3Db%23c%3Fd%2Fe")
     }
 
     // MARK: - Errors

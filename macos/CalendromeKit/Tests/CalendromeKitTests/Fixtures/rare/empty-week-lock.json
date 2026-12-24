@@ -1,0 +1,27 @@
+{
+  "name": "empty-week-lock",
+  "request": {
+    "method": "POST",
+    "path": "/api/week-lock",
+    "body": {
+      "week": "2026-10-12"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "plan": {
+        "week_start": "2026-10-12",
+        "mode": "normal",
+        "factor": 1,
+        "note": null,
+        "locked_at": "2026-10-16T12:45:00Z",
+        "relocked_at": null,
+        "revisions": 0,
+        "updated_at": "2026-10-16T12:45:00Z"
+      },
+      "intents": [],
+      "already_locked": false
+    }
+  }
+}

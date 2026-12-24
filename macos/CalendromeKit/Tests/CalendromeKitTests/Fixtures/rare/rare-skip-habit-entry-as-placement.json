@@ -1,0 +1,17 @@
+{
+  "name": "rare-skip-habit-entry-as-placement",
+  "request": {
+    "method": "POST",
+    "path": "/api/placements/61/skip"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deleted": {
+        "task_id": null,
+        "start_at": "2026-10-17T22:30:00Z",
+        "end_at": "2026-10-17T23:00:00Z"
+      }
+    }
+  }
+}

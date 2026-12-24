@@ -1,0 +1,45 @@
+{
+  "name": "rare-supply-after-writes",
+  "request": {
+    "method": "GET",
+    "path": "/api/supply?week=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "by_category": [
+        {
+          "category_id": "work",
+          "window_minutes": 2700,
+          "event_minutes": 255,
+          "blocked_minutes": 0,
+          "opened_minutes": 180,
+          "scheduled_outside_minutes": 233,
+          "supply_minutes": 2858
+        },
+        {
+          "category_id": "personal",
+          "window_minutes": 1440,
+          "event_minutes": 720,
+          "blocked_minutes": 0,
+          "opened_minutes": 300,
+          "scheduled_outside_minutes": 200,
+          "supply_minutes": 1220
+        },
+        {
+          "category_id": "side",
+          "window_minutes": 0,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 115,
+          "supply_minutes": 115
+        }
+      ],
+      "total_supply_minutes": 4193,
+      "assigned_minutes": 1630,
+      "to_be_assigned_minutes": 2563
+    }
+  }
+}

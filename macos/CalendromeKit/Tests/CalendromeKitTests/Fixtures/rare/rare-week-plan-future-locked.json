@@ -1,0 +1,213 @@
+{
+  "name": "rare-week-plan-future-locked",
+  "request": {
+    "method": "GET",
+    "path": "/api/week-plan?week=2026-11-09"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week": "2026-11-09",
+      "mode": "perfect",
+      "factor": 0.75,
+      "factors": {
+        "light": 0.5,
+        "perfect": 0.75,
+        "normal": 1,
+        "ambitious": 1.25
+      },
+      "locked_at": "2026-10-16T12:45:00Z",
+      "revisions": 1,
+      "finished": false,
+      "summary": {
+        "week_start": "2026-11-09",
+        "mode": "perfect",
+        "locked": true,
+        "revisions": 1,
+        "in_progress": true,
+        "kept": false,
+        "counted": 12,
+        "kept_count": 3,
+        "envelopes": [
+          {
+            "envelope_type": "goal",
+            "envelope_id": "1",
+            "title": "Pumpkin patch season",
+            "direction": "floor",
+            "intended_minutes": 180,
+            "original_minutes": 240,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 3h, did 0h. 3h short."
+          },
+          {
+            "envelope_type": "goal",
+            "envelope_id": "2",
+            "title": "Learn the Hollow Inn pie",
+            "direction": "floor",
+            "intended_minutes": 75,
+            "original_minutes": 90,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 1.25h, did 0h. 1.25h short."
+          },
+          {
+            "envelope_type": "goal",
+            "envelope_id": "3",
+            "title": "Raised beds",
+            "direction": "floor",
+            "intended_minutes": 405,
+            "original_minutes": 530,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 6.75h, did 0h. 6.75h short."
+          },
+          {
+            "envelope_type": "goal",
+            "envelope_id": "4",
+            "title": "Compost",
+            "direction": "floor",
+            "intended_minutes": 45,
+            "original_minutes": 60,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 0.75h, did 0h. 0.75h short."
+          },
+          {
+            "envelope_type": "habit",
+            "envelope_id": "1",
+            "title": "Saturday farmers market",
+            "direction": "floor",
+            "intended_minutes": 90,
+            "original_minutes": 90,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 1.5h, did 0h. 1.5h short."
+          },
+          {
+            "envelope_type": "habit",
+            "envelope_id": "2",
+            "title": "Call Aunt Dot",
+            "direction": "floor",
+            "intended_minutes": 60,
+            "original_minutes": 60,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 1h, did 0h. 1h short."
+          },
+          {
+            "envelope_type": "habit",
+            "envelope_id": "3",
+            "title": "Morning run",
+            "direction": "floor",
+            "intended_minutes": 60,
+            "original_minutes": 90,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 1h, did 0h. 1h short."
+          },
+          {
+            "envelope_type": "habit",
+            "envelope_id": "4",
+            "title": "Water plants",
+            "direction": "floor",
+            "intended_minutes": 50,
+            "original_minutes": 70,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 0.83h, did 0h. 0.83h short."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "garden",
+            "title": "Garden",
+            "direction": "floor",
+            "intended_minutes": 90,
+            "original_minutes": 120,
+            "did_minutes": 0,
+            "status": "missed",
+            "line": "Set out to do 1.5h, did 0h. 1.5h short."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "hollow",
+            "title": "Maple Hollow",
+            "direction": "ceiling",
+            "intended_minutes": null,
+            "original_minutes": null,
+            "did_minutes": 0,
+            "status": "no_target",
+            "line": "No target; did 0h."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "loose",
+            "title": "Loose ends",
+            "direction": "ceiling",
+            "intended_minutes": null,
+            "original_minutes": null,
+            "did_minutes": 0,
+            "status": "no_target",
+            "line": "No target; did 0h."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "luxe",
+            "title": "Aurelia Luxe rebrand",
+            "direction": "ceiling",
+            "intended_minutes": 1200,
+            "original_minutes": 1200,
+            "did_minutes": 0,
+            "status": "kept",
+            "line": "Set a limit of 20h, did 0h. Kept."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "ops",
+            "title": "Agency ops",
+            "direction": "ceiling",
+            "intended_minutes": 180,
+            "original_minutes": 180,
+            "did_minutes": 0,
+            "status": "kept",
+            "line": "Set a limit of 3h, did 0h. Kept."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "pitch",
+            "title": "Holiday campaign pitch",
+            "direction": "ceiling",
+            "intended_minutes": 480,
+            "original_minutes": 480,
+            "did_minutes": 0,
+            "status": "kept",
+            "line": "Set a limit of 8h, did 0h. Kept."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "quest",
+            "title": "Side quest",
+            "direction": "ceiling",
+            "intended_minutes": null,
+            "original_minutes": null,
+            "did_minutes": 0,
+            "status": "no_target",
+            "line": "No target; did 0h."
+          },
+          {
+            "envelope_type": "project",
+            "envelope_id": "wellness",
+            "title": "Wellness",
+            "direction": "ceiling",
+            "intended_minutes": null,
+            "original_minutes": null,
+            "did_minutes": 0,
+            "status": "no_target",
+            "line": "No target; did 0h."
+          }
+        ],
+        "line": "3 of 12 kept so far on a perfect week. The plan changed 1 time(s) after it was locked."
+      }
+    }
+  }
+}

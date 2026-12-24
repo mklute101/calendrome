@@ -1,0 +1,23 @@
+{
+  "name": "rare-skip-habit-instance",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/46/skip"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "instance": {
+        "id": 46,
+        "habit_id": 4,
+        "scheduled_start": "2026-10-14T11:00:00Z",
+        "scheduled_end": "2026-10-14T11:10:00Z",
+        "status": "SKIPPED",
+        "calendar_event_id": null,
+        "completed_at": null,
+        "time_entry_id": null,
+        "origin": "generated"
+      }
+    }
+  }
+}

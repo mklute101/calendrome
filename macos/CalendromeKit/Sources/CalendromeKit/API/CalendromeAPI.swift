@@ -99,11 +99,19 @@ public struct CalendromeAPI: Sendable {
         body: Data?
     ) async throws -> Response {
         let request = try urlRequest(method: method, path: path, body: body)
+        // A cancelled task sends nothing: a write must not reach the server
+        // after its caller gave up on it.
+        if Task.isCancelled { throw CalendromeAPIError.cancelled }
         let response: HTTPResponse
         do {
             response = try await transport.send(request)
         } catch let error as CalendromeAPIError {
             throw error
+        } catch is CancellationError {
+            throw CalendromeAPIError.cancelled
+        } catch let error as URLError where error.code == .cancelled {
+            // URLSession reports task cancellation as URLError(.cancelled).
+            throw CalendromeAPIError.cancelled
         } catch let error as URLError {
             throw CalendromeAPIError.transport(
                 message: error.localizedDescription,
@@ -184,11 +192,11 @@ public struct CalendromeAPI: Sendable {
         return pairs.isEmpty ? path : path + "?" + pairs.joined(separator: "&")
     }
 
-    private static let queryValueAllowed: CharacterSet = {
-        var set = CharacterSet.alphanumerics
-        set.insert(charactersIn: "-._~:")
-        return set
-    }()
+    /// RFC 3986 unreserved plus ":". ASCII only: `CharacterSet.alphanumerics`
+    /// would let a non-ASCII letter through unencoded.
+    private static let queryValueAllowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:"
+    )
 
     static func encodeQueryValue(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? value

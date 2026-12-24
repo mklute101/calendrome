@@ -1,0 +1,47 @@
+{
+  "name": "rare-move-habit-instance-resize",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/45/move",
+    "body": {
+      "start": "2026-10-16T21:00:00Z",
+      "end": "2026-10-16T21:25:00Z"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "instance": {
+        "id": 45,
+        "habit_id": 4,
+        "scheduled_start": "2026-10-13T11:00:00Z",
+        "scheduled_end": "2026-10-13T11:10:00Z",
+        "status": "PLANNED",
+        "calendar_event_id": null,
+        "completed_at": null,
+        "time_entry_id": 129,
+        "origin": "generated"
+      },
+      "entry": {
+        "id": 129,
+        "task_id": null,
+        "project_id": "garden",
+        "goal_id": null,
+        "start_at": "2026-10-16T21:00:00Z",
+        "end_at": "2026-10-16T21:25:00Z",
+        "actual_minutes": null,
+        "status": "UNCONFIRMED",
+        "confirmed_at": null,
+        "source": "habit",
+        "external_id": null,
+        "is_meeting": 0,
+        "synced_at": null,
+        "harvest_entry_id": null,
+        "notes": "Water plants",
+        "feeds_time_entry_id": null,
+        "created_at": "2026-10-16T12:45:00Z",
+        "updated_at": "2026-10-16T12:45:00Z"
+      }
+    }
+  }
+}

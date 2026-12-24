@@ -1,0 +1,19 @@
+{
+  "name": "error-block-goal-not-found",
+  "request": {
+    "method": "POST",
+    "path": "/api/blocks",
+    "body": {
+      "envelope_type": "goal",
+      "envelope_id": "99999",
+      "start": "2026-10-17T15:00:00Z",
+      "duration_minutes": 30
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": "goal 99999 not found"
+    }
+  }
+}

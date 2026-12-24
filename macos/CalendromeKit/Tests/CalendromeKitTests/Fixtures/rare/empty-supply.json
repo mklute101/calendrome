@@ -1,0 +1,36 @@
+{
+  "name": "empty-supply",
+  "request": {
+    "method": "GET",
+    "path": "/api/supply?week=2026-10-12"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "by_category": [
+        {
+          "category_id": "work",
+          "window_minutes": 2400,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 0,
+          "supply_minutes": 2400
+        },
+        {
+          "category_id": "personal",
+          "window_minutes": 1680,
+          "event_minutes": 0,
+          "blocked_minutes": 0,
+          "opened_minutes": 0,
+          "scheduled_outside_minutes": 0,
+          "supply_minutes": 1680
+        }
+      ],
+      "total_supply_minutes": 4080,
+      "assigned_minutes": 0,
+      "to_be_assigned_minutes": 4080
+    }
+  }
+}

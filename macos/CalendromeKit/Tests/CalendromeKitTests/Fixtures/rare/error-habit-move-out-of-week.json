@@ -1,0 +1,16 @@
+{
+  "name": "error-habit-move-out-of-week",
+  "request": {
+    "method": "POST",
+    "path": "/api/habit-instances/48/move",
+    "body": {
+      "start": "2026-10-20T11:00:00Z"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "cannot move habit_instance 48 out of its week (2026-10-12): leaving the week is a skip, not a move"
+    }
+  }
+}

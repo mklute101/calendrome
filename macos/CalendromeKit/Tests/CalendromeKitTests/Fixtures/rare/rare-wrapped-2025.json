@@ -1,0 +1,369 @@
+{
+  "name": "rare-wrapped-2025",
+  "request": {
+    "method": "GET",
+    "path": "/api/wrapped?year=2025"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "year": 2025,
+      "generated_at": "2026-10-16T12:45:00Z",
+      "category_id": null,
+      "deck": [
+        "intro",
+        "top_projects",
+        "archetype",
+        "shape",
+        "deep_hour",
+        "got_away",
+        "roast",
+        "outro"
+      ],
+      "totals": {
+        "work_minutes": 1000,
+        "meeting_minutes": 0,
+        "goal_minutes": 0,
+        "habit_minutes": 0,
+        "tracked_minutes": 1000,
+        "worked_days": 6,
+        "entries": 20,
+        "first_day": "2025-03-03",
+        "last_day": "2025-03-23"
+      },
+      "top_projects": {
+        "total_minutes": 1000,
+        "projects": [
+          {
+            "project_id": "luxe",
+            "name": "Aurelia Luxe rebrand",
+            "color": "#c2410c",
+            "minutes": 550,
+            "meeting_minutes": 0,
+            "share": 0.55
+          },
+          {
+            "project_id": "pitch",
+            "name": "Holiday campaign pitch",
+            "color": "#b91c1c",
+            "minutes": 450,
+            "meeting_minutes": 0,
+            "share": 0.45
+          }
+        ]
+      },
+      "archetype": {
+        "letters": "ILDM",
+        "axes": {
+          "planning": {
+            "letter": "I",
+            "placement_share": 0,
+            "placement_minutes": 0,
+            "manual_minutes": 1000
+          },
+          "chronotype": {
+            "letter": "L",
+            "median_start_hour": 11
+          },
+          "estimate": {
+            "letter": "D",
+            "ratio": 3.7,
+            "tasks": 6,
+            "estimated_minutes": 270,
+            "actual_minutes": 1000
+          },
+          "focus": {
+            "letter": "M",
+            "mean_projects_per_day": 1,
+            "worked_days": 6
+          }
+        }
+      },
+      "shape": {
+        "weeks": [
+          {
+            "week_start": "2024-12-30",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-01-06",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-01-13",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-01-20",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-01-27",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-02-03",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-02-10",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-02-17",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-02-24",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-03-03",
+            "minutes": 400
+          },
+          {
+            "week_start": "2025-03-10",
+            "minutes": 300
+          },
+          {
+            "week_start": "2025-03-17",
+            "minutes": 300
+          },
+          {
+            "week_start": "2025-03-24",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-03-31",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-04-07",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-04-14",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-04-21",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-04-28",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-05-05",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-05-12",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-05-19",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-05-26",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-06-02",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-06-09",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-06-16",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-06-23",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-06-30",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-07-07",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-07-14",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-07-21",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-07-28",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-08-04",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-08-11",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-08-18",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-08-25",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-09-01",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-09-08",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-09-15",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-09-22",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-09-29",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-10-06",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-10-13",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-10-20",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-10-27",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-11-03",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-11-10",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-11-17",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-11-24",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-12-01",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-12-08",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-12-15",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-12-22",
+            "minutes": 0
+          },
+          {
+            "week_start": "2025-12-29",
+            "minutes": 0
+          }
+        ],
+        "peak": {
+          "week_start": "2025-03-03",
+          "minutes": 400
+        },
+        "quietest": {
+          "week_start": "2025-03-24",
+          "minutes": 0
+        },
+        "zero_weeks": 41,
+        "longest_run_weeks": 3
+      },
+      "deep_hour": {
+        "by_hour": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          100,
+          200,
+          100,
+          200,
+          100,
+          200,
+          50,
+          0,
+          50,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "peak_hour": 9,
+        "peak_minutes": 200,
+        "peak_share": 0.2,
+        "morning_share": 0.6
+      },
+      "got_away": {
+        "task_id": 34,
+        "title": "LUXE: archive pass 1",
+        "project_id": "luxe",
+        "sessions": 5,
+        "minutes": 250,
+        "estimate_minutes": 20,
+        "ratio": 12.5,
+        "first_session": "2025-03-03",
+        "last_session": "2025-03-03",
+        "span_days": 0,
+        "runner_up": {
+          "title": "LUXE: archive pass 2",
+          "sessions": 3
+        }
+      },
+      "habits": null,
+      "goals": null,
+      "weeks_kept": null,
+      "agents": null,
+      "roast": {
+        "kind": "estimate_miss",
+        "title": "LUXE: archive pass 1",
+        "count": 12.5,
+        "minutes": 250,
+        "project_id": "luxe"
+      }
+    }
+  }
+}

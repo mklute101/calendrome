@@ -1,0 +1,27 @@
+{
+  "name": "rare-complete-unplaced-task",
+  "request": {
+    "method": "POST",
+    "path": "/api/tasks/28/complete"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "task": {
+        "id": 28,
+        "project_id": "loose",
+        "title": "LOOSE: file the co-op paperwork",
+        "notes": "Line one\nLine two: \"quoted\", café, 50% — done",
+        "priority": "CRITICAL",
+        "status": "COMPLETE",
+        "duration_minutes": 95,
+        "due": "2026-10-13",
+        "snooze_until": null,
+        "depends_on": null,
+        "created_at": "2026-10-16T12:45:00Z",
+        "updated_at": "2026-10-16T12:45:00Z",
+        "actor": "human"
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "error-assign-fractional",
+  "request": {
+    "method": "POST",
+    "path": "/api/assign",
+    "body": {
+      "envelope_type": "project",
+      "envelope_id": "ops",
+      "week": "2026-10-12",
+      "minutes": 90.5
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "minutes must be a non-negative integer or null, got: 90.5"
+    }
+  }
+}

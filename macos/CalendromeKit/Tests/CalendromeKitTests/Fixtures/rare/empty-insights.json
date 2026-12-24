@@ -1,0 +1,163 @@
+{
+  "name": "empty-insights",
+  "request": {
+    "method": "GET",
+    "path": "/api/insights?week=2026-10-12&weeks=6"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "week_start": "2026-10-12",
+      "supply": {
+        "week_start": "2026-10-12",
+        "by_category": [
+          {
+            "category_id": "work",
+            "window_minutes": 2400,
+            "event_minutes": 0,
+            "blocked_minutes": 0,
+            "opened_minutes": 0,
+            "scheduled_outside_minutes": 0,
+            "supply_minutes": 2400
+          },
+          {
+            "category_id": "personal",
+            "window_minutes": 1680,
+            "event_minutes": 0,
+            "blocked_minutes": 0,
+            "opened_minutes": 0,
+            "scheduled_outside_minutes": 0,
+            "supply_minutes": 1680
+          }
+        ],
+        "total_supply_minutes": 4080,
+        "assigned_minutes": 0,
+        "to_be_assigned_minutes": 4080
+      },
+      "envelopes": [],
+      "goals": [],
+      "habits": [],
+      "trend": {
+        "weeks": [
+          "2026-09-07",
+          "2026-09-14",
+          "2026-09-21",
+          "2026-09-28",
+          "2026-10-05",
+          "2026-10-12"
+        ],
+        "projects": [],
+        "totals": [
+          {
+            "week_start": "2026-09-07",
+            "supply": 4080,
+            "assigned": 0,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-09-14",
+            "supply": 4080,
+            "assigned": 0,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-09-21",
+            "supply": 4080,
+            "assigned": 0,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-09-28",
+            "supply": 4080,
+            "assigned": 0,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-10-05",
+            "supply": 4080,
+            "assigned": 0,
+            "confirmed": 0,
+            "scheduled": 0
+          },
+          {
+            "week_start": "2026-10-12",
+            "supply": 4080,
+            "assigned": 0,
+            "confirmed": 0,
+            "scheduled": 0
+          }
+        ]
+      },
+      "lookahead": {
+        "now": "2026-10-16T12:45:00Z",
+        "in_week": true,
+        "remaining": [],
+        "remaining_scheduled_minutes": 0,
+        "remaining_meeting_minutes": 0,
+        "remaining_supply_minutes": 975,
+        "remaining_supply_by_category": {
+          "work": 255,
+          "personal": 720
+        },
+        "headroom_minutes": 975,
+        "days": [
+          {
+            "date": "2026-10-16",
+            "open_minutes": 495,
+            "open_by_category": {
+              "work": 255,
+              "personal": 240
+            },
+            "scheduled_minutes": 0,
+            "meeting_minutes": 0,
+            "headroom_minutes": 495,
+            "overbooked_minutes": 0,
+            "entries": []
+          },
+          {
+            "date": "2026-10-17",
+            "open_minutes": 240,
+            "open_by_category": {
+              "work": 0,
+              "personal": 240
+            },
+            "scheduled_minutes": 0,
+            "meeting_minutes": 0,
+            "headroom_minutes": 240,
+            "overbooked_minutes": 0,
+            "entries": []
+          },
+          {
+            "date": "2026-10-18",
+            "open_minutes": 240,
+            "open_by_category": {
+              "work": 0,
+              "personal": 240
+            },
+            "scheduled_minutes": 0,
+            "meeting_minutes": 0,
+            "headroom_minutes": 240,
+            "overbooked_minutes": 0,
+            "entries": []
+          }
+        ],
+        "awaiting_review": {
+          "count": 0,
+          "minutes": 0
+        },
+        "due_unplaced": [],
+        "asks": [],
+        "at_risk": {
+          "overbooked_days": [],
+          "unmet_ask_minutes": 0,
+          "placeable_headroom_minutes": 975,
+          "ask_shortfall_minutes": 0
+        }
+      }
+    }
+  }
+}

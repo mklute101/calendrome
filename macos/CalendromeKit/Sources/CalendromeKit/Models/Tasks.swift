@@ -166,7 +166,10 @@ public struct TasksPayload: Codable, Sendable, Hashable {
 }
 
 /// A due agent task: the task plus the placement that makes it due (src/agent-tasks.ts).
-public struct DueAgentTask: Codable, Sendable, Hashable, Identifiable {
+/// One row per placement, so a task placed twice appears twice with the same
+/// `id`. Not `Identifiable` for that reason: key lists on `timeEntryID`.
+public struct DueAgentTask: Codable, Sendable, Hashable {
+    /// The task's id. Not unique within the payload.
     public var id: Int
     public var projectID: String
     public var title: String

@@ -16,6 +16,11 @@ enum Live {
     static let enabled = url != nil
     static let writesEnabled = enabled && env["CALENDROME_LIVE_WRITES"] == "1"
     static let week = env["CALENDROME_LIVE_WEEK"] ?? "2026-10-12"
+    /// Mondays swept by `everyWeek`: the demo week, a finished one, an
+    /// empty future one, and one long before any data. Override with
+    /// CALENDROME_LIVE_WEEKS=2026-10-12,2026-09-28.
+    static let weeks: [String] = env["CALENDROME_LIVE_WEEKS"]?.split(separator: ",").map(String.init)
+        ?? ["2026-10-12", "2026-09-28", "2026-11-09", "2019-01-07"]
 
     static func api() throws -> CalendromeAPI {
         let url = try #require(url)
@@ -59,7 +64,10 @@ struct LiveTests {
             let slice = try await api.fetchWrapped(year: wrapped.year, category: category.id)
             #expect(slice.categoryID == category.id)
         }
-        _ = try await api.fetchAgentTasks()
+        let due = try await api.fetchAgentTasks()
+        // An offset-stamped bound survives the query string (a raw "+" would arrive as a space and 400).
+        let bounded = try await api.fetchAgentTasks(since: "2000-01-01T00:00:00+02:00", until: "2100-01-01T00:00:00-04:00")
+        #expect(bounded.tasks.count >= due.tasks.count)
         let runs = try await api.fetchAgentRuns()
         let open = try await api.fetchAgentRuns(reviewOpen: true)
         #expect(open.runs.count == runs.counts.reviewOpen)
@@ -72,14 +80,82 @@ struct LiveTests {
         #expect(projects.allSatisfy { !$0.id.isEmpty })
     }
 
-    @Test("server errors arrive typed")
+    @Test("every week-scoped route decodes for each week", arguments: Live.weeks)
+    func everyWeek(_ week: String) async throws {
+        let api = try Live.api()
+        let payload = try await api.fetchWeek(start: week)
+        #expect(payload.start == week)
+        #expect(try await api.fetchEnvelopes(week: week).envelopes == payload.envelopes)
+        #expect(try await api.fetchSupply(week: week) == payload.supply)
+        #expect(try await api.fetchMoves(week: week).week == week)
+        let plan = try await api.fetchWeekPlan(week: week)
+        #expect(plan.week == week)
+        #expect(plan.factor(for: plan.mode) != nil)
+        for length in [1, 6, 12] {
+            let insights = try await api.fetchInsights(week: week, weeks: length)
+            #expect(insights.weekStart == week)
+            #expect(insights.trend.weeks.count == length)
+            #expect(insights.trend.weeks.last == week)
+        }
+        // Nothing this build does not know, in any week.
+        #expect(!payload.placements.contains { $0.status.isUnknown })
+        #expect(!payload.habitInstances.contains { $0.status.isUnknown || $0.origin.isUnknown })
+        #expect(!payload.goals.contains { $0.progress.status.isUnknown || $0.progress.flavor.isUnknown })
+        #expect(!payload.envelopes.contains { $0.funding.isUnknown || $0.direction?.isUnknown == true })
+        #expect(!plan.summary.envelopes.contains { $0.status.isUnknown })
+        #expect(!plan.mode.isUnknown)
+        // Every timeline timestamp is an instant the client can place.
+        #expect(payload.placements.allSatisfy { $0.startAtDate != nil && $0.endAtDate != nil })
+        #expect(payload.habitInstances.allSatisfy { $0.startAtDate != nil && $0.endAtDate != nil })
+        #expect(payload.timeLogs.allSatisfy { $0.startedAtDate != nil && $0.stoppedAtDate != nil })
+        #expect(payload.calendarEvents.allSatisfy { $0.startDate != nil && $0.endDate != nil })
+        #expect(payload.availability.allSatisfy { $0.startDate != nil && $0.endDate != nil })
+        #expect(payload.agentLaneItems.allSatisfy { $0.startAtDate != nil && $0.endAtDate != nil })
+    }
+
+    @Test("wrapped decodes for every year with data and every category view")
+    func wrappedYearsAndViews() async throws {
+        let api = try Live.api()
+        let categories = try await api.fetchCategories()
+        for year in 2023...2026 {
+            // "All" (no category) plus one slice per category, as the SPA's view toggle sends.
+            for category in [nil] + categories.map({ Optional($0.id) }) {
+                let wrapped = try await api.fetchWrapped(year: year, category: category)
+                #expect(wrapped.year == year)
+                #expect(wrapped.categoryID == category)
+                #expect(!wrapped.deck.contains { $0.isUnknown })
+                #expect(wrapped.roast?.kind.isUnknown != true)
+            }
+        }
+    }
+
+    @Test("server errors arrive typed: 400, 404 and 409 through the real transport")
     func liveErrors() async throws {
         let api = try Live.api()
-        let error = await #expect(throws: CalendromeAPIError.self) {
+        let badQuery = await #expect(throws: CalendromeAPIError.self) {
             _ = try await api.fetchEnvelopes(week: "2026-10-13") // a Tuesday
         }
-        #expect(error?.status == 400)
-        #expect(error?.message.contains("must be a Monday") == true)
+        #expect(badQuery?.status == 400)
+        #expect(badQuery?.message.contains("must be a Monday") == true)
+
+        let badBody = await #expect(throws: CalendromeAPIError.self) {
+            _ = try await api.post("/api/week-lock", body: [String: String](), as: WeekLockResult.self)
+        }
+        #expect(badBody == .http(status: 400, message: "body requires week (string)"))
+
+        let missing = await #expect(throws: CalendromeAPIError.self) {
+            _ = try await api.completeTask(id: 99_999_999)
+        }
+        #expect(missing?.isNotFound == true)
+        #expect(missing?.message.contains("not found") == true)
+
+        // A week long over refuses the lock: a domain guard, 409, and nothing is written.
+        let guarded = await #expect(throws: CalendromeAPIError.self) {
+            _ = try await api.lockWeek(week: "2019-01-07")
+        }
+        #expect(guarded?.isConflict == true)
+        #expect(guarded?.message.contains("is over") == true)
+        #expect(guarded?.isServerUnreachable == false)
     }
 
     @Test("freshness: the stamp is stable across reads")
@@ -117,5 +193,32 @@ struct LiveTests {
             _ = try await api.skipPlacement(id: placed.entry.id)
         }
         #expect(error?.isNotFound == true)
+    }
+
+    @Test("a running poller hears a write, then goes quiet after stop()", .enabled(if: Live.writesEnabled))
+    func livePoller() async throws {
+        let api = try Live.api()
+        let project = try #require(try await api.fetchProjects().first)
+        _ = try await api.fetchWeek(start: Live.week) // materialize habits before the baseline
+        let poller = FreshnessPoller(api: api, interval: .milliseconds(50))
+        let stream = await poller.events()
+        let log = EventLog()
+        let drain = Task { for await event in stream { await log.append(event) } }
+        await poller.start()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await log.events == [.reachability(true)]) // baseline only: reads do not signal
+
+        let start = "\(Live.week)T04:00:00Z"
+        let placed = try await api.placeBlock(
+            envelopeType: .project, envelopeID: project.id, start: start, durationMinutes: 15)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await log.changes.count == 1)
+
+        await poller.stop()
+        _ = try await api.skipPlacement(id: placed.entry.id) // a write nobody is polling for
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await log.changes.count == 1)
+        #expect(await poller.isReachable == true)
+        drain.cancel()
     }
 }

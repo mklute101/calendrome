@@ -1,0 +1,13 @@
+{
+  "name": "error-week-bad-start",
+  "request": {
+    "method": "GET",
+    "path": "/api/week?start=12-10-2026"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": "start param required (YYYY-MM-DD)"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "empty-categories",
+  "request": {
+    "method": "GET",
+    "path": "/api/categories"
+  },
+  "response": {
+    "status": 200,
+    "body": [
+      {
+        "id": "work",
+        "name": "Work",
+        "display_order": 0,
+        "default_window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": "09:00",
+          "end": "17:00"
+        },
+        "timezone": "UTC",
+        "created_at": "2026-12-24T17:18:50Z"
+      },
+      {
+        "id": "personal",
+        "name": "Personal",
+        "display_order": 1,
+        "default_window": {
+          "days": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "start": "18:00",
+          "end": "22:00"
+        },
+        "timezone": "UTC",
+        "created_at": "2026-12-24T17:18:50Z"
+      }
+    ]
+  }
+}
