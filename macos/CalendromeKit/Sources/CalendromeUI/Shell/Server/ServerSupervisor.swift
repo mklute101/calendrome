@@ -48,6 +48,8 @@ public final class ServerSupervisor: ServerSupervising {
 
     public private(set) var state: SupervisorState = .idle
     public private(set) var didSpawn = false
+    /// True once a spawn was tried this run: there is a log to show.
+    public private(set) var didAttemptSpawn = false
     /// The node the last spawn used, for Settings.
     public private(set) var nodePath: String?
 
@@ -84,6 +86,13 @@ public final class ServerSupervisor: ServerSupervising {
     public var logURL: URL {
         let port = context?.endpoint.port ?? CalendromeAPI.defaultPort
         return FileManager.default.temporaryDirectory.appending(path: "calendrome-server-\(port).log")
+    }
+
+    /// Puts the supervisor in a state without probing: snapshots and tests.
+    public func preview(_ state: SupervisorState, node: String? = nil) {
+        self.state = state
+        nodePath = node
+        if case .failed(.exited) = state { didAttemptSpawn = true }
     }
 
     // MARK: ServerSupervising
@@ -139,6 +148,7 @@ public final class ServerSupervisor: ServerSupervising {
     private func spawn(_ request: ServerSpawnRequest, endpoint: ServerEndpoint, context: AppContext) async {
         state = .starting
         nodePath = request.node.path
+        didAttemptSpawn = true
         let pid: Int32
         do {
             pid = try environment.spawn(request)
@@ -291,7 +301,7 @@ enum LiveServerIO {
         if let raw = ProcessInfo.processInfo.environment["CALENDROME_NODE"], files.isExecutableFile(atPath: raw) {
             return URL(fileURLWithPath: raw)
         }
-        if let path = await shellNode(), files.isExecutableFile(atPath: path) {
+        if let path = await shellWhich("node"), files.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
         let home = NSHomeDirectory()
@@ -301,14 +311,27 @@ enum LiveServerIO {
             .map { URL(fileURLWithPath: $0) }
     }
 
-    /// `$SHELL -ilc 'command -v node'`, five seconds at most.
-    private static func shellNode() async -> String? {
+    /// Where the terminal's command lives: an absolute path as it is,
+    /// else the login shell's answer for its first word.
+    static func locateCommand(_ line: String) async -> String? {
+        guard let name = line.split(separator: " ").first.map(String.init),
+              name.allSatisfy({ $0.isLetter || $0.isNumber || "._/-~".contains($0) })
+        else { return nil }
+        if name.hasPrefix("/") || name.hasPrefix("~") {
+            let path = (name as NSString).expandingTildeInPath
+            return FileManager.default.isExecutableFile(atPath: path) ? path : nil
+        }
+        return await shellWhich(name)
+    }
+
+    /// `$SHELL -ilc 'command -v <name>'`, five seconds at most.
+    static func shellWhich(_ name: String) async -> String? {
         await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: shell)
-                process.arguments = ["-ilc", "command -v node"]
+                process.arguments = ["-ilc", "command -v \(name)"]
                 let pipe = Pipe()
                 process.standardOutput = pipe
                 process.standardError = FileHandle.nullDevice
@@ -322,7 +345,7 @@ enum LiveServerIO {
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 killer.cancel()
-                continuation.resume(returning: NodeLocator.parse(shellOutput: String(decoding: data, as: UTF8.self)))
+                continuation.resume(returning: NodeLocator.parse(shellOutput: String(decoding: data, as: UTF8.self), command: name))
             }
         }
     }

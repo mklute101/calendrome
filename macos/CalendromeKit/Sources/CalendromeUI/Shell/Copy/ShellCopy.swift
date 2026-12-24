@@ -12,6 +12,9 @@ public enum ShellCopy {
     public enum Server {
         public static let checking = "Looking for the calendrome server…"
         public static let starting = "Starting the calendrome server…"
+        public static let checkingShort = "Looking for the server…"
+        public static let startingShort = "Starting the server…"
+        public static func connecting(_ url: String) -> String { "Connecting to \(url)…" }
         public static let connected = "Server connected"
         public static let offline = "Server offline"
         public static let startedHere = "Server started by Calendrome"

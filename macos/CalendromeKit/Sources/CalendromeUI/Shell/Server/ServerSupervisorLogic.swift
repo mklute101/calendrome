@@ -218,11 +218,11 @@ public enum ServerSupervisorLogic {
 public enum NodeLocator {
     /// The line of a login shell's `command -v node` output that is a
     /// path: rc files may print anything before it.
-    public static func parse(shellOutput: String) -> String? {
+    public static func parse(shellOutput: String, command: String = "node") -> String? {
         shellOutput
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .last { $0.hasPrefix("/") && $0.hasSuffix("/node") }
+            .last { $0.hasPrefix("/") && $0.hasSuffix("/" + command) }
     }
 
     /// Where node usually lives when the shell cannot say.
