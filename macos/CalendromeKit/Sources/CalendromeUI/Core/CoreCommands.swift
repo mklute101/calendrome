@@ -15,6 +15,7 @@ enum FeatureRegistry {
         ViewsFeature.register(in: context)
         ShellFeature.register(in: context)
         TerminalFeature.register(in: context)
+        WidgetsFeature.register(in: context)
     }
 }
 

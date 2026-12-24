@@ -17,9 +17,9 @@ public struct NowNextWidgetView: View {
             HStack(alignment: .top, spacing: 14) {
                 headline(theme)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if size != .small {
+                if size != .small, let next = model.following {
                     Rectangle().fill(theme.color(.borderSoft)).frame(width: 1)
-                    following(theme)
+                    following(next, theme)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
@@ -78,51 +78,33 @@ public struct NowNextWidgetView: View {
 
     // MARK: The block after it (medium and up)
 
-    @ViewBuilder private func following(_ theme: WidgetTheme) -> some View {
+    @ViewBuilder private func following(_ next: WidgetBlockRow, _ theme: WidgetTheme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Eyebrow(text: model.state == .current ? Copy.Widget.upNext : Copy.Widget.upNext, color: theme.color(.textMuted))
-                .opacity(model.following == nil ? 0 : 1)
-            if let next = model.following {
-                HStack(alignment: .top, spacing: 8) {
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(theme.color(hex: next.color))
-                        .frame(width: 3)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(next.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(theme.color(.text))
-                            .lineLimit(2)
-                        Text(next.timeRange)
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.color(.text2))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text(dayAndDuration(next))
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.color(.textMuted))
-                            .lineLimit(1)
-                    }
+            Eyebrow(text: model.state == .free ? Copy.Widget.upNext : Copy.Widget.then, color: theme.color(.textMuted))
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(theme.color(hex: next.color))
+                    .frame(width: 3)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(next.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.color(.text))
+                        .lineLimit(2)
+                    Text(next.timeRange)
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.color(.text2))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(model.followingMeta ?? next.duration)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.color(.textMuted))
+                        .lineLimit(1)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
-            } else {
-                Spacer(minLength: 0)
-                Text(model.state == .noData ? "" : Copy.Widget.nothingElseToday)
-                    .font(.system(size: 12))
-                    .foregroundStyle(theme.color(.textMuted))
-                Spacer(minLength: 0)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
         }
-    }
-
-    /// "1h 30m", or "Sat · 1h 30m" when the block is on another day:
-    /// the model's own line carries the day, so read it from there.
-    private func dayAndDuration(_ row: WidgetBlockRow) -> String {
-        guard let line = model.followingLine, !line.hasPrefix("Then "),
-              let day = line.split(separator: ",").last?.split(separator: " ").first
-        else { return row.duration }
-        return "\(day) · \(row.duration)"
     }
 }
 

@@ -20,6 +20,7 @@ extension Copy {
         // Now & Next
         public static let now = "Now"
         public static let upNext = "Up next"
+        public static let then = "Then"
         public static let free = "Free"
         public static let nothingElseToday = "Nothing else today"
         public static let nothingScheduled = "Nothing scheduled"
@@ -28,6 +29,7 @@ extension Copy {
         public static func at(_ time: String) -> String { "at \(time)" }
         public static func thenLine(_ title: String, _ time: String) -> String { "Then \(title) at \(time)" }
         public static func laterLine(_ title: String, _ day: String, _ time: String) -> String { "\(title), \(day) \(time)" }
+        public static func dayAndDuration(_ day: String, _ duration: String) -> String { "\(day) · \(duration)" }
         public static func range(_ start: String, _ end: String) -> String { "\(start) – \(end)" }
 
         // Today
@@ -38,6 +40,11 @@ extension Copy {
 
         // Budgets
         public static let budgets = "Budgets"
+        public static let snoozed = "snoozed"
+
+        // Control Center
+        public static let controlName = "Open Week"
+        public static let controlDescription = "Opens this week in Calendrome."
 
         // No data
         public static let openTitle = "Open Calendrome"
@@ -83,6 +90,9 @@ extension Copy {
         public static func meetingNotCompletable(_ title: String) -> String { "“\(title)” is a meeting: confirm it from the week." }
         public static func alreadyConfirmed(_ title: String) -> String { "“\(title)” is already confirmed." }
         public static func unreachable(_ url: String) -> String { "The Calendrome server at \(url) is not answering." }
+        public static let notFound = "That is no longer on the list."
+        public static func completed(_ title: String) -> String { "“\(title)” is done." }
+        public static let planUnavailable = "The Calendrome terminal is not available."
         public static let planStarted = "Planning session started in the Calendrome terminal."
         public static func focusSet(_ view: String) -> String { "Calendrome shows \(view)." }
         public static let focusWork = "work only"

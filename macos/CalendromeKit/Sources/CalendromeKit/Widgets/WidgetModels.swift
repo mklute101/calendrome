@@ -75,6 +75,8 @@ public struct NowNextWidgetModel: Sendable, Hashable {
     public var following: WidgetBlockRow?
     /// "Then LUXE: handoff notes at 1:00 PM", "Standup, Mon 9:00 AM"
     public var followingLine: String?
+    /// Under the following block: "1h 30m", or "Sat · 1h 30m" on another day.
+    public var followingMeta: String?
     public var link: String
 
     public init(data: WidgetData?, view: CategoryView = .work, now: Date, zone: ViewerZone = .current) {
@@ -103,6 +105,12 @@ public struct NowNextWidgetModel: Sendable, Hashable {
                 ? Copy.Widget.thenLine(block.title, time)
                 : Copy.Widget.laterLine(block.title, Format.dayName(day), time)
         }
+        func meta(_ block: NowPlaying.Block?) -> String? {
+            guard let block else { return nil }
+            let length = Format.duration(block.durationMinutes)
+            let day = zone.localISODate(block.start)
+            return day == zone.localISODate(now) ? length : Copy.Widget.dayAndDuration(Format.dayName(day), length)
+        }
         if let current = playing.current {
             state = .current
             eyebrow = Copy.Widget.now
@@ -114,6 +122,7 @@ public struct NowNextWidgetModel: Sendable, Hashable {
             primary = row(current)
             following = row(playing.next)
             followingLine = line(playing.next)
+            followingMeta = meta(playing.next)
         } else if let next = playing.next, playing.nextIsToday {
             state = .upNext
             eyebrow = Copy.Widget.upNext
@@ -125,6 +134,7 @@ public struct NowNextWidgetModel: Sendable, Hashable {
             let after = playing.upcoming.first { $0.start > next.start }
             following = row(after)
             followingLine = line(after)
+            followingMeta = meta(after)
         } else {
             state = .free
             eyebrow = Copy.Widget.free
@@ -132,6 +142,7 @@ public struct NowNextWidgetModel: Sendable, Hashable {
                 ? Copy.Widget.nothingElseToday : Copy.Widget.nothingScheduled
             following = row(playing.next)
             followingLine = line(playing.next)
+            followingMeta = meta(playing.next)
         }
     }
 }
@@ -153,7 +164,7 @@ public struct TodayWidgetModel: Sendable, Hashable {
     public static func capacity(_ size: WidgetSize) -> Int {
         switch size {
         case .small: 2
-        case .medium: 3
+        case .medium: 4
         case .large: 8
         }
     }

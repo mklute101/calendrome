@@ -175,14 +175,18 @@ private struct DemoServer: HTTPTransport {
 
     @Test func todayKeepsTheRowsAheadWhenRoomIsShort() async throws {
         let data = try await data()
-        let morning = TodayWidgetModel(data: data, now: try date("2026-10-16T12:45:00Z"), zone: zone, size: .medium)
-        #expect(morning.rows.count == 3)
+        let morning = TodayWidgetModel(data: data, now: try date("2026-10-16T12:45:00Z"), zone: zone, size: .small)
+        #expect(morning.rows.count == 2)
         #expect(morning.rows.first?.title == "Holiday pitch presentation")
-        #expect(morning.moreText == "+1 more")
-        // 2:45 PM: the first two are over; the window slides but stays full.
-        let afternoon = TodayWidgetModel(data: data, now: try date("2026-10-16T18:45:00Z"), zone: zone, size: .medium)
-        #expect(afternoon.rows.map(\.title) == ["LUXE: handoff notes", "OPS: timesheets", "Review: PITCH: proofread deck"])
-        #expect(afternoon.rows.map(\.phase) == [.past, .current, .upcoming])
+        #expect(morning.moreText == "+2 more")
+        // The medium family holds the whole of this day.
+        let medium = TodayWidgetModel(data: data, now: try date("2026-10-16T12:45:00Z"), zone: zone, size: .medium)
+        #expect(medium.rows.count == 4)
+        #expect(medium.moreText == nil)
+        // 3:15 PM: three are over; the window slides but stays full.
+        let afternoon = TodayWidgetModel(data: data, now: try date("2026-10-16T19:15:00Z"), zone: zone, size: .small)
+        #expect(afternoon.rows.map(\.title) == ["OPS: timesheets", "Review: PITCH: proofread deck"])
+        #expect(afternoon.rows.map(\.phase) == [.past, .current])
         #expect(afternoon.moreText == nil)
     }
 
