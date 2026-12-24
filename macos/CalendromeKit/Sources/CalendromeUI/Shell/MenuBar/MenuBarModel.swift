@@ -11,6 +11,8 @@ public struct MenuBarModel: Sendable, Hashable {
         public var title: String
         /// "2:00 PM – 3:30 PM"
         public var time: String
+        /// "2:00 PM": the agenda's column.
+        public var startTime: String
         /// "25m left", "in 40m", or the length.
         public var detail: String
         public var color: String
@@ -56,7 +58,8 @@ public struct MenuBarModel: Sendable, Hashable {
         }
         func row(_ block: NowPlaying.Block, detail: String) -> Row {
             Row(
-                id: block.id, title: block.title, time: range(block), detail: detail,
+                id: block.id, title: block.title, time: range(block),
+                startTime: Format.time(block.start, zone: zone), detail: detail,
                 color: block.color, kind: block.kind, isConfirmed: block.isConfirmed
             )
         }

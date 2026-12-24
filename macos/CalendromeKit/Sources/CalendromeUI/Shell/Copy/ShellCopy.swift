@@ -96,7 +96,7 @@ extension ShellCopy {
     public enum MenuBar {
         public static let confirm = "Confirm"
         public static let done = "Done"
-        public static let complete = "Complete Task"
+        public static let complete = "Complete"
         public static let skip = "Skip"
         public static func snooze(_ preset: String) -> String { "Snooze: \(preset)" }
         public static let snoozeMenu = "Snooze"

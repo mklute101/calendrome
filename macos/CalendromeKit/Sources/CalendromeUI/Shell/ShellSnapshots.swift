@@ -8,6 +8,9 @@ extension ShellFeature {
     /// A weekday morning inside the demo week, mid-block (Fri 10:20 New York).
     static let midBlock = Date(timeIntervalSince1970: 1_792_154_700 + 95 * 60)
 
+    /// The same Friday at 13:20: inside a placement, so the quick actions show.
+    static let midPlacement = Date(timeIntervalSince1970: 1_792_154_700 + 275 * 60)
+
     public static var snapshots: [SnapshotEntry] {
         menuBarSnapshots + settingsSnapshots + onboardingSnapshots + paletteSnapshots + serverSnapshots
     }
@@ -24,6 +27,11 @@ extension ShellFeature {
             SnapshotEntry(
                 name: "menu-bar", summary: "The menu bar extra's content, work view, in a block", size: size,
                 makeContext: { try AppContext.fixtures(now: midBlock) },
+                prepare: { await $0.store.load([.currentWeek, .tasks]) }
+            ) { _ in framed(MenuBarContentView()) },
+            SnapshotEntry(
+                name: "menu-bar/actions", summary: "The menu bar content inside a placement: confirm, complete, skip, snooze", size: size,
+                makeContext: { try AppContext.fixtures(now: midPlacement) },
                 prepare: { await $0.store.load([.currentWeek, .tasks]) }
             ) { _ in framed(MenuBarContentView()) },
             SnapshotEntry(

@@ -292,7 +292,7 @@ struct MenuBarRow: View {
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 6)
-            Text(row.time).textStyle(TextStyles.taskDuration).lineLimit(1).fixedSize()
+            Text(row.startTime).textStyle(TextStyles.taskDuration).lineLimit(1).fixedSize()
         }
         .frame(height: 20)
         .accessibilityElement(children: .combine)
