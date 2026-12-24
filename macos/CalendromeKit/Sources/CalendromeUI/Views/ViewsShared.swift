@@ -179,15 +179,19 @@ private struct HoverTipSource: ViewModifier {
 
 private struct HoverTipHost: ViewModifier {
     @Environment(\.theme) private var theme
+    /// The tip's own size, measured, so it can be clamped inside the page.
+    @State private var size = CGSize.zero
 
     func body(content: Content) -> some View {
         content.overlayPreferenceValue(HoverTipKey.self) { tip in
             GeometryReader { proxy in
-                ZStack(alignment: .topLeading) {
-                Color.clear
                 if let tip {
                     let rect = proxy[tip.anchor]
-                    let width = proxy.size.width
+                    let half = size.width / 2
+                    let x = min(max(4 + half, rect.midX), max(4 + half, proxy.size.width - 4 - half))
+                    // Above the mark; below it when there is no room.
+                    let above = rect.minY - size.height - 6 >= 0
+                    let y = above ? rect.minY - 6 - size.height / 2 : rect.maxY + 6 + size.height / 2
                     Text(tip.text)
                         .textStyle(TextStyles.insightsFigures, color: .text)
                         .lineLimit(1)
@@ -199,17 +203,12 @@ private struct HoverTipHost: ViewModifier {
                             RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                                 .strokeBorder(theme.color(.border), lineWidth: 1)
                         )
+                        .compositingGroup()
                         .themeShadow(theme.shadowPop)
-                        .alignmentGuide(.leading) { d in
-                            -min(max(4, rect.midX - d.width / 2), max(4, width - d.width - 4))
-                        }
-                        .alignmentGuide(.top) { d in
-                            // Above the mark; below it when there is no room.
-                            rect.minY - d.height - 6 >= 0 ? -(rect.minY - d.height - 6) : -(rect.maxY + 6)
-                        }
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                        .position(x: x, y: y)
+                        .opacity(size == .zero ? 0 : 1)
                         .accessibilityIdentifier("hovertip")
-                        .transition(.opacity)
-                }
                 }
             }
             .allowsHitTesting(false)
