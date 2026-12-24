@@ -63,7 +63,9 @@ public final class PlacementDragCoordinator {
     /// Called when a drag passes or leaves the threshold: the store pauses its poll.
     @ObservationIgnored public var onDraggingChange: (@MainActor (Bool) -> Void)?
 
-    @ObservationIgnored private let zone: ViewerZone
+    /// The viewer's zone for the next drag; `AppContext` keeps it in
+    /// step with the clock's.
+    @ObservationIgnored public var zone: ViewerZone
     @ObservationIgnored private var escapeMonitor: Any?
     @ObservationIgnored private let monitorsEscape: Bool
 

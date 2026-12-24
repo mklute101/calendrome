@@ -192,6 +192,9 @@ public final class NotificationScheduler {
         AppLog.debug("notifications: \(actionID ?? "tap") on \(blockID) -> \(effect)")
         switch effect {
         case .run(let plan):
+            // A destructive action shows its Undo toast where the user
+            // can reach it: the main window, brought forward.
+            if action?.isDestructive == true { showMainWindow() }
             _ = await store.run(plan)
         case .snooze:
             let original = PlannedNotification(

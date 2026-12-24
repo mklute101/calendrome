@@ -26,6 +26,7 @@ public final class AppContext {
     public var supervisor: any ServerSupervising
 
     /// - Parameters:
+    ///   - zone: nil is the system's zone, followed when it changes.
     ///   - transport: nil talks HTTP to `endpoint`; tests and snapshots pass a stub.
     ///   - clockSource: nil reads `CALENDROME_APP_NOW`, else the system clock.
     ///   - registersFeatures: false skips the features' `register` hooks.
@@ -34,7 +35,7 @@ public final class AppContext {
         prefs: Prefs? = nil,
         transport: (any HTTPTransport)? = nil,
         clockSource: ClockSource? = nil,
-        zone: ViewerZone = .current,
+        zone: ViewerZone? = nil,
         poller: FreshnessPoller? = nil,
         monitorsEscape: Bool = true,
         registersFeatures: Bool = true
@@ -54,7 +55,11 @@ public final class AppContext {
             api = CalendromeAPI(baseURL: endpoint.baseURL)
         }
 
-        let clock = AppClock(source: clockSource ?? .environment(options.environment), zone: zone)
+        // No zone given: the system's, followed when it changes.
+        let clock = AppClock(
+            source: clockSource ?? .environment(options.environment), zone: zone ?? .current,
+            followsSystemZone: zone == nil
+        )
         self.clock = clock
         let toasts = ToastCenter()
         self.toasts = toasts
@@ -62,7 +67,7 @@ public final class AppContext {
         self.store = store
         router = AppRouter(store: store, destination: options.destination)
         commands = CommandRegistry()
-        drag = PlacementDragCoordinator(zone: zone, monitorsEscape: monitorsEscape)
+        drag = PlacementDragCoordinator(zone: clock.zone, monitorsEscape: monitorsEscape)
         let layout = WindowLayout(prefs: prefs)
         if options.skipOnboarding { layout.onboardingPresented = false }
         self.layout = layout
@@ -109,6 +114,8 @@ public final class AppContext {
         // A valid drop: Kit plans it, the store runs it.
         drag.onDrop = { [weak self] source, target in self?.drop(source, at: target) }
         router.performCommand = { [weak commands] id in commands?.perform(id) }
+        // A drop is timed in the viewer's zone as it is now.
+        clock.onZoneChange { [weak drag] zone in drag?.zone = zone }
         // The picker is anchored to a slot of the week and grid on screen:
         // when either changes it closes, so a pick can never land in the
         // week the user left.

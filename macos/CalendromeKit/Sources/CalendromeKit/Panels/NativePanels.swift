@@ -26,6 +26,9 @@ extension Copy {
         public static let assignHours = "Assign Hours…"
         public static func assignLabel(_ title: String) -> String { "Assigned hours for \(title)" }
         public static let assignFieldHint = "Hours for this week. Return assigns, Escape cancels."
+        /// A week with nothing in it (the SPA shows a bare grid).
+        public static let emptyWeekHint =
+            "Nothing planned yet. Click a slot to place something, drag a task in, or plan the week with Claude."
         public static let taskPanelNoRoom = "No room for the task panel here. Close the terminal or widen the window."
         /// The assign field held something that is not a number of hours.
         public static func assignRejected(_ text: String) -> String {

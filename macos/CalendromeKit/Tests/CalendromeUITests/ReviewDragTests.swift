@@ -230,3 +230,29 @@ actor DelayRecordingClient: NotificationClient {
         #expect(CommandKeyRouting.isTextEditingChord(KeyboardShortcut(.delete, modifiers: .command)))
     }
 }
+
+@MainActor
+@Suite struct ReviewBackgroundUndoTests {
+    /// Skip deletes a time entry: from a banner it brings the window
+    /// forward, where its Undo toast is.
+    @Test func aSkipFromABannerHappensInFrontOfTheUser() async throws {
+        #expect(NotificationAction.skip.opensApp)
+        #expect(NotificationAction.open.opensApp)
+        #expect(!NotificationAction.confirm.opensApp && !NotificationAction.done.opensApp && !NotificationAction.snooze.opensApp)
+
+        let context = try AppContext.fixtures(registersFeatures: false)
+        context.store.categoryView = .all
+        await context.store.load([.projects, .week, .currentWeek])
+        let scheduler = NotificationScheduler(context: context, client: RecordingNotificationClient(), isLive: false)
+        var shown = 0
+        scheduler.showMainWindow = { shown += 1 }
+        let planned = try #require(scheduler.desired().first { $0.category == .placementStart })
+
+        await scheduler.handle(
+            actionID: NotificationAction.skip.rawValue, blockID: planned.blockID,
+            title: planned.title, body: planned.body, categoryID: planned.category.rawValue
+        )
+        #expect(shown == 1)
+        #expect(context.toasts.toasts.contains { $0.hasUndo })
+    }
+}

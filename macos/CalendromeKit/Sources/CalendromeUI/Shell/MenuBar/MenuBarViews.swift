@@ -63,6 +63,9 @@ public struct MenuBarContentView: View {
         }
         .frame(width: 320)
         .background(theme.color(.surface))
+        // A quick action's result and its Undo, where it was pressed:
+        // the main window may be closed or on another Space.
+        .overlay(alignment: .bottom) { ToastOverlay() }
         .onAppear {
             store.require(.currentWeek)
             if store.tasks.value == nil { Task { await store.load(.tasks) } }

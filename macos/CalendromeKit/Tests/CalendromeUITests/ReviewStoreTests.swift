@@ -155,3 +155,44 @@ import CalendromeKit
         _ = await run.value
     }
 }
+
+@MainActor
+@Suite struct ReviewZoneTests {
+    /// Sunday 2026-10-18 23:30 in New York is already Monday in Berlin.
+    @Test func aSystemZoneChangeMovesTheDayTheWeekAndTheDrag() async throws {
+        let now = try #require(AppContext.demoZone.date("2026-10-19T03:30:00Z"))
+        let context = AppContext(
+            prefs: .ephemeral(), transport: try FixtureTransport(set: "demo"),
+            clockSource: .fixed(now), zone: AppContext.demoZone, monitorsEscape: false, registersFeatures: false
+        )
+        #expect(context.clock.today == "2026-10-18")
+        #expect(context.store.weekStart == "2026-10-12")
+        var seen: [ViewerZone] = []
+        context.clock.onZoneChange { seen.append($0) }
+
+        let berlin = ViewerZone(try #require(TimeZone(identifier: "Europe/Berlin")))
+        context.clock.setZone(berlin)
+        #expect(context.clock.zone == berlin)
+        #expect(context.store.zone == berlin)
+        #expect(context.drag.zone == berlin)
+        #expect(context.clock.today == "2026-10-19")
+        #expect(context.clock.currentMonday == "2026-10-19")
+        // The selection was following the clock: it follows it into the new week.
+        #expect(context.store.weekStart == "2026-10-19")
+        #expect(seen == [berlin])
+        // The same zone again is not a change.
+        context.clock.setZone(berlin)
+        #expect(seen.count == 1)
+    }
+
+    @Test func onlyAContextWithoutAGivenZoneFollowsTheSystem() throws {
+        let pinned = try AppContext.fixtures(registersFeatures: false)
+        #expect(!pinned.clock.followsSystemZone)
+        let live = AppContext(
+            prefs: .ephemeral(), transport: try FixtureTransport(set: "demo"),
+            clockSource: .fixed(AppContext.demoNow), monitorsEscape: false, registersFeatures: false
+        )
+        #expect(live.clock.followsSystemZone)
+        #expect(live.clock.zone == ViewerZone(.current))
+    }
+}

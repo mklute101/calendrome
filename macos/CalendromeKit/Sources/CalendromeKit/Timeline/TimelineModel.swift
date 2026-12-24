@@ -205,6 +205,10 @@ public struct TimelineModel: Sendable, Hashable {
     public var days: [TimelineDay]
     /// Unplaced tasks due this week, in day order.
     public var deadlines: [TimelineDeadline]
+    /// Nothing is drawn on the grid: no block, no agent run, no deadline.
+    public var isEmptyWeek: Bool {
+        deadlines.isEmpty && days.allSatisfy { $0.blocks.isEmpty && $0.lane.isEmpty }
+    }
     /// Shown only when the week has agent work, so a human-only week
     /// keeps its full column width.
     public var showsAgentLane: Bool

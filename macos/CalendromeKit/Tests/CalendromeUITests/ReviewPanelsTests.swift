@@ -248,3 +248,16 @@ import CalendromeKit
         #expect(ShellCopy.Onboarding.setupWhyEmpty.hasPrefix("No projects yet."))
     }
 }
+
+@MainActor
+@Suite struct ReviewEmptyWeekTests {
+    @Test func onlyAWeekWithNothingOnTheGridShowsTheHint() async throws {
+        let context = try AppContext.fixtures()
+        context.store.categoryView = .all
+        await context.store.refetch()
+        #expect(context.store.timelineModel()?.isEmptyWeek == false)
+        let empty = try AppContext.fixtures(set: "empty")
+        await empty.store.refetch()
+        #expect(empty.store.timelineModel()?.isEmptyWeek == true)
+    }
+}

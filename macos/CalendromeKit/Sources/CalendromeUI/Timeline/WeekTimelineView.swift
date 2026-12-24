@@ -106,6 +106,21 @@ struct TimelineWeekView: View {
             }
             .scrollPosition($scroll)
             .frame(width: grid.width, height: viewport)
+            // An empty week says what to do with it. It never takes a
+            // click: the grid under it is where the first block goes.
+            .overlay {
+                if model.isEmptyWeek {
+                    Text(Copy.Native.emptyWeekHint)
+                        .textStyle(TextStyles.empty)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(theme.color(.surface).opacity(0.9), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.radius))
+                        .frame(maxWidth: 360)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("timeline.emptyHint")
+                }
+            }
             // What is on screen: a drag released above or below it cancels.
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: PlacementDragCoordinator.coordinateSpace)

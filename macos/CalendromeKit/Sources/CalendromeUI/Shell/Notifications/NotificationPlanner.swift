@@ -88,8 +88,12 @@ public enum NotificationAction: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// Open brings the app forward; the rest act in the background.
-    public var opensApp: Bool { self == .open }
+    /// Open brings the app forward, and so does Skip: it deletes the
+    /// block's time entry, and its Undo is a toast in the main window.
+    /// Pressed by mistake on a banner (it sits beside Snooze), it must
+    /// not happen out of sight. Confirm, Done and Snooze stay in the
+    /// background.
+    public var opensApp: Bool { self == .open || self == .skip }
     public var isDestructive: Bool { self == .skip }
 }
 

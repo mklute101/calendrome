@@ -78,19 +78,60 @@ public final class AppClock {
     /// The Monday of the week holding `today`.
     public private(set) var currentMonday: String
 
-    public let zone: ViewerZone
+    /// The viewer's zone. With `followsSystemZone` it changes when the
+    /// Mac's does (a flight, "Set time zone automatically"): the app
+    /// lives in the menu bar for days, and the widgets, a separate
+    /// process, already show the new zone.
+    public private(set) var zone: ViewerZone
     public let source: ClockSource
+    public let followsSystemZone: Bool
 
     @ObservationIgnored private var ticker: TimelineClock?
     @ObservationIgnored private var dayObservers: [@MainActor (String) -> Void] = []
+    @ObservationIgnored private var zoneObservers: [@MainActor (ViewerZone) -> Void] = []
+    @ObservationIgnored private var zoneToken: (any NSObjectProtocol)?
 
-    public init(source: ClockSource = .system, zone: ViewerZone = .current) {
+    /// - Parameter followsSystemZone: false pins `zone` (tests, snapshots,
+    ///   the demo's New York).
+    public init(source: ClockSource = .system, zone: ViewerZone = .current, followsSystemZone: Bool = false) {
         self.source = source
         self.zone = zone
+        self.followsSystemZone = followsSystemZone
         let now = source.now()
         self.now = now
         today = zone.localISODate(now)
         currentMonday = zone.monday(of: now)
+        if followsSystemZone {
+            zoneToken = NotificationCenter.default.addObserver(
+                forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    NSTimeZone.resetSystemTimeZone()
+                    self?.setZone(ViewerZone(.current))
+                }
+            }
+        }
+    }
+
+    /// Runs `body` whenever the viewer's zone changes, with the new zone.
+    public func onZoneChange(_ body: @escaping @MainActor (ViewerZone) -> Void) {
+        zoneObservers.append(body)
+    }
+
+    /// The viewer moved to another zone: the same instant is another
+    /// wall-clock time, maybe another day or week. Day observers run
+    /// whether or not the date changed, because every block's position
+    /// did.
+    public func setZone(_ zone: ViewerZone) {
+        guard zone != self.zone else { return }
+        self.zone = zone
+        let date = source.now()
+        now = date
+        today = zone.localISODate(date)
+        let monday = zone.monday(of: date)
+        if monday != currentMonday { currentMonday = monday }
+        for observer in zoneObservers { observer(zone) }
+        for observer in dayObservers { observer(today) }
     }
 
     /// Starts the minute tick. Idempotent.

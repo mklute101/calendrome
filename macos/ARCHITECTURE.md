@@ -354,11 +354,19 @@ palette; onboarding is a sheet. Pane widths and visibility persist in
 `Prefs`.
 
 The remembered pane widths are wishes. `WindowLayout.fit` turns them
-into what the detail column can hold: when task panel and terminal are
-both open in a window too narrow for them, the envelope rail draws as
-its strip, then the terminal narrows (never under 320pt), then the task
-panel (never under 280pt, and not drawn at all while it cannot fit). The
-grid keeps `minGridWidth` (460pt). Nothing is written back to `Prefs`.
+into what the detail column can hold. With a pane open beside the week,
+the envelope rail draws as its strip as soon as the grid would be under
+`comfortableGridWidth` (700pt, about 90pt a day), then the terminal
+narrows towards 320pt to keep the grid that wide. When that is not
+enough the grid shrinks to `minGridWidth` (460pt), and only then does
+the terminal go under 320pt (never under 280pt). The task panel is never
+under 280pt; while it cannot fit it is not drawn, `PaneFit.taskPanelHidden`
+is set and a toast says why. Nothing is written back to `Prefs`.
+
+What belongs to the week on screen goes when it does: `AppStore.onSelectionChange`
+fires on a week, route, layout, category-view or rail change, and the
+place picker, the rail's assign field and cover list and the budget
+page's editors close there.
 
 ## Seeing your work
 
