@@ -54,6 +54,15 @@ hand the folder to Claude in the terminal pane. Details: SHELL.md,
   ("Sign to Run Locally"); the app is not sandboxed because it spawns
   node and a pty.
 
+## Update the copy in Applications from this checkout
+
+```sh
+npm run mac:install     # build, quit the app, swap /Applications/Calendrome.app, reopen
+```
+
+This is the developer's own fast path. Preferences and the database are
+not touched, and only a server the installed app started is stopped.
+
 ## Build and test
 
 ```sh
