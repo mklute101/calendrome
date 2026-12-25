@@ -19,6 +19,7 @@ public struct MainWindowView: View {
 
     public var body: some View {
         @Bindable var layout = layout
+        @Bindable var reports = ShellServices.of(context).reports!
         NavigationSplitView(columnVisibility: sidebarVisibility) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 150, ideal: 180, max: 240)
@@ -28,6 +29,9 @@ public struct MainWindowView: View {
         .frame(minWidth: WindowLayout.minWindowSize.width, minHeight: WindowLayout.minWindowSize.height)
         .sheet(isPresented: $layout.onboardingPresented) {
             OnboardingView().appContext(context)
+        }
+        .sheet(isPresented: $reports.sheetPresented) {
+            ReportProblemSheet().appContext(context)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await store.wake() }
@@ -91,6 +95,10 @@ public struct MainWindowView: View {
         }
         .overlay(alignment: .top) {
             if layout.paletteOpen { CommandPaletteView().padding(.top, 60) }
+        }
+        .overlay(alignment: .top) {
+            // Developer mode only: the one-line bug capture.
+            if ShellServices.of(context).reports.capturePromptOpen { CaptureBugPrompt().padding(.top, 60) }
         }
         .onChange(of: layout.paletteOpen) { _, open in if open { picker.close() } }
         .coordinateSpace(PlacementDragCoordinator.coordinateSpace)

@@ -12,11 +12,47 @@ extension ShellFeature {
     static let midPlacement = Date(timeIntervalSince1970: 1_792_154_700 + 275 * 60)
 
     public static var snapshots: [SnapshotEntry] {
-        menuBarSnapshots + settingsSnapshots + onboardingSnapshots + paletteSnapshots + serverSnapshots
+        menuBarSnapshots + settingsSnapshots + onboardingSnapshots + paletteSnapshots + serverSnapshots + reportSnapshots
     }
 
     private static func framed<Content: View>(_ content: Content) -> some View {
         FramedSnapshot { content }
+    }
+
+    // MARK: Reports
+
+    private static var reportSnapshots: [SnapshotEntry] {
+        let note = "Dragging a block to Thursday lands it an hour late."
+        return [
+            SnapshotEntry(
+                name: "report", summary: "Report a Problem: the sheet, nothing written yet",
+                size: CGSize(width: 520, height: 470), route: .timeline
+            ) { _ in ReportProblemSheet() },
+            SnapshotEntry(
+                name: "report/filled", summary: "Report a Problem: a note, the screenshot box ticked",
+                size: CGSize(width: 520, height: 500), route: .budget
+            ) { _ in ReportProblemSheet(note: note, screenshot: true) },
+            SnapshotEntry(
+                name: "developer/prompt", summary: "Developer mode: the one-line bug capture over the week",
+                size: CGSize(width: 1100, height: 420),
+                prepare: { context in
+                    let reports = ShellServices.of(context).reports!
+                    reports.setDeveloperMode(true)
+                    reports.capturePromptOpen = true
+                }
+            ) { _ in
+                WeekRouteView().overlay(alignment: .top) { CaptureBugPrompt(note: note).padding(.top, 60) }
+            },
+            SnapshotEntry(
+                name: "developer/toast", summary: "Developer mode: the saved-report toast with Reveal and Send to Claude",
+                size: CGSize(width: 520, height: 120),
+                prepare: { context in
+                    context.toasts.show(ShellCopy.Report.saved, actions: [
+                        ToastButton(ShellCopy.Report.reveal) {}, ToastButton(ShellCopy.Report.sendToClaude) {},
+                    ])
+                }
+            ) { _ in ToastOverlay().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing) },
+        ]
     }
 
     // MARK: Menu bar

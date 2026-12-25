@@ -36,6 +36,12 @@ public struct ToastOverlay: View {
                 .textStyle(TextStyles.toastUndo)
                 .accessibilityIdentifier("toast.undo.\(toast.id)")
             }
+            ForEach(toast.actions) { action in
+                Button(action.title) { toasts.perform(action.id, on: toast.id) }
+                    .buttonStyle(.plain)
+                    .textStyle(TextStyles.toastUndo)
+                    .accessibilityIdentifier("toast.action.\(toast.id).\(action.id)")
+            }
             Button {
                 toasts.dismiss(toast.id)
             } label: {

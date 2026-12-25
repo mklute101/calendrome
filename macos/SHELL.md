@@ -60,6 +60,7 @@ variable gets none.
     bin/calendrome-mcp       the MCP launcher, rewritten on every launch
     server-<port>.json       the server this app started: pid, start time, VERSION, database
     claude-connection.json   what Connect did, so Disconnect undoes exactly that
+    reports/                 developer bug captures; only with developer mode on
 
 **Whose server.** The server outlives the app, so ownership is on disk: a
 record counts only while that pid is running with the recorded start time.
@@ -118,11 +119,64 @@ does not open without the MCP server: they say so and open Settings > Claude.
 An unknown state (still looking, a test launch) blocks nothing.
 
 `--script` steps: `onboarding <next|back|skip|show>`, `database <fresh|running|use <path>>`,
-`server <retry|restart|adopt|choose <path>>`, `claude <refresh|connect|replace|disconnect>`;
+`server <retry|restart|adopt|choose <path>>`, `claude <refresh|connect|replace|disconnect>`,
+`report <open|close|capture [note]>`, `developer <on|off>`;
 `expect` keys `onboarding-step`, `server`, `server-db`, `configured-db`, `mismatch`, `owned`,
-`claude-mcp`, `claude-db`, `claude-plugin`, `claude-results`. A `snapshot` taken while the
+`claude-mcp`, `claude-db`, `claude-plugin`, `claude-results`, `developer`, `reports`, `report-sheet`. A `snapshot` taken while the
 onboarding sheet is up shows the window behind it; the steps themselves are `calendrome-snap`
 entries (`onboarding/database*`, `onboarding/claude*`).
+
+## Privacy
+
+The app talks to its own server on 127.0.0.1 and to nothing else: no
+analytics, no crash reporting, no update check. Every other URL in the
+source is a link opened in the user's browser. The one sentence
+(`ShellCopy.privacyLine`, "Calendrome keeps your schedule on this Mac and
+sends nothing to its developer.") is in the About panel, the last
+onboarding step and the report sheet's footer. The Connect Claude Code
+step says the other half: planning conversations, schedule details
+included, are processed by Anthropic under the user's own Claude account.
+
+## Reporting problems (`Reports/`)
+
+Two reporters. Neither sends anything.
+
+**Report a Problem…** (Help menu, palette, Option-Command-R; `help.report`).
+A sheet with one field, a read-only preview of exactly what is included,
+and Open GitHub Issue / Copy Report / Cancel. Open GitHub Issue opens
+`issues/new?title=…&body=…` in the browser; the user reads it there and
+presses Submit. `ProblemReport` builds the text from `ReportFacts`, and
+those are the only facts there are: app version, build and commit
+(`Info.plist`, the bundled `VERSION`), macOS version, Apple Silicon or
+Intel, the route's name, the window size. Each version field is cut down
+to version characters, so a path or a sentence cannot ride in one. The
+link is capped at 6000 bytes: the user's words are cut, never the facts.
+"Also save a screenshot for me to attach" is off by default; ticked, the
+window (photographed before the sheet covered it, held in memory until
+then) is written to the Desktop and revealed in Finder. The app never
+uploads it.
+
+**Developer capture** (off by default). Settings > Server > Developer >
+Developer mode, or `CALENDROME_DEVELOPER=1` for one launch. On, the Help
+menu and the palette gain Capture Bug Report (Control-Command-B;
+`developer.capture`) and Open Reports Folder (`developer.reports`); off,
+those commands are not registered and nothing is written. The keystroke
+photographs the window, then asks for one line (Return saves, Escape
+cancels, empty is fine) and writes:
+
+    <support>/reports/                       0700
+      index.jsonl                            one line per report: timestamp, note, folder, commit
+      <UTC stamp>-<slug>/                    0700, files 0600
+        report.md                            the note, the public facts, week, server state
+        window.png                           the frontmost Calendrome window
+        state.json                           route, week, view, panes, server, database paths, Claude, payload counts and ids, toasts
+        recent.log                           the last 400 lines of the app's log (kept in memory, `AppLog`)
+
+The toast "Saved bug report" offers Reveal and Send to Claude. Send to
+Claude goes through the terminal pane's hand-off: pasted into a running
+Claude session and left unsent, or the first prompt of a new one.
+`reports/index.jsonl` is for an outside tool or a Claude session that
+wants to list new reports without opening each folder.
 
 ## Layout
 
@@ -135,6 +189,7 @@ entries (`onboarding/database*`, `onboarding/claude*`).
 | `HotKey/` | `HotKeyCombo` (parse, print, validate), `HotKeyCenter` (Carbon) |
 | `Settings/` | `SettingsView`, `SettingsValidation`, `HotKeyRecorder` |
 | `Onboarding/` | `OnboardingFlow`, `OnboardingSummary`, `OnboardingModel`, `OnboardingView` |
+| `Reports/` | `ProblemReport` and `ReportFacts` (the public text and link), `BugReportWriter` (the developer folder), `ReportCenter`, the sheet and the prompt |
 | `Copy/` | every sentence the shell says |
 
 ## Rehearsing onboarding
@@ -150,4 +205,5 @@ answer is recorded, not sent to the system.
 `block.confirm`, `block.complete`, `block.skip` (the block the clock is
 in, else the next one today), `server.reconnect`, `server.log`,
 `link.copy`, `terminal.onboard`, `window.main`, `app.settings`,
-`help.docs`, `help.onboarding`, `help.repository`, `help.issue`.
+`help.docs`, `help.onboarding`, `help.repository`, `help.report`, and with
+developer mode on `developer.capture`, `developer.reports`.

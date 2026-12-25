@@ -589,7 +589,7 @@ import Testing
 
     @Test func theShellRegistersItsCommands() throws {
         let context = try AppContext.fixtures()
-        for id in ["help.docs", "help.onboarding", "help.issue", "server.reconnect", "terminal.onboard", "block.confirm", "block.skip", "window.main", "app.settings", "link.copy"] {
+        for id in ["help.docs", "help.onboarding", "help.report", "server.reconnect", "terminal.onboard", "block.confirm", "block.skip", "window.main", "app.settings", "link.copy"] {
             #expect(context.commands.command(id) != nil, "\(id) is missing")
         }
         #expect(context.supervisor is ServerSupervisor)

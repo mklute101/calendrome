@@ -49,6 +49,8 @@ targets:
         # the commit count), for the widget extension too.
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
+        # The commit a problem report names; build-app.sh fills it in.
+        CALENDROME_COMMIT: unknown
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The app spawns node and a pty: no App Sandbox.
         ENABLE_APP_SANDBOX: NO
@@ -68,6 +70,7 @@ targets:
         CFBundleDisplayName: Calendrome
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CalendromeCommit: $(CALENDROME_COMMIT)
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         LSUIElement: false

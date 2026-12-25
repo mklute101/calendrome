@@ -22,6 +22,8 @@ if [ "$BUNDLE_SERVER" = "true" ]; then
 fi
 VERSION="$(scripts/version.sh)"
 BUILD_NUMBER="$(scripts/version.sh build)"
+# What "Report a Problem" names when the app carries no server VERSION.
+COMMIT="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 
 xcodegen generate --spec project.yml --quiet
 
@@ -35,6 +37,7 @@ xcodebuild \
   CODE_SIGN_IDENTITY=- \
   MARKETING_VERSION="$VERSION" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+  CALENDROME_COMMIT="$COMMIT" \
   CALENDROME_BUNDLE_SERVER="$BUNDLE_SERVER" \
   build 2>&1 | grep -E '^(/.*(error|warning): |error: |\*\* )' || true
 

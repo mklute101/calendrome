@@ -18,6 +18,10 @@ public enum ShellFeature {
         services.restoreRoute()
         services.followAppLifecycle()
         registerCommands(in: context, services: services)
+        registerDeveloperCommands(in: context, services: services)
+        services.reports.onDeveloperModeChange = { [weak context, weak services] _ in
+            if let context, let services { registerDeveloperCommands(in: context, services: services) }
+        }
         registerScriptSteps()
     }
 
@@ -29,6 +33,9 @@ public enum ShellFeature {
     ///     database <fresh|running|use <path>>     the database step's choice
     ///     server <retry|restart|adopt|choose <path>>
     ///     claude <refresh|connect|replace|disconnect>
+    ///     report <open|close|capture [note…]>     capture needs developer mode
+    ///     developer <on|off>
+    ///     expect developer|reports|report-sheet <value>
     ///     expect onboarding-step|server|server-db|configured-db|mismatch|owned|claude-mcp|claude-db|claude-plugin|claude-results <value>
     static func registerScriptSteps() {
         typealias Failure = AppScript.Failure
@@ -73,6 +80,32 @@ public enum ShellFeature {
             case "disconnect": await claude.disconnect()
             default: throw Failure("expected refresh|connect|replace|disconnect")
             }
+        }
+        AppScript.extraSteps["report"] = { context, args in
+            let reports = ShellServices.of(context).reports!
+            switch args.first {
+            case "open": reports.openSheet()
+            case "close": reports.closeSheet()
+            case "capture":
+                guard reports.developerMode else { throw Failure("developer mode is off") }
+                reports.beginCapture()
+                guard reports.saveCapture(note: args.dropFirst().joined(separator: " ")) != nil else {
+                    throw Failure("nothing was saved")
+                }
+            default: throw Failure("expected open|close|capture [note]")
+            }
+        }
+        AppScript.extraSteps["developer"] = { context, args in
+            guard let word = args.first, ["on", "off"].contains(word) else { throw Failure("expected on|off") }
+            ShellServices.of(context).reports.setDeveloperMode(word == "on")
+        }
+        AppScript.extraValues["developer"] = { String(ShellServices.of($0).reports.developerMode) }
+        AppScript.extraValues["report-sheet"] = { String(ShellServices.of($0).reports.sheetPresented) }
+        AppScript.extraValues["reports"] = { context in
+            guard let directory = ShellServices.of(context).reports.reportsDirectory,
+                  let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+            else { return "0" }
+            return String(names.filter { $0 != BugReportWriter.indexName && !$0.hasPrefix(".") }.count)
         }
         AppScript.extraValues["onboarding-step"] = { ShellServices.of($0).onboarding.step.rawValue }
         AppScript.extraValues["server"] = { context in
@@ -215,9 +248,51 @@ public enum ShellFeature {
                 action: { NSWorkspace.shared.open(ShellCopy.repositoryURL) }
             ),
             AppCommand(
-                id: "help.issue", title: ShellCopy.Commands.issue, symbol: "exclamationmark.bubble", group: .help, order: 101,
-                action: { NSWorkspace.shared.open(ShellCopy.issuesURL) }
+                id: "help.report", title: ShellCopy.Report.command, subtitle: ShellCopy.Report.commandSubtitle,
+                symbol: "exclamationmark.bubble", group: .help, order: 101,
+                shortcut: KeyboardShortcut("r", modifiers: [.command, .option]),
+                action: { [weak services] in services?.reports.openSheet() }
             ),
         ])
+    }
+
+    static let developerCommandIDs = ["developer.capture", "developer.reports"]
+
+    /// Developer mode's two commands exist only while it is on: off, the
+    /// menus and the palette have no trace of them.
+    static func registerDeveloperCommands(in context: AppContext, services: ShellServices) {
+        guard services.reports.developerMode else {
+            developerCommandIDs.forEach(context.commands.unregister)
+            return
+        }
+        context.commands.register([
+            AppCommand(
+                id: "developer.capture", title: ShellCopy.Report.capture, subtitle: ShellCopy.Report.captureSubtitle,
+                symbol: "ladybug", group: .help, order: 200,
+                shortcut: KeyboardShortcut("b", modifiers: [.command, .control]),
+                action: { [weak services] in services?.reports.beginCapture() }
+            ),
+            AppCommand(
+                id: "developer.reports", title: ShellCopy.Report.reportsFolder, symbol: "folder", group: .help, order: 201,
+                action: { [weak services] in services?.reports.openReportsFolder() }
+            ),
+        ])
+    }
+
+    // MARK: About
+
+    /// The standard About panel, with the privacy line under the version.
+    public static func showAbout() {
+        guard NSApp != nil else { return }
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: aboutOptions)
+    }
+
+    static var aboutOptions: [NSApplication.AboutPanelOptionKey: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        return [.credits: NSAttributedString(string: ShellCopy.privacyLine, attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph,
+        ])]
     }
 }

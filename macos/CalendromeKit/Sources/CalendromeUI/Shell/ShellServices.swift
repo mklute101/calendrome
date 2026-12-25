@@ -22,6 +22,8 @@ public final class ShellServices {
     public let onboarding: OnboardingModel
     /// Claude Code's side: what it has, Connect, the MCP launcher.
     public let claude: ClaudeConnection
+    /// "Report a Problem" and the developer's bug capture.
+    public private(set) var reports: ReportCenter!
     /// The Settings tab showing; set it before `showSettings()` to land on one.
     public var settingsTab: SettingsTab = .general
     /// True when this launch may touch the machine: post notifications,
@@ -73,6 +75,7 @@ public final class ShellServices {
         hotKeys.onFire = { [weak self] action in self?.fired(action) }
         onboarding.services = self
         supervisor.onSettled = { [weak self] in self?.claude.refreshLauncher() }
+        reports = ReportCenter(context: context, services: self, support: support, isLive: live)
     }
 
     private static let key = malloc(1)!

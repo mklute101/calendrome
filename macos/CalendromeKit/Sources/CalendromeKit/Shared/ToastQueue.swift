@@ -20,15 +20,29 @@ public enum ToastKind: String, Sendable, Hashable {
 
 /// What a flow asks the queue to show. `undo` is the inverse call; the
 /// caller sends it and refetches.
+/// A named button on a toast ("Reveal"). The owner of the queue keeps
+/// what it does.
+public struct ToastAction: Sendable, Hashable, Identifiable {
+    public var id: String
+    public var title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
 public struct ToastSpec: Sendable, Hashable {
     public var kind: ToastKind
     public var message: String
     public var undo: APICall?
+    public var actions: [ToastAction]
 
-    public init(kind: ToastKind, message: String, undo: APICall? = nil) {
+    public init(kind: ToastKind, message: String, undo: APICall? = nil, actions: [ToastAction] = []) {
         self.kind = kind
         self.message = message
         self.undo = undo
+        self.actions = actions
     }
 
     public static func info(_ message: String, undo: APICall? = nil) -> ToastSpec {
@@ -42,6 +56,7 @@ public struct ToastItem: Sendable, Hashable, Identifiable {
     public var kind: ToastKind
     public var message: String
     public var undo: APICall?
+    public var actions: [ToastAction] = []
     /// When the toast dismisses itself.
     public var expiresAt: Date
 
@@ -53,6 +68,8 @@ public struct ToastItem: Sendable, Hashable, Identifiable {
 public struct ToastQueue: Sendable, Hashable {
     /// `TOAST_MS`
     public static let lifetime: TimeInterval = 6
+    /// A toast with buttons stays long enough to reach them.
+    public static let actionLifetime: TimeInterval = 15
     /// `ts.slice(-3)` + the new one.
     public static let maxVisible = 4
 
@@ -72,7 +89,8 @@ public struct ToastQueue: Sendable, Hashable {
             kind: spec.kind,
             message: spec.message,
             undo: spec.undo,
-            expiresAt: now.addingTimeInterval(Self.lifetime)
+            actions: spec.actions,
+            expiresAt: now.addingTimeInterval(spec.actions.isEmpty ? Self.lifetime : Self.actionLifetime)
         ))
         return id
     }

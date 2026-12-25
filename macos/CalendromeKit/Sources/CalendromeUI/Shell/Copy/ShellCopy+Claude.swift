@@ -50,6 +50,8 @@ extension ShellCopy {
         public static let title = "Connect Claude Code"
         public static let why =
             "Planning happens by talking to Claude, so Claude needs two things: a way to reach your database, and the planner skills. Connect sets up both. Here is exactly what it runs."
+        public static let processedByAnthropic =
+            "Planning conversations with Claude, including details of your schedule, are processed by Anthropic under your own Claude account."
         public static let looking = "Looking at what Claude Code has…"
         public static func found(_ path: String) -> String { "Claude Code is installed (\(path))." }
         public static let missing = "Claude Code is not installed, or not on your PATH."

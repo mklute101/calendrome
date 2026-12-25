@@ -169,7 +169,7 @@ struct OnboardingStepView: View {
                 .padding(.top, 8)
             if step == .claude {
                 // The command list can be long (an existing registration, a failure).
-                ScrollView { detail.padding(.top, 22) }
+                ScrollView { detail.padding(.top, 14) }
                     .scrollBounceBehavior(.basedOnSize)
             } else {
                 detail.padding(.top, 22)
@@ -425,6 +425,14 @@ struct OnboardingStepView: View {
 
     private var claude: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // Above the card: the command list can push anything under it out of sight.
+            Label(ShellCopy.Claude.processedByAnthropic, systemImage: "info.circle")
+                .font(.system(size: 12))
+                .foregroundStyle(theme.color(.text2))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 2)
+                .accessibilityIdentifier("onboarding.claude.privacy")
             card { ClaudeConnectPanel(inOnboarding: true) }
             HStack(spacing: 8) {
                 Image(systemName: "folder")
@@ -581,6 +589,12 @@ struct OnboardingStepView: View {
         .padding(.top, configured ? 0 : 14)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("onboarding.handoff.command")
+        Label(ShellCopy.privacyLine, systemImage: "lock")
+            .font(.system(size: 11.5))
+            .foregroundStyle(theme.color(.textMuted))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 14)
+            .accessibilityIdentifier("onboarding.handoff.privacy")
     }
 
     // MARK: Pieces

@@ -188,7 +188,6 @@ extension ShellCopy {
         public static let help = "Calendrome Help"
         public static let helpSubtitle = "Open the documentation"
         public static let repository = "Calendrome on GitHub"
-        public static let issue = "Report an Issue…"
         public static let onboarding = "Replay Onboarding…"
         public static let onboardingSubtitle = "Walk through first-run setup again"
         public static let settings = "Settings…"
@@ -213,8 +212,49 @@ extension ShellCopy {
         public static let plan = "Plan with Claude"
     }
 
-    public static let issuesURL = URL(string: "https://github.com/mklute101/calendrome/issues/new")!
     public static let claudeInstallURL = URL(string: "https://claude.com/claude-code")!
     public static let notificationSettingsURL =
         URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+}
+
+extension ShellCopy {
+    /// The one sentence the app says about what it collects.
+    public static let privacyLine = "Calendrome keeps your schedule on this Mac and sends nothing to its developer."
+
+    public enum Report {
+        public static let command = "Report a Problem…"
+        public static let commandSubtitle = "Write up a bug for GitHub, or copy it. The app sends nothing itself."
+        public static let title = "Report a Problem"
+        public static let prompt = "What went wrong?"
+        public static let placeholder = "What you did, what you expected, what happened instead"
+        public static let included = "This is everything the report includes"
+        public static let screenshot = "Also save a screenshot for me to attach"
+        public static let screenshotWarning =
+            "The screenshot shows your schedule. Attach it only if you are comfortable sharing that."
+        public static let openIssue = "Open GitHub Issue"
+        public static let copy = "Copy Report"
+        public static let cancel = "Cancel"
+        public static let copied = "Report copied"
+        public static let screenshotFailed = "The screenshot could not be saved."
+
+        // Developer mode
+        public static let developerMode = "Developer mode"
+        public static let developerModeNote =
+            "Adds Capture Bug Report to the Help menu: one keystroke saves a note, a picture of the window and the app's state to a folder on this Mac. Nothing is sent anywhere."
+        public static let developerModeForced = "On for this launch (CALENDROME_DEVELOPER=1)."
+        public static let capture = "Capture Bug Report"
+        public static let captureSubtitle = "Save a note, the window and the app's state to the reports folder"
+        public static let reportsFolder = "Open Reports Folder"
+        public static let capturePlaceholder = "What is wrong? Return saves, Escape cancels"
+        public static let captureHint = "Saves the window, the app's state and the log to the reports folder"
+        public static let saved = "Saved bug report"
+        public static let reveal = "Reveal"
+        public static let sendToClaude = "Send to Claude"
+        public static func saveFailed(_ reason: String) -> String { "The bug report could not be saved: \(reason)" }
+        public static let noSupport = "This launch has no Application Support folder, so there is nowhere to save a report."
+    }
+
+    public enum About {
+        public static let command = "About Calendrome"
+    }
 }

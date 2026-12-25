@@ -226,6 +226,15 @@ private struct ServerSettings: View {
                         Note(supervisor.source?.isBundled == true ? ShellCopy.Database.developerNote : ShellCopy.Database.developerNoteDev)
                     }
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(ShellCopy.Report.developerMode, isOn: Binding(
+                        get: { services.reports.developerMode },
+                        set: { services.reports.setDeveloperMode($0) }
+                    ))
+                    .disabled(services.reports.developerForced)
+                    .accessibilityIdentifier("settings.developerMode")
+                    Note(services.reports.developerForced ? ShellCopy.Report.developerModeForced : ShellCopy.Report.developerModeNote)
+                }
             }
             Section(ShellCopy.Settings.status) {
                 LabeledContent(context.endpoint.baseURL.absoluteString) {

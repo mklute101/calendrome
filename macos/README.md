@@ -13,6 +13,34 @@ Design notes: `ARCHITECTURE.md` (layout, seams, tooling), `SHELL.md`
 onboarding), `TERMINAL.md` (the terminal pane), `CalendromeKit/README.md`
 (the UI-free package).
 
+## Privacy
+
+Calendrome keeps your schedule on this Mac and sends nothing to its
+developer. The app's only network traffic is to its own server on
+127.0.0.1: no analytics, no crash reports, no update checks. Planning
+with Claude Code is the one thing that leaves the machine, and it goes
+where your Claude account already goes: those conversations, schedule
+details included, are processed by Anthropic under your own account.
+The app says both, in the About panel and in onboarding.
+
+## Reporting problems
+
+Help > Report a Problem… (Option-Command-R). Write what went wrong; the
+sheet shows everything the report will include (app version and commit,
+macOS version, Apple Silicon or Intel, which screen, the window size, and
+nothing about your schedule). Open GitHub Issue opens a prefilled issue
+in your browser for you to read and submit; Copy Report puts the same
+text on the clipboard for an email or a message. The screenshot box is
+off by default: ticked, a picture of the window is saved to your Desktop
+for you to attach if you choose. The app itself sends nothing.
+
+Working on Calendrome: Settings > Server > Developer > Developer mode
+(or `CALENDROME_DEVELOPER=1`) adds Help > Capture Bug Report
+(Control-Command-B), which saves a note, the window, the app's state and
+its log to `<Application Support>/Calendrome/reports/`, and offers to
+hand the folder to Claude in the terminal pane. Details: SHELL.md,
+"Reporting problems".
+
 ## Requirements
 
 - macOS 26, Xcode 27 selected (`xcode-select -p`), XcodeGen
@@ -229,7 +257,8 @@ is granted).
 | Window frame and split positions | the same domain, AppKit's own `NSWindow Frame ...` keys. `run-sandbox.sh` runs the copy whose domain is `dev.calendrome.mac.sandbox`; the real bundle started by hand with a sandbox flag writes them to `dev.calendrome.mac` and undoes exactly those keys on quit, Ctrl-C or `kill` (not on a crash or `kill -9`) |
 | Widget data | `~/Library/Application Support/Calendrome/Widgets/snapshot.json` (`CALENDROME_WIDGET_DIR` redirects it) |
 | Planner data | the server's database; the app holds none |
-| Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_APP_SUPPORT_DIR`, `CALENDROME_BUNDLED_SERVER_DIR`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr) |
+| Developer bug captures | `~/Library/Application Support/Calendrome/reports/` (`CALENDROME_APP_SUPPORT_DIR` moves it); written only with developer mode on |
+| Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_APP_SUPPORT_DIR`, `CALENDROME_BUNDLED_SERVER_DIR`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr), `CALENDROME_DEVELOPER=1` (developer mode for one launch) |
 
 Reset everything: `defaults delete dev.calendrome.mac`, or launch once
 with `--reset-defaults`.
