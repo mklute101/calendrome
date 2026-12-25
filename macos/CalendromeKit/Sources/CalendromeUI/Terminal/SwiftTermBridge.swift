@@ -320,20 +320,29 @@ public final class SwiftTermBridge: TerminalBridge {
     /// could answer a permission dialog.
     @discardableResult
     public func claude(prompt: String) -> TerminalSession {
-        if let session = reusableClaudeSession {
-            activeSessionID = session.id
-            session.paste(prompt) { [weak self] pasted in
-                guard let toasts = self?.context?.toasts else { return }
-                if pasted {
-                    toasts.show(.info(TerminalCopy.pastedIntoClaude))
-                } else {
-                    toasts.error(TerminalCopy.claudeNotReady)
-                }
-            }
-            reveal()
-            return session
-        }
+        if let session = reusableClaudeSession { return paste(prompt, into: session) }
         return newClaudeSession(prompt: prompt)
+    }
+
+    /// Puts `prompt` in front of Claude and never sends it: pasted into
+    /// the running session, or into a new one started without a prompt.
+    @discardableResult
+    public func pasteToClaude(_ prompt: String) -> TerminalSession {
+        paste(prompt, into: reusableClaudeSession ?? newClaudeSession())
+    }
+
+    private func paste(_ prompt: String, into session: TerminalSession) -> TerminalSession {
+        activeSessionID = session.id
+        session.paste(prompt) { [weak self] pasted in
+            guard let toasts = self?.context?.toasts else { return }
+            if pasted {
+                toasts.show(.info(TerminalCopy.pastedIntoClaude))
+            } else {
+                toasts.error(TerminalCopy.claudeNotReady)
+            }
+        }
+        reveal()
+        return session
     }
 
     /// A planner skill: runs at once, or opens the composer when the

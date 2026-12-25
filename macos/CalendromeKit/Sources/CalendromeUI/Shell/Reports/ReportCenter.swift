@@ -49,7 +49,7 @@ public final class ReportCenter {
     @ObservationIgnored public var screenshotDirectory: URL?
     /// The window as it was when a reporter was opened, before its own
     /// sheet or prompt covered it. Memory only until the user asks.
-    @ObservationIgnored private var windowImage: Data?
+    @ObservationIgnored var windowImage: Data?
     @ObservationIgnored private var windowSize: CGSize?
     @ObservationIgnored public var onDeveloperModeChange: (@MainActor (Bool) -> Void)?
 
@@ -138,9 +138,10 @@ public final class ReportCenter {
         closeSheet()
     }
 
-    public func copyReport(note: String) {
+    public func copyReport(note: String, screenshot: Bool = false) {
         io.copy("\(ProblemReport.title(note: note))\n\n\(preview(note: note))\n")
         context?.toasts.info(ShellCopy.Report.copied)
+        if screenshot { saveScreenshot() }
         closeSheet()
     }
 
@@ -154,6 +155,7 @@ public final class ReportCenter {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try image.write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {
             context?.toasts.error(ShellCopy.Report.screenshotFailed)
             return nil
@@ -220,13 +222,13 @@ public final class ReportCenter {
         io.open(directory)
     }
 
-    /// Hands the report to Claude in the terminal pane. Into a running
-    /// session it is pasted and left for the user to send.
+    /// Puts the report's prompt in front of Claude in the terminal pane
+    /// and leaves sending it to the user, with or without a session running.
     public func sendToClaude(_ folder: URL) {
-        guard let context else { return }
+        guard developerMode, let context else { return }
         let prompt = BugReportWriter.claudePrompt(folder: folder)
         if let pane = context.terminalPane {
-            pane.claude(prompt: prompt)
+            pane.pasteToClaude(prompt)
         } else {
             context.terminal.send(text: prompt)
         }

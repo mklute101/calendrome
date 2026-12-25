@@ -79,7 +79,7 @@ public struct ReportProblemSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("report.cancel")
                 Spacer()
-                Button(ShellCopy.Report.copy) { reports.copyReport(note: note) }
+                Button(ShellCopy.Report.copy) { reports.copyReport(note: note, screenshot: screenshot) }
                     .accessibilityIdentifier("report.copy")
                 Button(ShellCopy.Report.openIssue) { reports.openIssue(note: note, screenshot: screenshot) }
                     .keyboardShortcut(.defaultAction)

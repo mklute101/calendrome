@@ -130,13 +130,17 @@ public final class LogRing: @unchecked Sendable {
     private let capacity: Int
     private let now: @Sendable () -> Date
 
+    public static let maxLine = 1000
+
     public init(capacity: Int, now: @escaping @Sendable () -> Date = { Date() }) {
         self.capacity = max(1, capacity)
         self.now = now
     }
 
     public func append(_ message: String) {
-        let line = "\(now().formatted(.iso8601)) \(message)"
+        // One line each, bounded: the ring cannot grow with what it is told.
+        let flat = message.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let line = "\(now().formatted(.iso8601)) \(flat.count > Self.maxLine ? String(flat.prefix(Self.maxLine)) + "…" : flat)"
         lock.lock()
         defer { lock.unlock() }
         buffer.append(line)

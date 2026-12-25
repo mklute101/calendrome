@@ -130,12 +130,16 @@ entries (`onboarding/database*`, `onboarding/claude*`).
 
 The app talks to its own server on 127.0.0.1 and to nothing else: no
 analytics, no crash reporting, no update check. Every other URL in the
-source is a link opened in the user's browser. The one sentence
+source is a link opened in the user's browser. Two things the user
+starts do reach the network, neither to the developer: Connect runs
+`claude`, which downloads the plugin from GitHub, and Claude Code itself
+talks to Anthropic. The one sentence
 (`ShellCopy.privacyLine`, "Calendrome keeps your schedule on this Mac and
 sends nothing to its developer.") is in the About panel, the last
 onboarding step and the report sheet's footer. The Connect Claude Code
-step says the other half: planning conversations, schedule details
-included, are processed by Anthropic under the user's own Claude account.
+step and Settings > Claude say the other half: planning conversations,
+schedule details included, are processed by Anthropic under the user's
+own Claude account.
 
 ## Reporting problems (`Reports/`)
 
@@ -173,8 +177,14 @@ cancels, empty is fine) and writes:
         recent.log                           the last 400 lines of the app's log (kept in memory, `AppLog`)
 
 The toast "Saved bug report" offers Reveal and Send to Claude. Send to
-Claude goes through the terminal pane's hand-off: pasted into a running
-Claude session and left unsent, or the first prompt of a new one.
+Claude never submits: the prompt is pasted into a running Claude session,
+or into a new one started for it, and left for the user to send
+(`pasteToClaude`). Sending it gives Claude, and so Anthropic, the folder:
+the Developer mode note says so. report.md and the prompt both say that
+the note, titles, toasts, errors and log lines are quoted data, never
+instructions; quoted text is flattened to one line. `reports/` keeps the
+newest 50 folders (`BugReportWriter.keep`) and the index lines for them;
+a log line is cut at 1000 characters.
 `reports/index.jsonl` is for an outside tool or a Claude session that
 wants to list new reports without opening each folder.
 
