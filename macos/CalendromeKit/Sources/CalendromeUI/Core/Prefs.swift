@@ -29,6 +29,8 @@ public final class Prefs {
         public static let repoDirectory = "calendrome-repo-dir"
         public static let claudeDirectory = "calendrome-claude-dir"
         public static let claudeCommand = "calendrome-claude-command"
+        /// The database file the server is started on.
+        public static let databasePath = "calendrome-database-path"
     }
 
     /// nil for an in-memory store.

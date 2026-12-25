@@ -42,11 +42,21 @@ public struct SettingsPane: View {
             case .server: ServerSettings()
             case .claude:
                 // The terminal owns these: one form here and in the pane's popover.
-                if context.terminalPane != nil {
-                    TerminalSettingsView(width: nil)
-                } else {
-                    ClaudeSettings()
+                VStack(spacing: 0) {
+                    Form {
+                        Section(ShellCopy.Claude.section) { ClaudeConnectPanel() }
+                    }
+                    .formStyle(.grouped)
+                    .scrollDisabled(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, -18)
+                    if context.terminalPane != nil {
+                        TerminalSettingsView(width: nil)
+                    } else {
+                        ClaudeSettings()
+                    }
                 }
+                .task { await ShellServices.of(context).claude.refresh() }
             case .notifications: NotificationSettingsPane()
             case .shortcuts: ShortcutSettings()
             }
@@ -164,8 +174,17 @@ private struct ServerSettings: View {
                         Note(ShellCopy.Settings.portRestart)
                     }
                 }
+                databaseRow(supervisor)
                 VStack(alignment: .leading, spacing: 4) {
-                    LabeledContent(ShellCopy.Settings.repository) {
+                    Toggle(ShellCopy.Settings.autoStart, isOn: $autoStart)
+                        .onChange(of: autoStart) { supervisor.autoStart = autoStart }
+                        .accessibilityIdentifier("settings.autoStart")
+                    Note(ShellCopy.Settings.autoStartNote)
+                }
+            }
+            Section(ShellCopy.Database.developer) {
+                VStack(alignment: .leading, spacing: 4) {
+                    LabeledContent(ShellCopy.Database.developerRepository) {
                         HStack(spacing: 6) {
                             Text(repository.map { SettingsValidation.abbreviate($0.path) } ?? ShellCopy.Settings.repositoryNone)
                                 .font(.system(size: 12, design: .monospaced))
@@ -187,14 +206,8 @@ private struct ServerSettings: View {
                     if let message = repositoryState.message {
                         Note(message, isProblem: repositoryState != .ready)
                     } else {
-                        Note(ShellCopy.Settings.repositoryNote)
+                        Note(supervisor.source?.isBundled == true ? ShellCopy.Database.developerNote : ShellCopy.Database.developerNoteDev)
                     }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(ShellCopy.Settings.autoStart, isOn: $autoStart)
-                        .onChange(of: autoStart) { supervisor.autoStart = autoStart }
-                        .accessibilityIdentifier("settings.autoStart")
-                    Note(ShellCopy.Settings.autoStartNote)
                 }
             }
             Section(ShellCopy.Settings.status) {
@@ -210,14 +223,21 @@ private struct ServerSettings: View {
                 if let problem = supervisor.state.problem {
                     Note(problem.detail, isProblem: true)
                 }
-                if let db = Self.database(supervisor.state) {
-                    LabeledContent(ShellCopy.Settings.database) {
-                        Text(SettingsValidation.abbreviate(db))
-                            .font(.system(size: 12, design: .monospaced))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
+                if let mismatch = supervisor.mismatch {
+                    Note(
+                        (mismatch.chosen ? ShellCopy.Server.mismatchDetail : ShellCopy.Server.mismatchUnchosenDetail)(
+                            SettingsValidation.abbreviate(mismatch.running), SettingsValidation.abbreviate(mismatch.configured),
+                            context.endpoint.port
+                        ),
+                        isProblem: true
+                    )
+                }
+                LabeledContent(ShellCopy.Database.source) {
+                    Text(Self.sourceLine(supervisor))
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityIdentifier("settings.server.source")
                 }
                 LabeledContent(ShellCopy.Settings.node) {
                     Text(supervisor.nodePath.map { SettingsValidation.abbreviate($0) } ?? ShellCopy.Settings.nodeUnknown)
@@ -232,6 +252,13 @@ private struct ServerSettings: View {
                         }
                     }
                     .accessibilityIdentifier("settings.server.reconnect")
+                    if supervisor.ownedPID != nil {
+                        Button(supervisor.isRestarting ? ShellCopy.Server.restarting : ShellCopy.Server.restart) {
+                            Task { await supervisor.restartOwnServer() }
+                        }
+                        .disabled(supervisor.isRestarting)
+                        .accessibilityIdentifier("settings.server.restart")
+                    }
                     if supervisor.didAttemptSpawn {
                         Button(ShellCopy.Server.showLog) { NSWorkspace.shared.open(supervisor.logURL) }
                             .accessibilityIdentifier("settings.server.log")
@@ -249,16 +276,91 @@ private struct ServerSettings: View {
         switch state {
         case .checking: ShellCopy.Server.checkingShort
         case .starting: ShellCopy.Server.startingShort
+        case .waitingForSetup: ShellCopy.Server.waitingForSetup
         case .spawned: ShellCopy.Server.startedHere
         case .failed(let problem): problem.title
         case .idle, .attached: reachability.isUp ? ShellCopy.Server.connected : ShellCopy.Server.offline
         }
     }
 
-    static func database(_ state: SupervisorState) -> String? {
-        switch state {
-        case .attached(let db), .spawned(_, let db): db
-        default: nil
+    static func sourceLine(_ supervisor: ServerSupervisor) -> String {
+        switch supervisor.source {
+        case .bundled: ShellCopy.Database.sourceBundled(BundleVersion.summary(supervisor.bundledVersion))
+        case .checkout(let url, _): ShellCopy.Database.sourceCheckout(SettingsValidation.abbreviate(url.path))
+        case nil: ShellCopy.Database.sourceNone
+        }
+    }
+
+    /// The database file: what is running, what is chosen, and the two
+    /// things to do with it. The file itself is never touched.
+    @ViewBuilder
+    private func databaseRow(_ supervisor: ServerSupervisor) -> some View {
+        let origin = context.endpoint.databaseOrigin
+        let shown = supervisor.state.database ?? supervisor.configuredDatabase
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(ShellCopy.Database.label) {
+                HStack(spacing: 6) {
+                    Text(shown.map { SettingsValidation.abbreviate($0) } ?? ShellCopy.Database.notChosen)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(shown == nil ? Color.secondary : theme.color(.text))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("settings.database")
+                    if let shown {
+                        Button(ShellCopy.Database.reveal, systemImage: "magnifyingglass") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: shown)])
+                        }
+                        .labelStyle(.iconOnly)
+                        .help(ShellCopy.Database.reveal)
+                        .accessibilityIdentifier("settings.database.reveal")
+                    }
+                    Button(ShellCopy.Database.change) { changeDatabase(supervisor) }
+                        .disabled(origin == .environment || supervisor.isRestarting)
+                        .accessibilityIdentifier("settings.database.change")
+                }
+            }
+            if origin == .environment {
+                Note(ShellCopy.Database.fromEnvironment)
+            } else if supervisor.ownedPID != nil {
+                Note(ShellCopy.Database.changeOwnNote)
+            } else if supervisor.state.isUsable {
+                Note(ShellCopy.Database.changeForeignNote)
+            } else {
+                Note(ShellCopy.Database.changeIdleNote)
+            }
+            if let mismatch = supervisor.mismatch {
+                HStack(spacing: 6) {
+                    Button(ShellCopy.Server.mismatchAdopt) { Task { await supervisor.adoptRunningDatabase() } }
+                        .help(ShellCopy.Server.mismatchAdoptHelp)
+                        .accessibilityIdentifier("settings.database.adopt")
+                    if supervisor.ownedPID != nil {
+                        Button(ShellCopy.Server.mismatchRestart) { Task { await supervisor.restartOwnServer() } }
+                            .help(ShellCopy.Server.mismatchRestartHelp)
+                            .accessibilityIdentifier("settings.database.restart")
+                    }
+                    Text(SettingsValidation.abbreviate(mismatch.configured))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .controlSize(.small)
+            }
+        }
+    }
+
+    private func changeDatabase(_ supervisor: ServerSupervisor) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.message = ShellCopy.Database.promise
+        if let current = supervisor.configuredDatabase {
+            panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent()
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            Task { await supervisor.chooseDatabase(url.path) }
         }
     }
 

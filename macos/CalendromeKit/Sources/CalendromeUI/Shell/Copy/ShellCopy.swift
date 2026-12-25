@@ -39,8 +39,47 @@ public enum ShellCopy {
         }
         public static let outdatedTitle = "Restart the server"
         public static func outdatedDetail(_ port: Int, _ detail: String) -> String {
-            "The calendrome server on port \(port) is an older build than this app needs (\(detail)). Stop it, run npm run build if you have not since pulling, then try again: Calendrome will start the new one."
+            "The calendrome server on port \(port) is an older build than this app needs (\(detail)). Calendrome did not start it, so it will not stop it. Quit whatever did (npm run gui, a Claude session, another copy of the app), then try again: Calendrome will start its own."
         }
+        public static func outdatedOwnDetail(_ port: Int, _ detail: String) -> String {
+            "The server Calendrome started on port \(port) is from an older build than this app needs (\(detail)). Restart it to run the current one. Open Claude sessions keep working."
+        }
+        public static let restart = "Restart Server"
+        public static let restarting = "Restarting the server…"
+        public static let wouldNotStopTitle = "The server would not stop"
+        public static func wouldNotStopDetail(_ pid: Int32) -> String {
+            "Calendrome asked its server (process \(pid)) to stop and it is still running. Nothing was forced. Try again, or end that process in Activity Monitor."
+        }
+        public static let bundleDamagedTitle = "This copy of Calendrome is incomplete"
+        public static func bundleDamagedDetail(_ missing: [String]) -> String {
+            let list = missing.isEmpty ? "its server folder" : missing.joined(separator: ", ")
+            return "The server inside the app is missing \(list). Download Calendrome again and replace this copy. Your database is not in the app and is not affected."
+        }
+        public static let noDatabaseLocation =
+            "No database is chosen and this launch has no Application Support folder to put a new one in. Choose a database file in Settings > Server."
+        public static let waitingForSetup = "Waiting for setup to choose a database…"
+
+        // Two databases
+        public static let mismatchTitle = "This window is not showing the database Calendrome is set to use"
+        public static func mismatchDetail(running: String, configured: String, port: Int) -> String {
+            "A server was already running on port \(port) with \(running). Calendrome is set to use \(configured). What you see and change here is the first one."
+        }
+        public static let mismatchUnchosenTitle = "A server was already running, on its own database"
+        public static func mismatchUnchosenDetail(running: String, configured: String, port: Int) -> String {
+            "The server on port \(port) has \(running) open. No database has been chosen for Calendrome yet; on its own it would start a new one at \(configured). What you see here is the running one."
+        }
+        public static let mismatchForeign =
+            "Calendrome did not start that server, so it will not stop it. To switch, quit whatever started it and choose Try Again."
+        public static let mismatchAdopt = "Use This Database"
+        public static let mismatchAdoptHelp = "Set Calendrome to the database the running server has open. Nothing is copied or moved."
+        public static let mismatchRestart = "Restart on Mine"
+        public static let mismatchRestartHelp = "Restart the server Calendrome started, on the database Calendrome is set to use."
+
+        // An update
+        public static let updatedTitle = "The server is from an earlier version of Calendrome"
+        public static let updatedDetail =
+            "It kept running while the app was updated. Restart it to run the version inside this app. Open Claude sessions keep working."
+        public static let updatedLater = "Later"
         public static let notRunningTitle = "The server is not running"
         public static func notRunningDetail(_ port: Int) -> String {
             "Nothing answers on port \(port) and starting it automatically is off. Start it with npm run gui, or turn on auto-start in Settings."
@@ -61,7 +100,7 @@ public enum ShellCopy {
             return " Its last words:\n\(log)"
         }
         public static let sandboxNeedsDatabase =
-            "A sandboxed launch only starts a server when CALENDROME_DB names its database."
+            "A sandboxed launch only starts a server when CALENDROME_DB names its database, or CALENDROME_APP_SUPPORT_DIR moves Application Support."
         public static let sandboxNeedsPort = "A sandboxed launch never starts a server on port 3737."
 
         public static let probeSilent = "it accepted the connection and said nothing"

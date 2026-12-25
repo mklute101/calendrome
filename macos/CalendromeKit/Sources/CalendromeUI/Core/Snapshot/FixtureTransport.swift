@@ -29,10 +29,15 @@ public struct FixtureTransport: HTTPTransport {
         if let override = environment["CALENDROME_FIXTURES"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
+        #if DEBUG
         // …/Sources/CalendromeUI/Core/Snapshot/FixtureTransport.swift -> package root
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
         return root.appending(path: "Tests/CalendromeKitTests/Fixtures", directoryHint: .isDirectory)
+        #else
+        // A release build carries no build path: fixtures need CALENDROME_FIXTURES.
+        return URL(fileURLWithPath: "Tests/CalendromeKitTests/Fixtures", isDirectory: true)
+        #endif
     }
 
     /// The port in the base URL of an API built on fixtures. Never 3737.

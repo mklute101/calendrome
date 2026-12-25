@@ -201,6 +201,7 @@
   <a class="back" href="./">← Back to home</a>
   <div class="section-title">Sections</div>
   <a href="#architecture">Architecture</a>
+  <a href="#mac-app">Mac App</a>
   <a href="#launcher">Launcher &amp; Settings</a>
   <a href="#tools">MCP Tools</a>
   <a href="#endpoints">GUI Endpoints</a>
@@ -224,6 +225,54 @@
 
   <h2 id="architecture">Architecture</h2>
   <div id="modules"></div>
+
+  <h2 id="mac-app">Mac App</h2>
+  <div class="card" id="mac-app-install">
+    <h3>Download and install</h3>
+    <p>
+      <code>Calendrome.app</code> is a native client of the GUI server with the server inside it:
+      download <code>Calendrome-&lt;version&gt;-arm64.zip</code> from the
+      <a href="https://github.com/mklute101/calendrome/releases">GitHub Releases page</a> of
+      <code>mklute101/calendrome</code>, unzip, move the app to <code>/Applications</code>.
+      Apple silicon, macOS 26 or later. No checkout, no build, no Node on the machine.
+    </p>
+    <p>
+      The app is ad-hoc signed and not notarized, so Gatekeeper refuses the first open of a browser
+      download. Open it, choose Done, then System Settings &gt; Privacy &amp; Security &gt; Security &gt;
+      <strong>Open Anyway</strong>; or run
+      <code>xattr -dr com.apple.quarantine /Applications/Calendrome.app</code> before the first open.
+      There is no auto-update: a new version is a new download.
+    </p>
+  </div>
+  <div class="card" id="mac-app-layout">
+    <h3>What it runs, and where things live</h3>
+    <table>
+      <thead><tr><th>Path</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><code>Calendrome.app/Contents/Resources/server/</code></td><td>its own Node runtime, the GUI server (<code>dist/src/gui/server.js</code>), the MCP server (<code>dist/src/mcp/server.js</code>) and production dependencies</td></tr>
+        <tr><td><code>~/Library/Application Support/Calendrome/calendrome.db</code></td><td>the database of a new user. First run offers this or a database you already have (Settings &gt; Server changes it later). The app never copies, moves, migrates or deletes a database.</td></tr>
+        <tr><td><code>~/Library/Application Support/Calendrome/bin/calendrome-mcp</code></td><td>the MCP launcher, rewritten on every launch: runs the bundled MCP server on the configured database. Claude Code's registration points here, so moving or replacing the app does not break it.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The app attaches to a server already answering on its port (3737 by default), else starts its
+      own and leaves it running on quit. It only ever restarts a server it started. If the running
+      server has a different database open than the one configured, a banner says so.
+    </p>
+  </div>
+  <div class="card" id="mac-app-claude">
+    <h3>Connect Claude Code</h3>
+    <p>
+      In first run, or Settings &gt; Claude. Every command is shown before anything runs:
+    </p>
+    <pre>claude mcp add -s user calendrome -- "$HOME/Library/Application Support/Calendrome/bin/calendrome-mcp"
+claude plugin marketplace add mklute101/calendrome
+claude plugin install calendrome@mklute101-calendrome</pre>
+    <p>
+      Steps already done are skipped. An existing <code>calendrome</code> registration is shown with
+      its target and replaced only when you choose to. Disconnect undoes what Connect did.
+    </p>
+  </div>
 
   <h2 id="launcher">Launcher &amp; Settings</h2>
   <div class="card" id="launcher-cli">

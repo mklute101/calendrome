@@ -137,8 +137,15 @@ sentence — never a click path.
 - **GUI is a separate Express process** — reads same SQLite file,
   fresh DB connection per request for cross-process visibility
 - **Native Mac app in `macos/`** — SwiftUI client of the GUI server
-  over HTTP (attaches to a running server, else spawns
-  `node dist/src/gui/server.js` and leaves it running on quit); menu
+  over HTTP. It attaches to a running server, else starts one and
+  leaves it running on quit: the server inside the bundle
+  (`Contents/Resources/server/`, its own node, in a Release build or
+  download) on the database chosen in the app (default
+  `~/Library/Application Support/Calendrome/calendrome.db`), or a
+  checkout's `dist/src/gui/server.js` when the developer override is
+  set or the build carries no server. It never copies or migrates a
+  database and only restarts a server it started. Connect Claude Code
+  registers `<app support>/bin/calendrome-mcp`. Menu
   bar item, notifications, widgets, and a Claude Code terminal pane
   beside the week
 - **Skills are the UX layer** — `/week`, `/calendrome`, `/focus`
@@ -211,7 +218,10 @@ sentence — never a click path.
   that touches GUI source, either rebuild or work at :5173.
 - `npm run mac:build` produces the native Mac app at
   `macos/build/Calendrome.app` (needs Xcode 27 and XcodeGen);
-  `npm run mac:test` runs the Swift tests. See `macos/README.md`
+  `npm run mac:test` runs the Swift tests;
+  `macos/scripts/package-release.sh` makes the downloadable zip
+  (server and Node inside, ad-hoc signed, not notarized). See
+  `macos/README.md`
 - **The Mac app is a client of the GUI server, never of SQLite.**
   `macos/CalendromeKit` holds the Swift models, API client and all
   view logic ported from `src/gui/app/`; SwiftUI views are thin

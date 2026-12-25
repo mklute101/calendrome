@@ -18,6 +18,101 @@ public enum ShellFeature {
         services.restoreRoute()
         services.followAppLifecycle()
         registerCommands(in: context, services: services)
+        registerScriptSteps()
+    }
+
+    // MARK: Automation
+
+    /// `--script` steps for what only the Shell has:
+    ///
+    ///     onboarding <next|back|skip|show>
+    ///     database <fresh|running|use <path>>     the database step's choice
+    ///     server <retry|restart|adopt|choose <path>>
+    ///     claude <refresh|connect|replace|disconnect>
+    ///     expect onboarding-step|server|server-db|configured-db|mismatch|owned|claude-mcp|claude-db|claude-plugin|claude-results <value>
+    static func registerScriptSteps() {
+        typealias Failure = AppScript.Failure
+        AppScript.extraSteps["onboarding"] = { context, args in
+            let model = ShellServices.of(context).onboarding
+            switch args.first {
+            case "next": model.advance()
+            case "back": model.back()
+            case "skip": model.skip()
+            case "show": context.layout.onboardingPresented = true
+            default: throw Failure("expected next|back|skip|show")
+            }
+        }
+        AppScript.extraSteps["database"] = { context, args in
+            let model = ShellServices.of(context).onboarding
+            switch args.first {
+            case "fresh": model.databaseChoice = .fresh
+            case "running":
+                guard let db = ShellServices.of(context).supervisor.state.database else { throw Failure("no server is running") }
+                model.databaseChoice = .running(db)
+            case "use" where args.count >= 2: model.databaseChoice = .existing(args.dropFirst().joined(separator: " "))
+            default: throw Failure("expected fresh|running|use <path>")
+            }
+        }
+        AppScript.extraSteps["server"] = { context, args in
+            let supervisor = ShellServices.of(context).supervisor
+            switch args.first {
+            case "retry": await supervisor.ensureRunning()
+            case "restart": await supervisor.restartOwnServer()
+            case "adopt": await supervisor.adoptRunningDatabase()
+            case "choose" where args.count >= 2: await supervisor.chooseDatabase(args.dropFirst().joined(separator: " "))
+            default: throw Failure("expected retry|restart|adopt|choose <path>")
+            }
+            await context.store.refetch()
+        }
+        AppScript.extraSteps["claude"] = { context, args in
+            let claude = ShellServices.of(context).claude
+            switch args.first {
+            case "refresh": await claude.refresh()
+            case "connect": await claude.connect()
+            case "replace": await claude.connect(replaceExisting: true)
+            case "disconnect": await claude.disconnect()
+            default: throw Failure("expected refresh|connect|replace|disconnect")
+            }
+        }
+        AppScript.extraValues["onboarding-step"] = { ShellServices.of($0).onboarding.step.rawValue }
+        AppScript.extraValues["server"] = { context in
+            switch ShellServices.of(context).supervisor.state {
+            case .idle: "idle"
+            case .checking: "checking"
+            case .waitingForSetup: "waiting"
+            case .attached: "attached"
+            case .starting: "starting"
+            case .spawned: "spawned"
+            case .failed(let problem): "failed: \(problem.title)"
+            }
+        }
+        AppScript.extraValues["server-db"] = { ShellServices.of($0).supervisor.state.database ?? "none" }
+        AppScript.extraValues["configured-db"] = { ShellServices.of($0).supervisor.configuredDatabase ?? "none" }
+        AppScript.extraValues["mismatch"] = { context in
+            ShellServices.of(context).supervisor.mismatch.map { $0.chosen ? "chosen" : "unchosen" } ?? "none"
+        }
+        AppScript.extraValues["owned"] = { String(ShellServices.of($0).supervisor.ownedPID != nil) }
+        AppScript.extraValues["claude-mcp"] = { context in
+            let claude = ShellServices.of(context).claude
+            guard let state = claude.state else { return "unknown" }
+            guard let registration = state.registration else { return "none" }
+            return ClaudeConnectPlanner.isLauncher(registration, launcher: claude.launcherPath ?? "") ? "launcher" : "other"
+        }
+        AppScript.extraValues["claude-db"] = { context in
+            switch ShellServices.of(context).claude.databaseCheck {
+            case .notRegistered: "none"
+            case .same: "same"
+            case .different: "different"
+            case .unknown: "unknown"
+            }
+        }
+        AppScript.extraValues["claude-plugin"] = { context in
+            ShellServices.of(context).claude.state.map { String($0.pluginInstalled) } ?? "unknown"
+        }
+        AppScript.extraValues["claude-results"] = { context in
+            let results = ShellServices.of(context).claude.results
+            return "\(results.filter(\.ok).count)/\(results.count)"
+        }
     }
 
     /// The Dock icon's menu. The app delegate asks for it.

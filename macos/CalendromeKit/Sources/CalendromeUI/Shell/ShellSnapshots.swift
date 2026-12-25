@@ -73,6 +73,7 @@ extension ShellFeature {
                         services.supervisor.preview(.spawned(pid: 4242, db: "/Users/sam/calendrome/calendrome.db"), node: "/opt/homebrew/bin/node")
                         context.endpoint.repoDirectory = URL(fileURLWithPath: "/Users/sam/dev/calendrome")
                     }
+                    if tab == .claude { services.claude.preview(Self.connectedClaude) }
                     if tab == .shortcuts {
                         services.hotKeys.set(HotKeyAction.summon.suggestion, for: .summon)
                     }
@@ -101,6 +102,7 @@ extension ShellFeature {
                     services.onboarding.step = step
                     services.onboarding.claude = .found("/opt/homebrew/bin/claude")
                     services.onboarding.claudeDirectory = URL(fileURLWithPath: NSHomeDirectory()).appending(path: "planning")
+                    services.claude.preview(Self.connectedClaude)
                     await context.store.load([.projects, .categories, .envelopes])
                     await prepare?(context, services)
                 }
@@ -123,14 +125,64 @@ extension ShellFeature {
             entry("onboarding/setup", "Onboarding: what is already configured", step: .setup),
             entry("onboarding/setup-empty", "Onboarding: an empty database", step: .setup, fixtureSet: "empty"),
             entry("onboarding/notifications", "Onboarding: the notification ask", step: .notifications),
-            entry("onboarding/claude", "Onboarding: the Claude working folder", step: .claude),
+            entry("onboarding/database", "Onboarding: start fresh, or use a database you already have", step: .database) { _, services in
+                services.onboarding.previewFresh = "/Users/sam/Library/Application Support/Calendrome/calendrome.db"
+            },
+            entry("onboarding/database-existing", "Onboarding: an existing database picked", step: .database) { _, services in
+                services.onboarding.previewFresh = "/Users/sam/Library/Application Support/Calendrome/calendrome.db"
+                services.onboarding.databaseChoice = .existing(Bundle.main.executablePath ?? "/usr/bin/true")
+            },
+            entry("onboarding/database-running", "Onboarding: a server is already running", step: .database) { _, services in
+                services.onboarding.databaseChoice = .running("/Users/sam/dev/calendrome/calendrome.db")
+            },
+            entry("onboarding/server-bundle-damaged", "Onboarding: the app's own server is incomplete", step: .server) { _, services in
+                services.supervisor.preview(.failed(.bundleDamaged(missing: ["node", "node_modules"])))
+            },
+            entry("onboarding/claude", "Onboarding: Connect Claude Code, nothing set up yet", step: .claude) { _, services in
+                services.claude.preview(ClaudeState(claudePath: "/Users/sam/.local/bin/claude"))
+            },
+            entry("onboarding/claude-connected", "Onboarding: Claude Code already connected", step: .claude),
+            entry("onboarding/claude-done", "Onboarding: Connect just ran", step: .claude) { _, services in
+                let before = ClaudeState(claudePath: "/Users/sam/.local/bin/claude")
+                let steps = ClaudeConnectPlanner.connect(state: before, launcher: Self.previewLauncher, replaceExisting: false).steps
+                services.claude.preview(
+                    Self.connectedClaude, results: steps.map { .init(step: $0, ok: true, output: "") }, action: .connect
+                )
+            },
+            entry("onboarding/claude-existing", "Onboarding: Claude already has a calendrome server elsewhere", step: .claude) { _, services in
+                services.claude.preview(ClaudeState(
+                    claudePath: "/Users/sam/.local/bin/claude",
+                    registration: MCPRegistration(command: "node", args: ["/Users/sam/dev/calendrome/dist/src/mcp/server.js"])
+                ))
+            },
+            entry("onboarding/claude-failed", "Onboarding: a Connect step failed", step: .claude) { _, services in
+                let before = ClaudeState(claudePath: "/Users/sam/.local/bin/claude")
+                let steps = ClaudeConnectPlanner.connect(state: before, launcher: Self.previewLauncher, replaceExisting: false).steps
+                services.claude.preview(
+                    ClaudeState(claudePath: "/Users/sam/.local/bin/claude", registration: MCPRegistration(command: Self.previewLauncher)),
+                    results: steps.prefix(3).enumerated().map {
+                        .init(step: $1, ok: $0 < 2, output: $0 < 2 ? "" : "fatal: unable to access 'https://github.com/': Could not resolve host")
+                    },
+                    action: .connect
+                )
+            },
             entry("onboarding/claude-missing", "Onboarding: Claude Code not installed", step: .claude) { _, services in
                 services.onboarding.claude = .missing
+                services.claude.preview(ClaudeState(claudePath: nil))
+            },
+            entry("onboarding/handoff-not-connected", "Onboarding: hand-off without Claude connected", step: .handoff, fixtureSet: "empty") { _, services in
+                services.claude.preview(ClaudeState(claudePath: "/Users/sam/.local/bin/claude"))
             },
             entry("onboarding/handoff", "Onboarding: hand-off, database already set up", step: .handoff),
             entry("onboarding/handoff-empty", "Onboarding: hand-off to /calendrome:onboard", step: .handoff, fixtureSet: "empty"),
         ]
     }
+
+    static let previewLauncher = "/Users/sam/Library/Application Support/Calendrome/bin/calendrome-mcp"
+    static let connectedClaude = ClaudeState(
+        claudePath: "/Users/sam/.local/bin/claude", registration: MCPRegistration(command: previewLauncher),
+        pluginInstalled: true, marketplaceAdded: true
+    )
 
     // MARK: Palette
 
@@ -177,6 +229,24 @@ extension ShellFeature {
             entry("server-status/node", "node was not found", .failed(.nodeNotFound)),
             entry("server-status/port-busy", "Another program owns the port", .failed(.portBusy(port: 3737, detail: ShellCopy.Server.probeNotCalendrome(404)))),
             entry("server-status/outdated", "An old server build answers", .failed(.outdated(port: 3737, detail: ShellCopy.Server.probeMissingRoute("/api/week-plan")))),
+            entry("server-status/outdated-own", "This app's own server is too old: one click restarts it", .failed(.outdatedOwn(port: 3737, detail: ShellCopy.Server.probeMissingRoute("/api/week-plan")))),
+            entry("server-status/bundle-damaged", "The server inside the app is incomplete", .failed(.bundleDamaged(missing: ["node", "node_modules"]))),
+            SnapshotEntry(
+                name: "server-status/mismatch", summary: "The running server has another database open than the one chosen", size: size,
+                prepare: {
+                    ShellServices.of($0).supervisor.preview(
+                        .attached(db: "/Users/sam/dev/calendrome/calendrome.db"),
+                        mismatch: DatabaseMismatch(
+                            running: "/Users/sam/dev/calendrome/calendrome.db",
+                            configured: "/Users/sam/Library/Application Support/Calendrome/calendrome.db", chosen: true
+                        )
+                    )
+                }
+            ) { _ in ServerStatusView().frame(maxHeight: .infinity, alignment: .top) },
+            SnapshotEntry(
+                name: "server-status/updated", summary: "The app was updated; its server is still the old one", size: size,
+                prepare: { ShellServices.of($0).supervisor.preview(.spawned(pid: 4242, db: "/Users/sam/calendrome.db"), updateAvailable: true) }
+            ) { _ in ServerStatusView().frame(maxHeight: .infinity, alignment: .top) },
             entry("server-status/exited", "The spawned server died", .failed(.exited(log: "Error: Cannot find module 'better-sqlite3'\n    at node:internal/modules/cjs/loader:1145"))),
             SnapshotEntry(
                 name: "sidebar-footer", summary: "The sidebar's server line", size: CGSize(width: 200, height: 40)

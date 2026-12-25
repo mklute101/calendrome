@@ -42,7 +42,7 @@ extension ShellCopy {
         public static let clear = "Clear"
         public static let autoStart = "Start the server when it is not running"
         public static let autoStartNote =
-            "The server keeps running after you quit: Claude sessions and browser tabs share it. Calendrome never stops it."
+            "The server keeps running after you quit: Claude sessions and browser tabs share it. Calendrome only ever restarts one it started itself."
         public static let status = "Status"
         public static let node = "Node"
         public static let nodeUnknown = "Looked up when the server is started"
