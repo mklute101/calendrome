@@ -64,6 +64,23 @@ public struct SettingsPane: View {
         .formStyle(.grouped)
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
+        .modifier(PaneScroll())
+    }
+}
+
+/// A pane sizes the window to its content. A pane taller than the screen
+/// (Server, once the database and restart rows are showing) scrolls
+/// inside a capped height, so no row is ever out of reach.
+private struct PaneScroll: ViewModifier {
+    static var maxHeight: CGFloat {
+        let screen = NSScreen.main?.visibleFrame.height ?? 800
+        return max(380, min(screen - 140, 720))
+    }
+
+    func body(content: Content) -> some View {
+        ScrollView(.vertical) { content }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: Self.maxHeight)
     }
 }
 
