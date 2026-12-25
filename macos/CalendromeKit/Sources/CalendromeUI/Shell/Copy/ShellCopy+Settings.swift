@@ -240,7 +240,7 @@ extension ShellCopy {
         // Developer mode
         public static let developerMode = "Developer mode"
         public static let developerModeNote =
-            "Adds Capture Bug Report to the Help menu: one keystroke saves a note, a picture of the window and the app's state to a folder on this Mac. Nothing is sent anywhere."
+            "Adds Capture Bug Report to the Help menu: one keystroke saves a note, a picture of the window and the app's state to a folder on this Mac. The app sends it nowhere; Send to Claude hands that folder, your schedule in it, to Claude."
         public static let developerModeForced = "On for this launch (CALENDROME_DEVELOPER=1)."
         public static let capture = "Capture Bug Report"
         public static let captureSubtitle = "Save a note, the window and the app's state to the reports folder"

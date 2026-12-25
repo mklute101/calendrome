@@ -44,7 +44,12 @@ public struct SettingsPane: View {
                 // The terminal owns these: one form here and in the pane's popover.
                 VStack(spacing: 0) {
                     Form {
-                        Section(ShellCopy.Claude.section) { ClaudeConnectPanel() }
+                        Section(ShellCopy.Claude.section) {
+                            ClaudeConnectPanel()
+                            // Connect is here too: say where conversations go.
+                            Note(ShellCopy.Claude.processedByAnthropic)
+                                .accessibilityIdentifier("settings.claude.privacy")
+                        }
                     }
                     .formStyle(.grouped)
                     .scrollDisabled(true)

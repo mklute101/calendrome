@@ -18,10 +18,13 @@ onboarding), `TERMINAL.md` (the terminal pane), `CalendromeKit/README.md`
 Calendrome keeps your schedule on this Mac and sends nothing to its
 developer. The app's only network traffic is to its own server on
 127.0.0.1: no analytics, no crash reports, no update checks. Planning
-with Claude Code is the one thing that leaves the machine, and it goes
-where your Claude account already goes: those conversations, schedule
-details included, are processed by Anthropic under your own account.
-The app says both, in the About panel and in onboarding.
+with Claude Code does leave the machine, and it goes where your Claude
+account already goes: those conversations, schedule details included,
+are processed by Anthropic under your own account. Connect downloads the
+planner plugin from GitHub, and an integration you set up yourself
+(Harvest, a calendar connector in Claude) talks to that service. None of
+it goes to Calendrome's developer. The app says the first two in the
+About panel, in onboarding and in Settings > Claude.
 
 ## Reporting problems
 
