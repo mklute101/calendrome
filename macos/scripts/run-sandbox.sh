@@ -75,6 +75,9 @@ fi
 CLAUDE_HOME="$DIR/claude-home"
 WORKSPACE="$DIR/workspace"
 mkdir -p "$CLAUDE_HOME" "$WORKSPACE"
+# A config directory alone does not keep connectors out: logging in brings
+# the account's claude.ai ones (mail, calendar, chat) along.
+export ENABLE_CLAUDEAI_MCP_SERVERS=false
 MCP_JS="$(cd "$(dirname "$SERVER_JS")/../mcp" 2>/dev/null && pwd)/server.js"
 if [ "${CALENDROME_SANDBOX_CLAUDE:-0}" = "1" ]; then
   command -v claude >/dev/null 2>&1 || { echo "run-sandbox: claude is not on PATH" >&2; exit 1; }

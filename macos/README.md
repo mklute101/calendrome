@@ -234,7 +234,7 @@ mkdir -p $STAGE/server && cp "$(command -v node)" $STAGE/server/node
 cp -R dist package.json $STAGE/server/ && ln -s "$PWD/node_modules" $STAGE/server/node_modules
 echo dev > $STAGE/server/VERSION
 CALENDROME_BUNDLED_SERVER_DIR=$STAGE/server CALENDROME_APP_SUPPORT_DIR=$STAGE/support \
-CALENDROME_GUI_PORT=3861 CLAUDE_CONFIG_DIR=$STAGE/claude \
+CALENDROME_GUI_PORT=3861 CLAUDE_CONFIG_DIR=$STAGE/claude ENABLE_CLAUDEAI_MCP_SERVERS=false \
   macos/build/CalendromeSandbox.app/Contents/MacOS/Calendrome --defaults-suite dev.calendrome.mac.sandbox.stage
 ```
 
@@ -250,7 +250,9 @@ CALENDROME_SANDBOX_EMPTY=1 CALENDROME_SANDBOX_CLAUDE=1 macos/scripts/run-sandbox
 
 With `CALENDROME_SANDBOX_CLAUDE=1` the pane's Claude is not yours: it
 runs with a throwaway config directory (`CLAUDE_CONFIG_DIR`, so no
-memory, no installed plugins, no connectors, and it asks you to log in),
+memory, no installed plugins, and it asks you to log in), without your
+account's claude.ai connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`;
+logging in would otherwise load them),
 loads the plugin from this checkout, talks to a calendrome MCP on the
 sandbox database, and starts in an empty working directory. One thing
 still reaches through: the planner skills read
