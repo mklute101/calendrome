@@ -320,25 +320,39 @@ public final class SwiftTermBridge: TerminalBridge {
     /// could answer a permission dialog.
     @discardableResult
     public func claude(prompt: String) -> TerminalSession {
-        if let session = reusableClaudeSession {
-            activeSessionID = session.id
-            session.paste(prompt) { [weak self] pasted in
-                guard let toasts = self?.context?.toasts else { return }
-                if pasted {
-                    toasts.show(.info(TerminalCopy.pastedIntoClaude))
-                } else {
-                    toasts.error(TerminalCopy.claudeNotReady)
-                }
-            }
-            reveal()
-            return session
-        }
+        if let session = reusableClaudeSession { return paste(prompt, into: session) }
         return newClaudeSession(prompt: prompt)
+    }
+
+    /// Puts `prompt` in front of Claude and never sends it: pasted into
+    /// the running session, or into a new one started without a prompt.
+    @discardableResult
+    public func pasteToClaude(_ prompt: String) -> TerminalSession {
+        paste(prompt, into: reusableClaudeSession ?? newClaudeSession())
+    }
+
+    private func paste(_ prompt: String, into session: TerminalSession) -> TerminalSession {
+        activeSessionID = session.id
+        session.paste(prompt) { [weak self] pasted in
+            guard let toasts = self?.context?.toasts else { return }
+            if pasted {
+                toasts.show(.info(TerminalCopy.pastedIntoClaude))
+            } else {
+                toasts.error(TerminalCopy.claudeNotReady)
+            }
+        }
+        reveal()
+        return session
     }
 
     /// A planner skill: runs at once, or opens the composer when the
     /// skill wants a sentence.
     public func launch(_ quick: ClaudeQuickLaunch, sentence: String? = nil) {
+        // Without the plugin the skill is an unknown command in that session.
+        if let context, ShellServices.of(context).claude.blocksSkills {
+            ShellServices.of(context).offerConnect()
+            return
+        }
         if quick.takesSentence, sentence == nil {
             composer = Composer(mode: .quick(quick), chip: quick.slashCommand, placeholder: quick.placeholder)
             reveal()
@@ -360,6 +374,11 @@ public final class SwiftTermBridge: TerminalBridge {
     /// "Ask Claude about this": opens the composer on the subject, so the
     /// user says what they want. A `question` sends at once.
     public func ask(about subject: ClaudeSubject, question: String? = nil) {
+        // Without the MCP server Claude cannot see the week it is asked about.
+        if let context, ShellServices.of(context).claude.blocksQuestions {
+            ShellServices.of(context).offerConnect()
+            return
+        }
         if let question {
             claude(prompt: prompt(about: subject, question: question))
         } else {

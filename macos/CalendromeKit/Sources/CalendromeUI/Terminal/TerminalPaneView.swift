@@ -389,6 +389,7 @@ struct TerminalTabDropDelegate: DropDelegate {
 struct TerminalEmptyState: View {
     @Bindable var bridge: SwiftTermBridge
     @Environment(\.theme) private var theme
+    @Environment(AppContext.self) private var context
 
     var body: some View {
         VStack(spacing: 14) {
@@ -412,6 +413,16 @@ struct TerminalEmptyState: View {
                 }
             }
             .frame(maxWidth: 340)
+            if ShellServices.of(context).claude.blocksSkills {
+                VStack(spacing: 6) {
+                    Label(ShellCopy.Claude.notConnectedTitle, systemImage: "link.badge.plus")
+                        .textStyle(TextStyles.railNote, color: .text2)
+                    Button(ShellCopy.Claude.openConnect) { ShellServices.of(context).offerConnect() }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("terminal.empty.connect")
+                }
+                .help(ShellCopy.Claude.notConnectedBody)
+            }
             HStack(spacing: 8) {
                 Button(TerminalCopy.newClaude) { bridge.newClaudeSession() }
                     .buttonStyle(.borderedProminent)

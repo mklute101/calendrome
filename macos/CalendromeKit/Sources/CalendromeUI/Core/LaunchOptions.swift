@@ -104,12 +104,52 @@ public struct LaunchOptions: Sendable, Hashable {
     }
 }
 
-/// `CALENDROME_DEBUG=1` prints the launch sequence to stderr.
+/// `CALENDROME_DEBUG=1` prints the launch sequence to stderr. The last
+/// lines are also kept in memory, whatever the variable says: nothing
+/// writes them anywhere except a developer bug report.
 public enum AppLog {
     public static let enabled = ProcessInfo.processInfo.environment["CALENDROME_DEBUG"] != nil
 
     public static func debug(_ message: @autoclosure () -> String) {
+        let text = message()
+        ring.append(text)
         guard enabled else { return }
-        FileHandle.standardError.write(Data("calendrome: \(message())\n".utf8))
+        FileHandle.standardError.write(Data("calendrome: \(text)\n".utf8))
+    }
+
+    /// The lines kept, oldest first, each with its time.
+    public static var recent: [String] { ring.lines }
+
+    static let ring = LogRing(capacity: 400)
+}
+
+/// The last `capacity` log lines.
+public final class LogRing: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer: [String] = []
+    private let capacity: Int
+    private let now: @Sendable () -> Date
+
+    public static let maxLine = 1000
+
+    public init(capacity: Int, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.capacity = max(1, capacity)
+        self.now = now
+    }
+
+    public func append(_ message: String) {
+        // One line each, bounded: the ring cannot grow with what it is told.
+        let flat = message.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let line = "\(now().formatted(.iso8601)) \(flat.count > Self.maxLine ? String(flat.prefix(Self.maxLine)) + "…" : flat)"
+        lock.lock()
+        defer { lock.unlock() }
+        buffer.append(line)
+        if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
+    }
+
+    public var lines: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffer
     }
 }

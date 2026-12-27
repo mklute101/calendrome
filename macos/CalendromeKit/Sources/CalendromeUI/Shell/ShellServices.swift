@@ -20,6 +20,10 @@ public final class ShellServices {
     public let loginItem: LoginItem
     public let palette: PaletteState
     public let onboarding: OnboardingModel
+    /// Claude Code's side: what it has, Connect, the MCP launcher.
+    public let claude: ClaudeConnection
+    /// "Report a Problem" and the developer's bug capture.
+    public private(set) var reports: ReportCenter!
     /// The Settings tab showing; set it before `showSettings()` to land on one.
     public var settingsTab: SettingsTab = .general
     /// True when this launch may touch the machine: post notifications,
@@ -41,7 +45,19 @@ public final class ShellServices {
         isLive = live
         // No server behind fixtures or an in-memory context: probe nothing.
         let offline = usesFixtures || context.prefs.isEphemeral
-        supervisor = ServerSupervisor(context: context, attachOnly: context.options.noSupervisor, inert: offline)
+        let environment = context.options.environment.isEmpty ? ProcessInfo.processInfo.environment : context.options.environment
+        // Tests and snapshots get no directory at all, whatever the environment says.
+        let support = offline ? nil : AppSupport.resolve(environment: environment, isRealApp: live)
+        supervisor = ServerSupervisor(
+            context: context, attachOnly: context.options.noSupervisor, inert: offline, support: support
+        )
+        // Claude's real configuration is only for the real app. A test
+        // launch may use one it was handed.
+        let ownsClaudeConfig = live || !(environment["CLAUDE_CONFIG_DIR"] ?? "").isEmpty
+        claude = ClaudeConnection(
+            context: context, supervisor: supervisor, io: .live,
+            blocked: offline || !ownsClaudeConfig || support == nil ? ShellCopy.Claude.sandboxBlocked : nil
+        )
         let holder = ResponseRelay()
         let client: any NotificationClient = live
             ? SystemNotificationClient { action, block, title, body, category in
@@ -58,6 +74,8 @@ public final class ShellServices {
         notifications.showMainWindow = { [weak self] in self?.showMainWindow() }
         hotKeys.onFire = { [weak self] action in self?.fired(action) }
         onboarding.services = self
+        supervisor.onSettled = { [weak self] in self?.claude.refreshLauncher() }
+        reports = ReportCenter(context: context, services: self, support: support, isLive: live)
     }
 
     private static let key = malloc(1)!
@@ -102,6 +120,7 @@ public final class ShellServices {
         notifications.start()
         hotKeys.start()
         Task { await notifications.refreshAuthorization() }
+        Task { await claude.refresh() }
     }
 
     /// Quit: drop the shortcuts. Pending notifications stay (they are the
@@ -251,12 +270,24 @@ public final class ShellServices {
     /// first prompt (a slash command or a sentence).
     public func openClaude(prompt: String? = nil) {
         guard let context else { return }
+        // A skill sent into a session without the plugin is a dead end.
+        if prompt?.hasPrefix("/") == true, claude.blocksSkills {
+            offerConnect()
+            return
+        }
         showMainWindow()
         // Quoted for the login shell that will read it (`ClaudeCommand.line`
         // is the form shown to a person).
         context.terminal.run(command: ClaudeCommandLine.line(
             command: context.endpoint.claudeCommand, prompt: prompt, shell: LoginShell.current().flavor
         ))
+    }
+
+    /// Claude is not connected: say so and open the step that fixes it.
+    public func offerConnect() {
+        context?.toasts.info(ShellCopy.Claude.notConnectedToast)
+        settingsTab = .claude
+        showSettings()
     }
 
     // MARK: Help

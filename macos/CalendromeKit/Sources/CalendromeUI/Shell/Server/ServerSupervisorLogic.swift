@@ -37,8 +37,15 @@ public enum ServerProblem: Sendable, Hashable {
     case nodeNotFound
     /// Another program answers on the port.
     case portBusy(port: Int, detail: String)
-    /// A calendrome server too old for this app.
+    /// The app's own server is incomplete: files missing from
+    /// Contents/Resources/server, by relative path.
+    case bundleDamaged(missing: [String])
+    /// A calendrome server too old for this app, started by something else.
     case outdated(port: Int, detail: String)
+    /// The same, but this app started it: it may restart it.
+    case outdatedOwn(port: Int, detail: String)
+    /// Asked to stop, the app's own server kept running.
+    case wouldNotStop(pid: Int32)
     /// Auto-start is off and nothing is listening.
     case notRunning(port: Int)
     case spawnFailed(detail: String)
@@ -53,7 +60,9 @@ public enum ServerProblem: Sendable, Hashable {
         case .notBuilt: ShellCopy.Server.notBuiltTitle
         case .nodeNotFound: ShellCopy.Server.nodeNotFoundTitle
         case .portBusy(let port, _): ShellCopy.Server.portBusyTitle(port)
-        case .outdated: ShellCopy.Server.outdatedTitle
+        case .bundleDamaged: ShellCopy.Server.bundleDamagedTitle
+        case .outdated, .outdatedOwn: ShellCopy.Server.outdatedTitle
+        case .wouldNotStop: ShellCopy.Server.wouldNotStopTitle
         case .notRunning: ShellCopy.Server.notRunningTitle
         case .spawnFailed, .exited: ShellCopy.Server.spawnFailedTitle
         case .timedOut: ShellCopy.Server.timedOutTitle
@@ -66,7 +75,10 @@ public enum ServerProblem: Sendable, Hashable {
         case .notBuilt(let script): ShellCopy.Server.notBuiltDetail(script)
         case .nodeNotFound: ShellCopy.Server.nodeNotFoundDetail
         case .portBusy(let port, let detail): ShellCopy.Server.portBusyDetail(port, detail)
+        case .bundleDamaged(let missing): ShellCopy.Server.bundleDamagedDetail(missing)
         case .outdated(let port, let detail): ShellCopy.Server.outdatedDetail(port, detail)
+        case .outdatedOwn(let port, let detail): ShellCopy.Server.outdatedOwnDetail(port, detail)
+        case .wouldNotStop(let pid): ShellCopy.Server.wouldNotStopDetail(pid)
         case .notRunning(let port): ShellCopy.Server.notRunningDetail(port)
         case .spawnFailed(let detail): detail
         case .timedOut(let port, let seconds, let log): ShellCopy.Server.timedOutDetail(port, seconds, log)
@@ -83,6 +95,14 @@ public enum ServerProblem: Sendable, Hashable {
         }
     }
 
+    /// True when restarting the app's own server is the fix.
+    public var offersRestart: Bool {
+        switch self {
+        case .outdatedOwn, .wouldNotStop: true
+        default: false
+        }
+    }
+
     /// True when Settings is where the fix is.
     public var pointsAtSettings: Bool {
         switch self {
@@ -96,11 +116,14 @@ public enum SupervisorState: Sendable, Hashable {
     /// `ensureRunning` has not been called.
     case idle
     case checking
+    /// Nothing is running and first-run setup has not said which
+    /// database to start on: the server waits for that answer.
+    case waitingForSetup
     /// Someone else's server; this app only talks to it.
     case attached(db: String)
     /// Spawned, waiting for the port.
     case starting
-    /// This app started it.
+    /// This app started it, in this launch or an earlier one.
     case spawned(pid: Int32, db: String)
     case failed(ServerProblem)
 
@@ -113,6 +136,14 @@ public enum SupervisorState: Sendable, Hashable {
         switch self {
         case .attached, .spawned: true
         default: false
+        }
+    }
+
+    /// The database file the running server has open.
+    public var database: String? {
+        switch self {
+        case .attached(let db), .spawned(_, let db): db
+        default: nil
         }
     }
 }
@@ -171,15 +202,26 @@ public enum ServerSupervisorLogic {
 
     /// The whole decision of `ensure_server`, given what was found.
     /// - Parameters:
-    ///   - sandboxed: a test launch; it must name its own database.
+    ///   - source: where the server would be started from; nil when none is known.
+    ///   - scriptExists: a checkout's `dist/src/gui/server.js` is there.
+    ///   - missing: what a bundled server lacks (`BundledServer.missing`).
+    ///   - node: the system's node; a bundled server brings its own.
+    ///   - database: the file to start on (`ServerSupervisor.configuredDatabase`).
+    ///   - sandboxed: a test launch; it must name its own database, with
+    ///     `CALENDROME_DB` or by moving Application Support
+    ///     (`sandboxHasSupport`).
     public static func decide(
         probe: ServerProbeResult,
         endpoint: ServerEndpoint,
+        source: ServerSource?,
         autoStart: Bool,
         scriptExists: Bool,
+        missing: [String] = [],
         node: URL?,
+        database: String?,
         baseEnvironment: [String: String],
         sandboxed: Bool,
+        sandboxHasSupport: Bool = false,
         log: URL
     ) -> SupervisorStep {
         switch probe {
@@ -193,12 +235,20 @@ public enum ServerSupervisorLogic {
             break
         }
         guard autoStart else { return .fail(.notRunning(port: endpoint.port)) }
-        guard let repo = endpoint.repoDirectory, let script = endpoint.serverScript else {
-            return .fail(.noRepository)
+        guard let source else { return .fail(.noRepository) }
+        let runtime: URL
+        switch source {
+        case .bundled(let server):
+            guard missing.isEmpty else { return .fail(.bundleDamaged(missing: missing)) }
+            runtime = server.node
+            // Without a database the server would make one inside the app bundle.
+            guard database != nil else { return .fail(.spawnFailed(detail: ShellCopy.Server.noDatabaseLocation)) }
+        case .checkout:
+            guard scriptExists else { return .fail(.notBuilt(script: source.guiScript.path)) }
+            guard let node else { return .fail(.nodeNotFound) }
+            runtime = node
         }
-        guard scriptExists else { return .fail(.notBuilt(script: script.path)) }
-        guard let node else { return .fail(.nodeNotFound) }
-        if sandboxed, endpoint.databasePath == nil {
+        if sandboxed, endpoint.databasePath == nil, !sandboxHasSupport {
             return .fail(.spawnFailed(detail: ShellCopy.Server.sandboxNeedsDatabase))
         }
         if sandboxed, endpoint.isProductionPort {
@@ -208,11 +258,11 @@ public enum ServerSupervisorLogic {
         // server.ts reads CALENDROME_GUI_PORT, then PORT.
         environment["CALENDROME_GUI_PORT"] = String(endpoint.port)
         environment["PORT"] = String(endpoint.port)
-        if let db = endpoint.databasePath { environment["CALENDROME_DB"] = db }
+        if let database { environment["CALENDROME_DB"] = database }
         // The app's own clock override is not the server's.
         environment.removeValue(forKey: ClockSource.environmentKey)
         return .spawn(ServerSpawnRequest(
-            node: node, script: script, workingDirectory: repo, environment: environment, log: log
+            node: runtime, script: source.guiScript, workingDirectory: source.root, environment: environment, log: log
         ))
     }
 }

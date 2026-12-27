@@ -13,6 +13,37 @@ Design notes: `ARCHITECTURE.md` (layout, seams, tooling), `SHELL.md`
 onboarding), `TERMINAL.md` (the terminal pane), `CalendromeKit/README.md`
 (the UI-free package).
 
+## Privacy
+
+Calendrome keeps your schedule on this Mac and sends nothing to its
+developer. The app's only network traffic is to its own server on
+127.0.0.1: no analytics, no crash reports, no update checks. Planning
+with Claude Code does leave the machine, and it goes where your Claude
+account already goes: those conversations, schedule details included,
+are processed by Anthropic under your own account. Connect downloads the
+planner plugin from GitHub, and an integration you set up yourself
+(Harvest, a calendar connector in Claude) talks to that service. None of
+it goes to Calendrome's developer. The app says the first two in the
+About panel, in onboarding and in Settings > Claude.
+
+## Reporting problems
+
+Help > Report a Problem… (Option-Command-R). Write what went wrong; the
+sheet shows everything the report will include (app version and commit,
+macOS version, Apple Silicon or Intel, which screen, the window size, and
+nothing about your schedule). Open GitHub Issue opens a prefilled issue
+in your browser for you to read and submit; Copy Report puts the same
+text on the clipboard for an email or a message. The screenshot box is
+off by default: ticked, a picture of the window is saved to your Desktop
+for you to attach if you choose. The app itself sends nothing.
+
+Working on Calendrome: Settings > Server > Developer > Developer mode
+(or `CALENDROME_DEVELOPER=1`) adds Help > Capture Bug Report
+(Control-Command-B), which saves a note, the window, the app's state and
+its log to `<Application Support>/Calendrome/reports/`, and offers to
+hand the folder to Claude in the terminal pane. Details: SHELL.md,
+"Reporting problems".
+
 ## Requirements
 
 - macOS 26, Xcode 27 selected (`xcode-select -p`), XcodeGen
@@ -22,6 +53,15 @@ onboarding), `TERMINAL.md` (the terminal pane), `CalendromeKit/README.md`
 - No Apple developer account is needed. Everything is signed ad hoc
   ("Sign to Run Locally"); the app is not sandboxed because it spawns
   node and a pty.
+
+## Update the copy in Applications from this checkout
+
+```sh
+npm run mac:install     # build, quit the app, swap /Applications/Calendrome.app, reopen
+```
+
+This is the developer's own fast path. Preferences and the database are
+not touched, and only a server the installed app started is stopped.
 
 ## Build and test
 
@@ -43,6 +83,81 @@ bundle). To undo, name the path it lists, usually one of:
 `pluginkit -r macos/build/DerivedData/Build/Products/Debug/Calendrome.app/Contents/PlugIns/CalendromeWidgets.appex`.
 The sandbox copy (`build/CalendromeSandbox.app`, below) has no extension,
 so sandbox runs register nothing.
+
+## Download and install
+
+The downloadable app is self-contained: nothing cloned, nothing built,
+no Node on the machine. Apple silicon only.
+
+```sh
+macos/scripts/package-release.sh
+# -> macos/build/release/Calendrome-<version>-arm64.zip and .zip.sha256
+```
+
+That is a Release build with the server inside, zipped with `ditto` so
+signatures and symlinks survive. The version is `package.json`'s
+(`scripts/version.sh`): `CFBundleShortVersionString` is that,
+`CFBundleVersion` the commit count.
+
+Inside the bundle, staged by `scripts/stage-server.sh`:
+
+```
+Calendrome.app/Contents/Resources/server/
+  node                      official nodejs.org darwin-arm64 build, version and SHA-256 pinned in the script
+  dist/src/gui/server.js    the GUI server, the SPA and schema.sql beside it
+  dist/src/mcp/server.js    the MCP stdio server
+  node_modules/             production dependencies; better-sqlite3's addon built for that node
+  package.json, VERSION     VERSION: app version, node version, commit
+```
+
+About 183 MB installed, 54 MB zipped: node itself is 116 MB, node_modules 35 MB, the app 30 MB. The
+tarball is cached in `build/cache`, so a rebuild is offline once that
+and the npm cache are warm. `CALENDROME_BUNDLE_SERVER=false
+scripts/build-app.sh Release` leaves the server out (Debug's default;
+`=true` puts it in a Debug build).
+
+Signing: every Mach-O in the bundle (the app, node, the sqlite addon) is
+signed ad hoc, and the app passes `codesign --verify --deep --strict`.
+The hardened runtime is off. It only matters for notarization, which
+needs a Developer ID; with it off, node's JIT needs no entitlements.
+When the app is notarized, node will need
+`com.apple.security.cs.allow-jit` and
+`com.apple.security.cs.allow-unsigned-executable-memory`, and
+`com.apple.security.cs.disable-library-validation` to load the addon
+unless both carry the same team's signature.
+
+### Opening a downloaded copy
+
+The app is not notarized, so on macOS 15 and later (26 included)
+Gatekeeper refuses the first open of a copy that came through a
+browser. The download carries `com.apple.quarantine`, and so does the
+app unzipped from it. The dialog reads "Apple could not verify
+'Calendrome' is free of malware that may harm your Mac or compromise
+your privacy", with Done and Move to Trash. Control-click > Open no
+longer gets past it.
+
+1. Unzip, move `Calendrome.app` to `/Applications`, open it, choose Done.
+2. System Settings > Privacy & Security, scroll to Security:
+   "'Calendrome' was blocked to protect your Mac." Click **Open Anyway**
+   (offered for about an hour after the refused open), then confirm
+   with Open Anyway again and Touch ID or a password. Once per download.
+
+Or, in Terminal, before the first open:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Calendrome.app
+```
+
+To try an unzipped release without touching the real app's preferences,
+make its sandbox twin (own bundle identifier, no widget extension) and
+launch that with `--defaults-suite` and `CALENDROME_APP_SUPPORT_DIR`:
+`macos/scripts/make-sandbox-app.sh <unzipped>/Calendrome.app <out>/CalendromeSandbox.app`.
+The packaging script refuses a bundle that carries the build user's
+paths, a database or a `.env`.
+
+A copy made without a browser (`curl`, `scp`, a build on the same Mac)
+has no quarantine flag and opens directly. Check a download against
+its `.sha256` with `shasum -a 256 -c Calendrome-<version>-arm64.zip.sha256`.
 
 ## Run
 
@@ -101,6 +216,30 @@ The script vocabulary (`route`, `drag`, `click-slot`, `pick`, `task`,
 under "The automation script". Single views render offscreen from
 fixtures with `swift run calendrome-snap --list`.
 
+## The downloaded app
+
+With a server at `Calendrome.app/Contents/Resources/server/` the app needs no
+checkout and no system node: it starts that server on
+`~/Library/Application Support/Calendrome/calendrome.db` (or the database
+picked in onboarding / Settings > Server), and Settings > Claude connects
+Claude Code to it. Details, the split-brain warnings and the ownership rules:
+SHELL.md, "The server inside the app, the database, Claude Code".
+
+To try it from a developer build, stage the layout and point the app at it,
+with everything else throwaway:
+
+```sh
+STAGE=/tmp/calendrome-stage
+mkdir -p $STAGE/server && cp "$(command -v node)" $STAGE/server/node
+cp -R dist package.json $STAGE/server/ && ln -s "$PWD/node_modules" $STAGE/server/node_modules
+echo dev > $STAGE/server/VERSION
+CALENDROME_BUNDLED_SERVER_DIR=$STAGE/server CALENDROME_APP_SUPPORT_DIR=$STAGE/support \
+CALENDROME_GUI_PORT=3861 CLAUDE_CONFIG_DIR=$STAGE/claude ENABLE_CLAUDEAI_MCP_SERVERS=false \
+  macos/build/CalendromeSandbox.app/Contents/MacOS/Calendrome --defaults-suite dev.calendrome.mac.sandbox.stage
+```
+
+The server it starts outlives the app: its pid is in `$STAGE/support/server-3861.json`.
+
 ## Rehearse onboarding
 
 ```sh
@@ -111,7 +250,9 @@ CALENDROME_SANDBOX_EMPTY=1 CALENDROME_SANDBOX_CLAUDE=1 macos/scripts/run-sandbox
 
 With `CALENDROME_SANDBOX_CLAUDE=1` the pane's Claude is not yours: it
 runs with a throwaway config directory (`CLAUDE_CONFIG_DIR`, so no
-memory, no installed plugins, no connectors, and it asks you to log in),
+memory, no installed plugins, and it asks you to log in), without your
+account's claude.ai connectors (`ENABLE_CLAUDEAI_MCP_SERVERS=false`;
+logging in would otherwise load them),
 loads the plugin from this checkout, talks to a calendrome MCP on the
 sandbox database, and starts in an empty working directory. One thing
 still reaches through: the planner skills read
@@ -130,7 +271,8 @@ is granted).
 | Window frame and split positions | the same domain, AppKit's own `NSWindow Frame ...` keys. `run-sandbox.sh` runs the copy whose domain is `dev.calendrome.mac.sandbox`; the real bundle started by hand with a sandbox flag writes them to `dev.calendrome.mac` and undoes exactly those keys on quit, Ctrl-C or `kill` (not on a crash or `kill -9`) |
 | Widget data | `~/Library/Application Support/Calendrome/Widgets/snapshot.json` (`CALENDROME_WIDGET_DIR` redirects it) |
 | Planner data | the server's database; the app holds none |
-| Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr) |
+| Developer bug captures | `~/Library/Application Support/Calendrome/reports/` (`CALENDROME_APP_SUPPORT_DIR` moves it); written only with developer mode on |
+| Environment overrides | `CALENDROME_GUI_PORT`, `CALENDROME_REPO_DIR`, `CALENDROME_DIR`, `CALENDROME_CLAUDE_DIR`, `CALENDROME_DB`, `CALENDROME_APP_SUPPORT_DIR`, `CALENDROME_BUNDLED_SERVER_DIR`, `CALENDROME_NODE`, `CALENDROME_APP_NOW` (the app's clock), `CALENDROME_DEBUG=1` (log to stderr), `CALENDROME_DEVELOPER=1` (developer mode for one launch) |
 
 Reset everything: `defaults delete dev.calendrome.mac`, or launch once
 with `--reset-defaults`.

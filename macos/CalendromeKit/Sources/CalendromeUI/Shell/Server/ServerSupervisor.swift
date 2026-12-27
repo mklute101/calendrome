@@ -18,6 +18,16 @@ public struct SupervisorEnvironment: Sendable {
     public var isAlive: @Sendable (Int32) -> Bool
     public var sleep: @Sendable (Duration) async -> Void
     public var logTail: @Sendable (URL) -> String?
+    public var isExecutable: @Sendable (String) -> Bool
+    public var readText: @Sendable (URL) -> String?
+    /// Writes a file with the given POSIX permissions, making its directory.
+    public var write: @Sendable (URL, Data, Int) throws -> Void
+    public var remove: @Sendable (URL) -> Void
+    public var makeDirectory: @Sendable (URL) -> Void
+    /// When a live process started (seconds since 1970); nil for no such process.
+    public var processStart: @Sendable (Int32) -> Double?
+    /// SIGTERM, never more. Only ever called on a server this app started.
+    public var terminate: @Sendable (Int32) -> Void
 
     public init(
         answer: @escaping @Sendable (URL) async -> ProbeAnswer,
@@ -26,7 +36,14 @@ public struct SupervisorEnvironment: Sendable {
         spawn: @escaping @Sendable (ServerSpawnRequest) throws -> Int32,
         isAlive: @escaping @Sendable (Int32) -> Bool,
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        logTail: @escaping @Sendable (URL) -> String? = { _ in nil }
+        logTail: @escaping @Sendable (URL) -> String? = { _ in nil },
+        isExecutable: (@Sendable (String) -> Bool)? = nil,
+        readText: @escaping @Sendable (URL) -> String? = { _ in nil },
+        write: @escaping @Sendable (URL, Data, Int) throws -> Void = { _, _, _ in },
+        remove: @escaping @Sendable (URL) -> Void = { _ in },
+        makeDirectory: @escaping @Sendable (URL) -> Void = { _ in },
+        processStart: @escaping @Sendable (Int32) -> Double? = { _ in nil },
+        terminate: @escaping @Sendable (Int32) -> Void = { _ in }
     ) {
         self.answer = answer
         self.fileExists = fileExists
@@ -35,6 +52,13 @@ public struct SupervisorEnvironment: Sendable {
         self.isAlive = isAlive
         self.sleep = sleep
         self.logTail = logTail
+        self.isExecutable = isExecutable ?? fileExists
+        self.readText = readText
+        self.write = write
+        self.remove = remove
+        self.makeDirectory = makeDirectory
+        self.processStart = processStart
+        self.terminate = terminate
     }
 }
 
@@ -52,6 +76,18 @@ public final class ServerSupervisor: ServerSupervising {
     public private(set) var didAttemptSpawn = false
     /// The node the last spawn used, for Settings.
     public private(set) var nodePath: String?
+    /// The running server has another database open than the one this
+    /// app is set to use. Never silent: the window says so.
+    public private(set) var mismatch: DatabaseMismatch?
+    /// This app's own server is still the one from before an update.
+    public private(set) var updateAvailable = false
+    /// "Later" on the update banner, for this launch.
+    public var updateDismissed = false
+    public private(set) var isRestarting = false
+    /// Application Support for this launch; nil when there must be none.
+    public let support: AppSupport?
+    /// Runs after every attach or spawn settles (the MCP launcher is rewritten then).
+    @ObservationIgnored public var onSettled: (@MainActor () -> Void)?
 
     @ObservationIgnored private weak var context: AppContext?
     @ObservationIgnored private let environment: SupervisorEnvironment
@@ -66,8 +102,10 @@ public final class ServerSupervisor: ServerSupervising {
     ///   - inert: fixtures, tests, snapshots: there is no server, so
     ///     nothing is probed either (the endpoint may well say 3737).
     public init(
-        context: AppContext, environment: SupervisorEnvironment = .live, attachOnly: Bool = false, inert: Bool = false
+        context: AppContext, environment: SupervisorEnvironment = .live, attachOnly: Bool = false, inert: Bool = false,
+        support: AppSupport? = nil
     ) {
+        self.support = support
         self.context = context
         self.environment = environment
         self.attachOnly = attachOnly
@@ -86,6 +124,7 @@ public final class ServerSupervisor: ServerSupervising {
         case .idle: nil
         case .checking: ShellCopy.Server.checking
         case .starting: ShellCopy.Server.starting
+        case .waitingForSetup: ShellCopy.Server.waitingForSetup
         case .attached, .spawned: nil
         case .failed(let problem): problem.title
         }
@@ -98,8 +137,12 @@ public final class ServerSupervisor: ServerSupervising {
     }
 
     /// Puts the supervisor in a state without probing: snapshots and tests.
-    public func preview(_ state: SupervisorState, node: String? = nil) {
+    public func preview(
+        _ state: SupervisorState, node: String? = nil, mismatch: DatabaseMismatch? = nil, updateAvailable: Bool = false
+    ) {
         self.state = state
+        self.mismatch = mismatch
+        self.updateAvailable = updateAvailable
         nodePath = node
         if case .failed(.exited) = state { didAttemptSpawn = true }
     }
@@ -125,43 +168,177 @@ public final class ServerSupervisor: ServerSupervising {
 
     private func run() async {
         guard let context else { return }
-        let endpoint = effectiveEndpoint(context)
+        let endpoint = context.endpoint
         state = .checking
         let probe = await Self.probe(endpoint.baseURL, week: context.clock.currentMonday, environment: environment)
+        let source = self.source
+        let database = configuredDatabase
         var node: URL?
         var scriptExists = false
-        if probe == .notListening, autoStart, !attachOnly, let script = endpoint.serverScript {
-            scriptExists = environment.fileExists(script.path)
-            if scriptExists { node = await environment.locateNode() }
+        var missing: [String] = []
+        if probe == .notListening, autoStart, !attachOnly, let source {
+            switch source {
+            case .bundled(let server):
+                missing = server.missing(fileExists: environment.fileExists, isExecutable: environment.isExecutable)
+                // First run: the database step of setup says where to start.
+                if missing.isEmpty, endpoint.databaseOrigin == .fallback, context.layout.onboardingPresented {
+                    state = .waitingForSetup
+                    return
+                }
+            case .checkout:
+                scriptExists = environment.fileExists(source.guiScript.path)
+                if scriptExists { node = await environment.locateNode() }
+            }
         }
         let step = ServerSupervisorLogic.decide(
-            probe: probe, endpoint: endpoint, autoStart: autoStart && !attachOnly,
-            scriptExists: scriptExists, node: node,
-            baseEnvironment: context.options.environment.isEmpty ? ProcessInfo.processInfo.environment : context.options.environment,
-            sandboxed: context.options.isSandboxed, log: logURL
+            probe: probe, endpoint: endpoint, source: source, autoStart: autoStart && !attachOnly,
+            scriptExists: scriptExists, missing: missing, node: node, database: database,
+            baseEnvironment: processEnvironment(context),
+            sandboxed: context.options.isSandboxed, sandboxHasSupport: support != nil, log: logURL
         )
         switch step {
         case .attach(let db):
             AppLog.debug("supervisor: attached to \(endpoint.baseURL.absoluteString), db \(db)")
-            state = didSpawn ? spawnedState(db: db) : .attached(db: db)
+            settle(db: db, context: context)
             await resync(context.store)
+        case .fail(.outdated(let port, let detail)) where owned(port: port) != nil:
+            state = .failed(.outdatedOwn(port: port, detail: detail))
         case .fail(let problem):
             AppLog.debug("supervisor: \(problem.title): \(problem.detail)")
             state = .failed(problem)
+            mismatch = nil
         case .spawn(let request):
             await spawn(request, endpoint: endpoint, context: context)
         }
+        onSettled?()
     }
 
-    private var spawnedPID: Int32?
-    private func spawnedState(db: String) -> SupervisorState {
-        spawnedPID.map { .spawned(pid: $0, db: db) } ?? .attached(db: db)
+    private func processEnvironment(_ context: AppContext) -> [String: String] {
+        context.options.environment.isEmpty ? ProcessInfo.processInfo.environment : context.options.environment
+    }
+
+    // MARK: Whose server, which database
+
+    /// This launch's spawn, kept even when there is no support directory.
+    private var spawnedRecord: ServerRecord?
+
+    /// The record of the server on `port` when this app started it (this
+    /// launch or an earlier one) and that very process is still running.
+    private func owned(port: Int) -> ServerRecord? {
+        if let record = spawnedRecord, record.port == port, environment.isAlive(record.pid) { return record }
+        guard let support, let text = environment.readText(support.serverRecord(port: port)),
+              let record = try? JSONDecoder().decode(ServerRecord.self, from: Data(text.utf8)),
+              record.isRunning(port: port, processStart: environment.processStart)
+        else { return nil }
+        return record
+    }
+
+    /// The pid of the running server, only when this app started it.
+    public var ownedPID: Int32? {
+        guard state.isUsable || state.problem?.offersRestart == true, let context else { return nil }
+        return owned(port: context.endpoint.port)?.pid
+    }
+
+    /// A server answers with `db` open: say whose it is and whether it
+    /// is the database this app is set to.
+    private func settle(db: String, context: AppContext) {
+        let endpoint = context.endpoint
+        let record = owned(port: endpoint.port)
+        state = record.map { .spawned(pid: $0.pid, db: db) } ?? .attached(db: db)
+        let source = self.source
+        let chosen = endpoint.databaseOrigin != .fallback
+        // A checkout with nothing chosen runs on the server's own default: nothing to contradict.
+        mismatch = chosen || source?.isBundled == true
+            ? DatabaseMismatch.check(running: db, configured: configuredDatabase, chosen: chosen)
+            : nil
+        updateAvailable = record != nil && source?.isBundled == true && record?.version != bundledVersion
+    }
+
+    /// Where the server would be started from: the developer override,
+    /// the server inside the app, a checkout found on its own.
+    public var source: ServerSource? {
+        guard let context else { return nil }
+        let bundled = BundledServer.locate(
+            bundle: Bundle.main.bundleURL, environment: processEnvironment(context), directoryExists: environment.fileExists
+        )
+        let override = context.endpoint.repoDirectory
+        let discovered = override == nil && bundled == nil
+            ? RepositoryLocator.guess(
+                bundle: Bundle.main.bundleURL, environment: context.options.environment, fileExists: environment.fileExists
+            )
+            : nil
+        return ServerSource.resolve(override: override, bundled: bundled, discovered: discovered)
+    }
+
+    /// The database a server started now would open.
+    public var configuredDatabase: String? {
+        guard let context else { return nil }
+        return context.endpoint.databasePath ?? source?.defaultDatabase(support: support)
+    }
+
+    /// The VERSION of the server inside the app; nil for a checkout.
+    public var bundledVersion: String? {
+        guard case .bundled(let server) = source else { return nil }
+        return BundleVersion.normalize(environment.readText(server.versionFile))
+    }
+
+    /// Names the database file (nil: back to the default). Nothing is
+    /// copied or moved. A server this app started is restarted on it; a
+    /// server it did not start keeps running and the window says so.
+    public func chooseDatabase(_ path: String?) async {
+        guard let context else { return }
+        context.endpoint.chooseDatabase(path, prefs: context.prefs)
+        switch state {
+        case .attached(let db), .spawned(_, let db):
+            settle(db: db, context: context)
+            if mismatch != nil, ownedPID != nil { await restartOwnServer() }
+            onSettled?()
+        default:
+            await ensureRunning()
+        }
+    }
+
+    /// Sets the app to the database the running server already has open.
+    public func adoptRunningDatabase() async {
+        guard let db = state.database else { return }
+        await chooseDatabase(db)
+    }
+
+    /// Stops the server this app started and starts the current one.
+    /// Does nothing to a server it did not start. SIGTERM only.
+    public func restartOwnServer() async {
+        guard !isRestarting, let pid = ownedPID, let context else { return }
+        isRestarting = true
+        defer { isRestarting = false }
+        AppLog.debug("supervisor: restarting own server pid \(pid)")
+        environment.terminate(pid)
+        var stopped = false
+        for _ in 0..<50 where !stopped {
+            await environment.sleep(.milliseconds(100))
+            stopped = !environment.isAlive(pid)
+        }
+        guard stopped else {
+            state = .failed(.wouldNotStop(pid: pid))
+            return
+        }
+        spawnedRecord = nil
+        didSpawn = false
+        if let support { environment.remove(support.serverRecord(port: context.endpoint.port)) }
+        updateAvailable = false
+        updateDismissed = false
+        await ensureRunning()
+        await context.store.refetch()
     }
 
     private func spawn(_ request: ServerSpawnRequest, endpoint: ServerEndpoint, context: AppContext) async {
         state = .starting
         nodePath = request.node.path
         didAttemptSpawn = true
+        // The default database's folder is made on demand; the file is the server's to create.
+        if let support, let database = request.environment["CALENDROME_DB"],
+           PathIdentity.same(database, support.defaultDatabase.path) {
+            environment.makeDirectory(support.directory)
+        }
         let pid: Int32
         do {
             pid = try environment.spawn(request)
@@ -180,13 +357,13 @@ public final class ServerSupervisor: ServerSupervising {
                     // Our child lost the port (EADDRINUSE) to a server
                     // somebody else started in the same moment.
                     AppLog.debug("supervisor: pid \(pid) exited; another server answers, db \(db)")
-                    state = .attached(db: db)
+                    settle(db: db, context: context)
                     await resync(context.store)
                     return
                 }
                 didSpawn = true
-                spawnedPID = pid
-                state = .spawned(pid: pid, db: db)
+                remember(pid: pid, request: request, endpoint: endpoint)
+                settle(db: db, context: context)
                 AppLog.debug("supervisor: server up, db \(db)")
                 await resync(context.store)
                 return
@@ -218,21 +395,21 @@ public final class ServerSupervisor: ServerSupervising {
         }
     }
 
-    /// The endpoint, with a guessed checkout when none is configured.
-    private func effectiveEndpoint(_ context: AppContext) -> ServerEndpoint {
-        var endpoint = context.endpoint
-        if endpoint.repoDirectory == nil {
-            endpoint.repoDirectory = RepositoryLocator.guess(
-                bundle: Bundle.main.bundleURL, environment: context.options.environment,
-                fileExists: environment.fileExists
-            )
-        }
-        return endpoint
+    /// Writes down the server just started, so a later launch knows it is ours.
+    private func remember(pid: Int32, request: ServerSpawnRequest, endpoint: ServerEndpoint) {
+        let record = ServerRecord(
+            pid: pid, startedAt: environment.processStart(pid) ?? Date().timeIntervalSince1970, port: endpoint.port,
+            version: bundledVersion, database: request.environment["CALENDROME_DB"], source: request.workingDirectory.path
+        )
+        spawnedRecord = record
+        guard let support, let data = try? JSONEncoder().encode(record) else { return }
+        try? environment.write(support.serverRecord(port: endpoint.port), data, 0o644)
     }
 
-    /// The checkout the supervisor would spawn from.
+    /// The checkout the supervisor would spawn from, when it is one.
     public var resolvedRepository: URL? {
-        context.map { effectiveEndpoint($0).repoDirectory } ?? nil
+        if case .checkout(let url, _) = source { return url }
+        return nil
     }
 
     // MARK: Probe
@@ -302,7 +479,14 @@ extension SupervisorEnvironment {
         locateNode: { await LiveServerIO.locateNode() },
         spawn: { try LiveServerIO.spawn($0) },
         isAlive: { LiveServerIO.isAlive($0) },
-        logTail: { LiveServerIO.tail($0) }
+        logTail: { LiveServerIO.tail($0) },
+        isExecutable: { FileManager.default.isExecutableFile(atPath: $0) },
+        readText: { try? String(contentsOf: $0, encoding: .utf8) },
+        write: { try LiveServerIO.write($0, $1, permissions: $2) },
+        remove: { try? FileManager.default.removeItem(at: $0) },
+        makeDirectory: { try? FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) },
+        processStart: { LiveServerIO.processStart($0) },
+        terminate: { _ = kill($0, SIGTERM) }
     )
 }
 
@@ -469,6 +653,25 @@ enum LiveServerIO {
         var status: Int32 = 0
         if waitpid(pid, &status, WNOHANG) == pid { return false }
         return kill(pid, 0) == 0
+    }
+
+    static func write(_ url: URL, _ data: Data, permissions: Int) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
+    }
+
+    /// The start time of `pid` from the kernel; nil when it is not running.
+    static func processStart(_ pid: Int32) -> Double? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid,
+              info.kp_proc.p_stat != SZOMB
+        else { return nil }
+        let start = info.kp_proc.p_starttime
+        return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
     }
 
     static func tail(_ url: URL, lines: Int = 6) -> String? {

@@ -157,6 +157,10 @@ public struct AppCommands: Commands {
     }
 
     public var body: some Commands {
+        // The About panel carries the privacy line.
+        CommandGroup(replacing: .appInfo) {
+            Button(ShellCopy.About.command) { ShellFeature.showAbout() }
+        }
         // One window: no "New Window".
         CommandGroup(replacing: .newItem) { CommandItems(context: context, group: .file) }
         CommandGroup(after: .appSettings) { CommandItems(context: context, group: .app) }
