@@ -251,9 +251,14 @@ type Totals = Map<string, { confirmed: number; scheduled: number }>;
 /**
  * Compare the plan for the week of `weekStart` with the user's own past
  * weeks, overall and per active project, goal and habit. Uses only weeks
- * that have finished by the server clock.
+ * that have finished by the server clock. With `category`, only that
+ * category's hours count ("my usual work week").
  */
-export function weekAmbition(db: DB, weekStart: string): WeekAmbition {
+export function weekAmbition(
+  db: DB,
+  weekStart: string,
+  opts: { category?: string } = {},
+): WeekAmbition {
   assertMonday(weekStart);
 
   // --- every human hour, bucketed by envelope and local week (#146) ---
@@ -278,10 +283,10 @@ export function weekAmbition(db: DB, weekStart: string): WeekAmbition {
          JOIN projects p ON p.id = te.project_id
          LEFT JOIN habit_instances hi ON hi.time_entry_id = te.id AND te.source = 'habit'
          LEFT JOIN habits h ON h.id = hi.habit_id
-        WHERE ${humanTimeSql('te')}
+        WHERE ${humanTimeSql('te')} AND (@category IS NULL OR p.category_id = @category)
         ORDER BY te.start_at`,
     )
-    .all() as {
+    .all({ category: opts.category ?? null }) as {
     start_at: string;
     status: 'CONFIRMED' | 'UNCONFIRMED';
     project_id: string;
