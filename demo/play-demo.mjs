@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build demo/calendrome-demo.db by *playing* three simulated weeks of
+// Build demo/calendrome-demo.db by *playing* fifteen simulated weeks of
 // calendrome usage through the real MCP tool path (callTool ->
 // buildTools handlers -> core functions), one planning session and one
 // daily wrap at a time, with the clock simulated via CALENDROME_NOW.
@@ -14,7 +14,11 @@
 // one where the city professional rediscovers small-town life. The
 // pitch is due the Friday before the Harvest Festival.
 //
-//   Week of Sep 28 — first week on the plan; the Aurelia Luxe client
+//   Jul 6 to Sep 27 — twelve weeks of backstory (see BACKSTORY): steady
+//                    weeks, a slow climb, a launch crunch, a week at the
+//                    lake, Labor Day and a sick week. They exist so that
+//                    anything reading recent history has some to read.
+//   Week of Sep 28 — the pitch joins the plan; the Aurelia Luxe client
 //                    escalates midweek and the rebrand ends 4h over.
 //   Week of Oct 5  — assigned 22h up front, a 1h pull from the pitch,
 //                    a Saturday fire drill that eats the market.
@@ -198,10 +202,10 @@ async function recordPacing(week) {
 }
 
 // ---------------------------------------------------------------------
-// Onboarding — Sunday Sep 27, evening
+// Onboarding — Sunday Jul 5, evening
 // ---------------------------------------------------------------------
 
-clock('2026-09-27', '19:00');
+clock('2026-07-05', '19:00');
 await call('update_category', {
   id: 'work',
   timezone: TZ,
@@ -216,15 +220,143 @@ await call('update_category', {
 });
 
 await call('create_project', { id: 'luxe', name: 'Aurelia Luxe rebrand', prefix: 'LUXE', color: '#c2410c', category_id: 'work', weekly_budget_minutes: 1200 });
-await call('create_project', { id: 'pitch', name: 'Holiday campaign pitch', prefix: 'PITCH', color: '#b91c1c', category_id: 'work', weekly_budget_minutes: 480 });
 await call('create_project', { id: 'ops', name: 'Agency ops', prefix: 'OPS', color: '#475569', category_id: 'work', weekly_budget_minutes: 180 });
 await call('create_project', { id: 'hollow', name: 'Maple Hollow', prefix: 'HOLLOW', color: '#d97706', category_id: 'personal' });
 await call('create_project', { id: 'wellness', name: 'Wellness', prefix: 'WELL', color: '#15803d', category_id: 'personal' });
 
 await call('add_meeting_project_mapping', { pattern: 'Aurelia', match: 'contains', project_id: 'luxe' });
-await call('add_meeting_project_mapping', { pattern: 'Holiday pitch', match: 'contains', project_id: 'pitch' });
 await call('add_meeting_project_mapping', { pattern: 'Halcyon', match: 'contains', project_id: 'ops' });
 
+habits.market = (await call('create_habit', { project_id: 'hollow', title: 'Saturday farmers market', duration_minutes: 90, days_of_week: '6', start_time: '09:00', timezone: TZ })).habit.id;
+habits.dot = (await call('create_habit', { project_id: 'hollow', title: 'Call Aunt Dot', duration_minutes: 30, times_per_week: 2, start_time: '19:30', timezone: TZ })).habit.id;
+habits.run = (await call('create_habit', { project_id: 'wellness', title: 'Morning run', duration_minutes: 30, times_per_week: 3, start_time: '06:30', timezone: TZ })).habit.id;
+
+// ---------------------------------------------------------------------
+// Backstory — twelve weeks, Jul 6 to Sep 27
+// ---------------------------------------------------------------------
+
+// Tasks are [title, planned minutes, actual minutes]; 0 actual = it did
+// not happen, so the block is skipped and the task carries over to the
+// next working week. `habits` is how many runs and calls got done.
+const BACKSTORY = [
+  { monday: '2026-07-06', habits: [2, 1], tasks: [
+    ['LUXE: kickoff notes', 120, 120], ['LUXE: brand history research', 240, 210], ['LUXE: stakeholder list', 90, 90],
+    ['LUXE: store visit write-up', 180, 180], ['LUXE: positioning first pass', 240, 240], ['OPS: timesheets, Jul 10', 30, 30]] },
+  { monday: '2026-07-13', habits: [3, 2], tasks: [
+    ['LUXE: competitor shelf review', 240, 240], ['LUXE: customer survey draft', 180, 210], ['LUXE: survey revisions', 120, 120],
+    ['LUXE: positioning second pass', 240, 180], ['LUXE: tone of voice audit', 180, 180], ['OPS: timesheets, Jul 17', 30, 30]] },
+  { monday: '2026-07-20', habits: [3, 1], tasks: [
+    ['LUXE: survey readout', 240, 270], ['LUXE: customer segments', 240, 240], ['LUXE: founder interview', 90, 90],
+    ['LUXE: interview transcript notes', 120, 120], ['LUXE: positioning deck', 240, 240], ['OPS: timesheets, Jul 24', 30, 30]] },
+  { monday: '2026-07-27', habits: [3, 2], tasks: [
+    ['LUXE: launch brief', 240, 240], ['LUXE: launch timeline', 120, 120], ['LUXE: messaging matrix', 240, 270],
+    ['LUXE: retail partner one-pager', 180, 180], ['LUXE: photo shot list', 120, 120], ['LUXE: launch copy, round 1', 180, 180],
+    ['OPS: timesheets, Jul 31', 30, 30]] },
+  { monday: '2026-08-03', habits: [3, 2], tasks: [
+    ['LUXE: photo shoot', 240, 300], ['LUXE: photo selects', 180, 180], ['LUXE: launch copy, round 2', 240, 240],
+    ['LUXE: landing page review', 180, 180], ['LUXE: press list', 180, 210], ['LUXE: launch checklist', 120, 120],
+    ['OPS: timesheets, Aug 7', 30, 30], ['OPS: intern onboarding', 120, 120]] },
+  // Launch crunch: evenings and a Saturday.
+  { monday: '2026-08-10', habits: [1, 1], tasks: [
+    ['LUXE: launch deck', 240, 300], ['LUXE: press kit', 240, 240], ['LUXE: retail training slides', 240, 240],
+    ['LUXE: landing page fixes', 180, 240], ['LUXE: influencer packages', 240, 240], ['LUXE: launch day run sheet', 180, 180],
+    ['LUXE: launch day', 240, 240], ['LUXE: launch event', 240, 300], ['LUXE: press follow-ups', 240, 240],
+    ['LUXE: social replies', 180, 210], ['LUXE: launch numbers, day one', 180, 180], ['OPS: timesheets, Aug 14', 30, 30]] },
+  { monday: '2026-08-17', away: ['2026-08-17', '2026-08-21', 'Week at the lake in Maple Hollow'] },
+  { monday: '2026-08-24', habits: [2, 2], tasks: [
+    ['LUXE: launch retrospective', 180, 180], ['LUXE: press coverage report', 180, 180], ['LUXE: sales readout', 240, 240],
+    ['LUXE: next phase proposal', 240, 270], ['OPS: inbox after vacation', 180, 180], ['OPS: timesheets, Aug 28', 30, 30]] },
+  { monday: '2026-08-31', habits: [3, 2], tasks: [
+    ['LUXE: rebrand scope', 240, 240], ['LUXE: rebrand budget', 120, 150], ['LUXE: logo history', 180, 180],
+    ['LUXE: packaging audit', 240, 240], ['LUXE: scope review notes', 120, 120], ['LUXE: rebrand timeline', 180, 180],
+    ['OPS: timesheets, Sep 4', 30, 30]] },
+  { monday: '2026-09-07', habits: [3, 1], away: ['2026-09-07', '2026-09-07', 'Labor Day'], tasks: [
+    ['LUXE: rebrand kickoff deck', 240, 240], ['LUXE: visual references', 240, 240], ['LUXE: store photography review', 180, 180],
+    ['LUXE: kickoff follow-ups', 120, 120], ['OPS: timesheets, Sep 11', 30, 30]] },
+  // Out sick from Tuesday: nobody marks it, the week is just small.
+  { monday: '2026-09-14', sick: true, habits: [1, 0], tasks: [
+    ['LUXE: interview guide', 240, 240], ['LUXE: interview scheduling', 120, 0], ['LUXE: competitor rebrand cases', 240, 0],
+    ['LUXE: typography research', 180, 0], ['LUXE: color research', 180, 0]] },
+  { monday: '2026-09-21', habits: [3, 2], tasks: [
+    ['LUXE: stakeholder interviews, day 1', 240, 240], ['LUXE: stakeholder interviews, day 2', 240, 270],
+    ['OPS: timesheets, Sep 25', 30, 30]] },
+];
+
+const plusDays = (day, n) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+let carried = [];
+for (const wk of BACKSTORY) {
+  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => plusDays(wk.monday, n));
+  const away = wk.away ? days.filter((d) => d >= wk.away[0] && d <= wk.away[1]) : [];
+  const workdays = days.slice(0, 5).filter((d) => !away.includes(d));
+
+  clock(wk.monday, '08:30'); // Monday planning session
+  if (wk.away) {
+    await call('block_time', { start: ny(wk.away[0], '00:00'), end: ny(plusDays(wk.away[1], 1), '00:00'), reason: wk.away[2] });
+  }
+  const meetings = [];
+  for (const n of [0, 2, 4]) {
+    if (workdays.includes(days[n])) meetings.push([`h-${days[n]}-standup`, 'Halcyon standup', days[n], '09:30', '09:45']);
+  }
+  if (workdays.includes(days[1])) meetings.push([`h-${days[1]}-luxe`, 'Aurelia Luxe weekly sync', days[1], '11:00', '12:00']);
+  if (meetings.length) await syncWeek(wk.monday, plusDays(wk.monday, 7), meetings);
+
+  // Carried-over tasks go first, then this week's: mornings before
+  // afternoons, spilling into evenings and Saturday in a crunch.
+  const plan = [...carried];
+  for (const [title, planned, actual] of wk.tasks ?? []) {
+    await task(title, title.startsWith('OPS') ? 'ops' : 'luxe', title, planned);
+    plan.push([title, planned, actual]);
+  }
+  const slots = [];
+  for (const time of ['14:00', '09:45', '18:30']) for (const d of workdays) slots.push([d, time]);
+  slots.splice(10, 0, [days[5], '11:00']);
+  if (wk.sick) slots.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  const byDay = {};
+  for (const [i, [title, planned, actual]] of plan.entries()) {
+    const [day, time] = slots[i];
+    // Tuesday mornings start early, to be done by the 11:00 sync.
+    await place(title, day, time === '09:45' && day === days[1] ? '07:00' : time);
+    (byDay[day] ??= []).push([title, planned, actual]);
+  }
+  const todo = {}; // habit key -> instances still to do this week
+  if (wk.habits) {
+    await generateWeek(wk.monday, days[6]);
+    todo.run = wk.habits[0];
+    todo.dot = wk.habits[1];
+    todo.market = wk.sick ? 0 : 1;
+  }
+
+  carried = [];
+  for (const day of days) {
+    clock(day, '22:30'); // the day's wrap
+    for (const [title, planned, actual] of byDay[day] ?? []) {
+      if (actual > 0) {
+        await confirmTask(title, actual === planned ? undefined : actual);
+        await call('complete_task', { id: tasks[title].id });
+      } else {
+        await call('skip_placement', { time_entry_id: tasks[title].entry });
+        carried.push([title, planned, planned]);
+      }
+    }
+    if (wk.sick && day === days[1]) {
+      // Declined for the rest of the week; the re-sync prunes them.
+      await syncWeek(wk.monday, plusDays(wk.monday, 7), meetings.slice(0, 1));
+    }
+    await confirmMeetings(day);
+    for (const key of Object.keys(todo)) {
+      if (!instances[`${key}:${day}`]) continue;
+      if (todo[key]-- > 0) await completeHabit(key, day);
+      else await skipHabit(key, day);
+    }
+  }
+}
+
+// Sunday Sep 27, evening: the pitch and two Maple Hollow goals join.
+clock('2026-09-27', '19:00');
+await call('create_project', { id: 'pitch', name: 'Holiday campaign pitch', prefix: 'PITCH', color: '#b91c1c', category_id: 'work', weekly_budget_minutes: 480 });
+await call('add_meeting_project_mapping', { pattern: 'Holiday pitch', match: 'contains', project_id: 'pitch' });
 goals.pumpkin = (
   await call('create_goal', {
     project_id: 'hollow',
@@ -245,10 +377,6 @@ goals.pie = (
     min_chunk_minutes: 45,
   })
 ).goal.id;
-
-habits.market = (await call('create_habit', { project_id: 'hollow', title: 'Saturday farmers market', duration_minutes: 90, days_of_week: '6', start_time: '09:00', timezone: TZ })).habit.id;
-habits.dot = (await call('create_habit', { project_id: 'hollow', title: 'Call Aunt Dot', duration_minutes: 30, times_per_week: 2, start_time: '19:30', timezone: TZ })).habit.id;
-habits.run = (await call('create_habit', { project_id: 'wellness', title: 'Morning run', duration_minutes: 30, times_per_week: 3, start_time: '06:30', timezone: TZ })).habit.id;
 
 // ---------------------------------------------------------------------
 // Week 1 — Sep 28 to Oct 4
