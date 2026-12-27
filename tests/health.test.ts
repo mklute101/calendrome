@@ -245,7 +245,20 @@ describe('checkPlacementBackingCommitment', () => {
     expect(checkPlacementBackingCommitment(db).ok).toBe(true);
   });
 
-  it('fails on placements with a dangling task_id or no link at all', () => {
+  it('passes on a task-less project block, as place_block writes it', () => {
+    const db = freshDb();
+    seedProject(db);
+    insertTimeEntry(db, {
+      project_id: 'acme',
+      start_at: '2026-07-13T09:00:00Z',
+      end_at: '2026-07-13T10:00:00Z',
+      status: 'UNCONFIRMED',
+      source: 'placement',
+    });
+    expect(checkPlacementBackingCommitment(db).ok).toBe(true);
+  });
+
+  it('fails on placements with a dangling link or no link at all', () => {
     const db = freshDb();
     seedProject(db);
     // Dangling reference: only insertable with foreign keys off, which
@@ -259,10 +272,16 @@ describe('checkPlacementBackingCommitment', () => {
       status: 'UNCONFIRMED',
       source: 'placement',
     });
-    db.pragma('foreign_keys = ON');
-    // No link at all: neither task_id nor goal_id.
     rawEntry(db, {
-      project_id: 'acme',
+      project_id: 'deleted',
+      start_at: '2026-07-13T11:00:00Z',
+      end_at: '2026-07-13T12:00:00Z',
+      status: 'UNCONFIRMED',
+      source: 'placement',
+    });
+    db.pragma('foreign_keys = ON');
+    // No link at all: no task_id, goal_id or project_id.
+    rawEntry(db, {
       start_at: '2026-07-14T09:00:00Z',
       end_at: '2026-07-14T10:00:00Z',
       status: 'UNCONFIRMED',
@@ -270,7 +289,7 @@ describe('checkPlacementBackingCommitment', () => {
     });
     const result = checkPlacementBackingCommitment(db);
     expect(result.ok).toBe(false);
-    expect(result.detail).toMatch(/2 placement time_entry row\(s\)/);
+    expect(result.detail).toMatch(/3 placement time_entry row\(s\)/);
   });
 });
 
