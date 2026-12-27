@@ -67,6 +67,8 @@ describe('MCP tools layer', () => {
       'set_day_shape',
       'set_layout_config',
       'set_week_mode',
+      'set_week_limit',
+      'check_week_plan',
       'snooze_envelope',
       'unsnooze_envelope',
       'set_standing_target',

@@ -28,6 +28,7 @@ import { addDays, currentWeekMonday, localDayOf, mondayOfDay, toCanonicalUtc, we
 import { assertMonday, goalProgress, listGoals } from './goals.js';
 import { computeSupplyWindow } from './supply.js';
 import { humanTimeSql } from './time-entry-sources.js';
+import { getWeekLimits } from './week-limit-store.js';
 
 /** Finished tasks needed before their overrun is trusted, and its cap. */
 const MIN_FINISHED_TASKS = 5;
@@ -228,6 +229,7 @@ export function planLimitedWeek(
 
   // --- room in the weeks around it: up to a usual week, never past the open hours ---
   const slots: WeekSlot[] = [];
+  const limits = getWeekLimits(db);
   for (let w = thisWeek; w <= weekAfter; w = addDays(w, 7)) {
     if (w === weekStart) {
       slots.push({ week_start: w, room: Math.max(0, limitMinutes - claimed) });
@@ -242,7 +244,9 @@ export function planLimitedWeek(
     );
     const open = (own?.supply_minutes ?? 0) - sum(blocks);
     const a = weekAmbition(db, w, { category });
-    const underUsual = a.usual_minutes === null ? Infinity : a.usual_minutes - a.planned_minutes;
+    // A neighbouring week with its own limit offers no more than that.
+    const most = limits[w]?.category === category ? limits[w].minutes : (a.usual_minutes ?? Infinity);
+    const underUsual = most - a.planned_minutes;
     slots.push({ week_start: w, room: Math.max(0, Math.floor(Math.min(open, underUsual) / 15) * 15) });
   }
   const { placed, short } = allocateDated(dated, slots, weekStart);
@@ -344,6 +348,9 @@ function limitLines(p: Omit<LimitedWeek, 'lines'>, claimed: number): string[] {
     question = 'Drop a meeting, or raise the limit?';
   } else {
     out.push(squeezed.length > 0 ? `${limit} covers meetings and deadlines, not all your priorities.` : `${limit} works.`);
+  }
+  if (p.planned_minutes > p.limit_minutes && claimed <= p.limit_minutes) {
+    out.push(`Right now ${hours(p.planned_minutes)} is on that week, ${hours(p.planned_minutes - p.limit_minutes)} over.`);
   }
   const weeks = [...new Set(p.dated.map((d) => d.week_start))].sort();
   for (const w of weeks.filter((x) => x !== p.week_start)) {

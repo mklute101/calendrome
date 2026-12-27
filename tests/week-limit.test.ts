@@ -7,7 +7,11 @@ import { createHabit } from '../src/habits.js';
 import { createProject } from '../src/projects.js';
 import { createTask } from '../src/tasks.js';
 import { insertTimeEntry } from '../src/time-entry.js';
+import { weekAmbition } from '../src/ambition.js';
+import { buildTools } from '../src/mcp/tools/index.js';
+import { checkWeekPlan } from '../src/week-check.js';
 import { allocateDated, planLimitedWeek } from '../src/week-limit.js';
+import { getWeekLimits, saveWeekLimit } from '../src/week-limit-store.js';
 
 /** Seeded categories are UTC; work window Mon-Fri 09-17 (40h). */
 const NOW = '2026-08-03'; // Monday; history is the 6 weeks before
@@ -113,6 +117,7 @@ describe('planLimitedWeek', () => {
     createHabit(db, { project_id: 'home', title: 'Run', duration_minutes: 30, days_of_week: '1,3', start_time: '07:00' });
     expect(planLimitedWeek(db, AWAY, 600).lines).toEqual([
       '10h covers meetings and deadlines, not all your priorities.',
+      'Right now 14h is on that week, 4h over.',
       'That week: meetings (3h), Pitch (5h).',
       "Priorities that don't fit: Audit (4h).",
       'Can wait: Archive (2h), Inbox zero (1h).',
@@ -164,5 +169,63 @@ describe('planLimitedWeek', () => {
     task(db, 'Report', 4, { due: addDays(AWAY, 3) });
     expect(planLimitedWeek(db, AWAY, 600).short).toEqual([]);
     expect(() => planLimitedWeek(db, addDays(NOW, -7), 600)).toThrow(/is over/);
+  });
+});
+
+describe('saved limits', () => {
+  it('saves, replaces and removes a limit, and refuses bad ones', () => {
+    const db = setup();
+    saveWeekLimit(db, AWAY, 600);
+    saveWeekLimit(db, AWAY, 480);
+    expect(getWeekLimits(db)).toEqual({ [AWAY]: { minutes: 480, category: 'work' } });
+    saveWeekLimit(db, AWAY, null);
+    expect(getWeekLimits(db)).toEqual({});
+    expect(() => saveWeekLimit(db, addDays(AWAY, 1), 600)).toThrow(/Monday/);
+    expect(() => saveWeekLimit(db, addDays(NOW, -7), 600)).toThrow(/is over/);
+    expect(() => saveWeekLimit(db, AWAY, -1)).toThrow(/non-negative/);
+    expect(() => saveWeekLimit(db, AWAY, 600, 'nope')).toThrow(/not found/);
+  });
+
+  it('tells an earlier planning session what to do first', () => {
+    const db = setup();
+    task(db, 'Report', 6, { due: addDays(AWAY, 3) });
+    saveWeekLimit(db, AWAY, 600);
+    const now = checkWeekPlan(db, NOW);
+    expect(now.limit).toBeNull();
+    expect(now.ambition?.message).toBe('Nothing planned yet.');
+    expect(now.coming_up).toMatchObject([{ week_start: AWAY, limit_minutes: 600, do_this_week: [{ title: 'Report', minutes: 360 }] }]);
+    const away = checkWeekPlan(db, AWAY);
+    expect(away.ambition).toBeNull();
+    expect(away.limit?.lines[0]).toBe('10h works.');
+    expect(away.coming_up).toEqual([]);
+  });
+
+  it('does not fill a neighbouring limited week past its own limit', () => {
+    const db = setup();
+    saveWeekLimit(db, addDays(NOW, 7), 120);
+    entry(db, NOW, 30);
+    task(db, 'Report', 6, { due: addDays(AWAY, 3) });
+    expect(planLimitedWeek(db, AWAY, 600).dated.map((d) => [d.week_start, d.minutes])).toEqual([
+      [addDays(NOW, 7), 120],
+      [AWAY, 240],
+    ]);
+  });
+
+  it('keeps a limited week out of the usual week afterwards', () => {
+    const db = setup();
+    saveWeekLimit(db, NOW, 1200);
+    entry(db, NOW, 20, { status: 'CONFIRMED' }); // 20h of a usual 30h: not low enough on its own
+    process.env.CALENDROME_NOW = `${addDays(NOW, 7)}T08:00:00Z`;
+    expect(weekAmbition(db, addDays(NOW, 7)).history.at(-1)).toMatchObject({ week_start: NOW, time_off: true });
+  });
+
+  it('works through the tools', async () => {
+    const db = setup();
+    const tools = buildTools(db, {} as never);
+    const run = (name: string, args: unknown) => tools.find((t) => t.name === name)!.handler(args as never) as Promise<any>;
+    expect((await run('set_week_limit', { week_start: AWAY, minutes: 600 })).lines).toEqual(['10h works.']);
+    expect((await run('check_week_plan', { week_start: AWAY })).limit.limit_minutes).toBe(600);
+    expect(await run('set_week_limit', { week_start: AWAY, minutes: null })).toEqual({ week_start: AWAY, limit_minutes: null });
+    await expect(run('set_week_limit', { week_start: AWAY })).rejects.toThrow(/minutes/);
   });
 });

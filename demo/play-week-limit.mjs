@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Show what "10 hours max that week" would say (#234), on a scratch copy
-// of the demo database. Avery is away the week of Nov 2; the
+// Say "10 hours max that week" (#234) through the MCP tools, on a scratch
+// copy of the demo database. Avery is away the week of Nov 2; the
 // question is asked on Friday Oct 16, the demo's "today".
 //
 //   npm run build && node demo/play-week-limit.mjs
@@ -11,11 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const load = (rel) => import(pathToFileURL(join(ROOT, 'dist', 'src', rel)).href);
-const { openDatabase } = await load('db/connection.js');
-const { migrate } = await load('db/migrate.js');
 const { callTool } = await load('mcp/call-tool.js');
 const { LocalCalendarClient } = await load('calendar/index.js');
-const { planLimitedWeek } = await load('week-limit.js');
 
 process.env.CALENDROME_NOW = '2026-10-16T12:45:00Z';
 const AWAY = '2026-11-02';
@@ -40,11 +37,12 @@ async function scene(title, { tasks = [], meetingHours = 0 }) {
         start: '2026-11-04T14:00:00Z', end: new Date(Date.parse('2026-11-04T14:00:00Z') + meetingHours * 3_600_000).toISOString() }],
     });
   }
-  const db = openDatabase(path);
-  migrate(db);
-  const plan = planLimitedWeek(db, AWAY, 600);
-  db.close();
+  const plan = await call('set_week_limit', { week_start: AWAY, minutes: 600 });
   console.log(`\n${title}\n${plan.lines.map((l) => `  ${l}`).join('\n')}`);
+  // Two weeks earlier, at the ordinary Monday planning session.
+  const { coming_up } = await call('check_week_plan', { week_start: '2026-10-19' });
+  const first = coming_up[0].do_this_week.map((d) => `${d.title} (${d.minutes / 60}h)`).join(', ');
+  console.log(`  [planning the week of Oct 19] do this week: ${first || 'nothing'}`);
 }
 
 try {

@@ -37,6 +37,7 @@ import { listHabits } from './habits.js';
 import { listProjects } from './projects.js';
 import { intersectIntervals, mergeIntervals, totalMinutes, windowIntervals } from './supply.js';
 import { humanTimeSql } from './time-entry-sources.js';
+import { getWeekLimits } from './week-limit-store.js';
 
 /** Normal weeks the baseline looks at, and the fewest it needs. */
 export const BASELINE_WEEKS = 6;
@@ -351,7 +352,7 @@ export function weekAmbition(
       .filter((o) => o.available === 0 && (o.category_id === null || o.category_id === mainCategory))
       .map((o) => ({ start: Date.parse(o.start), end: Date.parse(o.end) })),
   );
-  const isMarked = (week: string): boolean => {
+  const isBlocked = (week: string): boolean => {
     if (!main) return false;
     const { startIso, endIso } = weekRange(week, main.timezone);
     const inWeek = intersectIntervals(blocks, [{ start: Date.parse(startIso), end: Date.parse(endIso) }]);
@@ -360,8 +361,13 @@ export function weekAmbition(
     const total = totalMinutes(window);
     return total > 0 && totalMinutes(intersectIntervals(window, inWeek)) / total >= MARKED_BLOCKED_SHARE;
   };
+  // A week the user capped on purpose is no guide to a usual one either.
+  const limits = getWeekLimits(db);
   const off = timeOffWeeks(
-    history.map((w) => ({ minutes: cell('week', w).confirmed, marked: isMarked(w) })),
+    history.map((w) => ({
+      minutes: cell('week', w).confirmed,
+      marked: isBlocked(w) || limits[w]?.category === mainCategory,
+    })),
   );
   const normalWeeks = history.filter((_, i) => !off[i]);
 
@@ -393,7 +399,7 @@ export function weekAmbition(
     ),
   };
   if (
-    isMarked(weekStart) &&
+    isBlocked(weekStart) &&
     overall.usual_minutes !== null &&
     overall.planned_minutes < overall.usual_minutes * MARKED_LOW_SHARE
   ) {

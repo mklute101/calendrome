@@ -310,6 +310,8 @@ New tools:
 | `set_day_shape` | which kind of work each day part suits, per category |
 | `set_layout_config` | day part bounds, daylight table, scoring weights |
 | `set_week_mode` | light / perfect / normal / ambitious in one call |
+| `set_week_limit` | cap one whole week's hours; answers with what to do first and what can wait |
+| `check_week_plan` | the plan against the user's own recent weeks, or the week's limit |
 | `snooze_envelope`, `unsnooze_envelope` | one-week skip |
 | `set_standing_target` | change the standing target, with history |
 | `list_target_history` | dated standing changes |
