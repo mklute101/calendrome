@@ -18,8 +18,9 @@
  *   exactly equals one of the task's placement starts is that stale
  *   artifact, not a deliberate deadline.
  * - `placement_backing_commitment`: a `source = 'placement'` entry
- *   must point at an existing task or goal; an orphan row renders as
- *   a block nobody can confirm or unplace.
+ *   must point at an existing task, goal or project. A project with
+ *   neither task nor goal is a deliberate `place_block` hold; a row
+ *   with no link, or a link to a deleted row, is an orphan.
  * - `calendar_event_id_unique`: `sync_calendar_events` upserts by
  *   `external_id` and relies on the partial unique index; duplicate
  *   ids (legacy DBs predating the index, hand edits) double-count
@@ -159,7 +160,8 @@ export function checkTaskDueNotPlacementWritten(db: DB): HealthCheck {
 
 /**
  * Every `source = 'placement'` entry must reference an existing task
- * or goal — that link is what confirm/unplace/undo operate on.
+ * or goal, or be a task-less project block (`place_block`), which
+ * carries only its project. Any link it does carry must resolve.
  */
 export function checkPlacementBackingCommitment(db: DB): HealthCheck {
   const rows = db
@@ -167,10 +169,12 @@ export function checkPlacementBackingCommitment(db: DB): HealthCheck {
       `SELECT te.id FROM time_entry te
        LEFT JOIN tasks t ON t.id = te.task_id
        LEFT JOIN goals g ON g.id = te.goal_id
+       LEFT JOIN projects p ON p.id = te.project_id
        WHERE te.source IN ${TASK_PLACEMENT_SOURCES_SQL}
-         AND ((te.task_id IS NULL AND te.goal_id IS NULL)
+         AND ((te.task_id IS NULL AND te.goal_id IS NULL AND te.project_id IS NULL)
            OR (te.task_id IS NOT NULL AND t.id IS NULL)
-           OR (te.goal_id IS NOT NULL AND g.id IS NULL))
+           OR (te.goal_id IS NOT NULL AND g.id IS NULL)
+           OR (te.project_id IS NOT NULL AND p.id IS NULL))
        ORDER BY te.id`,
     )
     .all() as Array<{ id: number }>;
@@ -179,9 +183,9 @@ export function checkPlacementBackingCommitment(db: DB): HealthCheck {
     ok: rows.length === 0,
     detail:
       rows.length === 0
-        ? 'every placement time_entry references an existing task or goal'
+        ? 'every placement time_entry references an existing task, goal or project'
         : `${rows.length} placement time_entry row(s) with no backing ` +
-          `task or goal: id ${sample(rows.map((r) => r.id))}`,
+          `task, goal or project: id ${sample(rows.map((r) => r.id))}`,
   };
 }
 

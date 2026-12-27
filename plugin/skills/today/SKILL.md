@@ -308,6 +308,18 @@ mcp__calendrome__inbox_list({})
 Processing stays the user's call: never `inbox_process` or convert an
 item unasked. Offer it when the user wants to work through the list.
 
+### Step 2.9 — Database health
+
+```
+mcp__calendrome__check_health({})
+```
+
+Call it on the main thread, alongside Step 0; it is not part of the
+scout's gather. When `ok` is true, say nothing. When it is false, add
+one line to the brief per failing check, in plain words with the row
+ids from its `detail`, and offer to look into it. Never repair or
+delete rows unasked, and never hold up the brief for it.
+
 ### Step 3 — Present today's view
 
 Categorize events into **meetings** (standups, syncs, reviews, multi-attendee Zoom), **task blocks** (prefix-tagged solo work, focus time, and task-less envelope blocks), and **personal** (workout, lunch, stretching). A task-less block has no `task_title`; label it from its `notes`, else its project or goal name. Format as a chronological table:
