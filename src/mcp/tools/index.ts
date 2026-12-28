@@ -1175,7 +1175,8 @@ export function buildTools(
     {
       name: 'get_week_layout',
       description:
-        'Tasks + habit instances + calendar events for a date range, grouped by day',
+        'Tasks + habit instances + calendar events for a date range, grouped by day. ' +
+        'A habit instance sits at start_at/end_at; scheduled_start is its original slot.',
       inputSchema: {
         type: 'object',
         required: ['from', 'to'],
@@ -1222,20 +1223,24 @@ export function buildTools(
           project_id: args.project_id,
         }).filter((t) => placedTaskIds.has(t.id));
         const taskIds = new Set(tasks.map((t) => t.id));
+        // A moved instance keeps `scheduled_start` as its slot identity;
+        // where it sits now is the linked time_entry's span (#235), the
+        // same rule the GUI and list_pending_review follow. A skipped
+        // instance has no entry and falls back to its slot.
         const habits = db
           .prepare(
-            `SELECT habit_instances.* FROM habit_instances
-               JOIN habits ON habits.id = habit_instances.habit_id
-              WHERE habit_instances.scheduled_start >= ?
-                AND habit_instances.scheduled_start <= ?
+            `SELECT hi.*,
+                    COALESCE(te.start_at, hi.scheduled_start) AS start_at,
+                    COALESCE(te.end_at, hi.scheduled_end)     AS end_at
+               FROM habit_instances hi
+               JOIN habits ON habits.id = hi.habit_id
+               LEFT JOIN time_entry te ON te.id = hi.time_entry_id
+              WHERE DATE(COALESCE(te.start_at, hi.scheduled_start)) >= ?
+                AND DATE(COALESCE(te.start_at, hi.scheduled_start)) <= ?
                 ${args.project_id ? 'AND habits.project_id = ?' : ''}
-              ORDER BY habit_instances.scheduled_start`,
+              ORDER BY start_at`,
           )
-          .all(
-            ...(args.project_id
-              ? [`${from}T00:00:00Z`, `${to}T23:59:59Z`, args.project_id]
-              : [`${from}T00:00:00Z`, `${to}T23:59:59Z`]),
-          );
+          .all(...(args.project_id ? [from, to, args.project_id] : [from, to]));
         // Synced calendar events were always in this tool's contract
         // ("tasks + habit instances + calendar events") but never in
         // its response — which made import gaps invisible from the
