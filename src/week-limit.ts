@@ -323,8 +323,8 @@ function usualStretch(db: DB, category: string): number {
 // ---------------------------------------------------------------------------
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayName = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
-const list = (xs: { title: string; minutes: number }[], max = Infinity) =>
+export const dayName = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
+export const list = (xs: { title: string; minutes: number }[], max = Infinity) =>
   xs.slice(0, max).map((x) => `${x.title} (${hours(x.minutes)})`).join(', ') +
   (xs.length > max ? ` and ${xs.length - max} more` : '');
 

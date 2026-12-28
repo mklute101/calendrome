@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { freshDb } from './helpers/db.js';
 import type { DB } from '../src/db/connection.js';
+import { createAvailabilityOverride } from '../src/availability.js';
 import { addDays, mondayOfDay } from '../src/day-range.js';
 import { createGoal } from '../src/goals.js';
 import { createHabit } from '../src/habits.js';
@@ -193,11 +194,35 @@ describe('saved limits', () => {
     const now = checkWeekPlan(db, NOW);
     expect(now.limit).toBeNull();
     expect(now.ambition?.message).toBe('Nothing planned yet.');
-    expect(now.coming_up).toMatchObject([{ week_start: AWAY, limit_minutes: 600, do_this_week: [{ title: 'Report', minutes: 360 }] }]);
+    expect(now.light_weeks).toEqual([
+      {
+        week_start: AWAY,
+        do_this_week: [{ title: 'Report', minutes: 360 }],
+        line: 'Light week ahead: week of Aug 17 (10h limit). Worth doing this week: Report (6h).',
+      },
+    ]);
     const away = checkWeekPlan(db, AWAY);
     expect(away.ambition).toBeNull();
     expect(away.limit?.lines[0]).toBe('10h works.');
-    expect(away.coming_up).toEqual([]);
+    expect(away.light_weeks).toEqual([]);
+  });
+
+  it('mentions a blocked-off week nobody set a limit for, and what is due in it', () => {
+    const db = setup();
+    createAvailabilityOverride(db, { start: `${AWAY}T00:00:00Z`, end: `${addDays(AWAY, 5)}T00:00:00Z`, available: 0, reason: 'Cabin' });
+    const line = () => checkWeekPlan(db, NOW).light_weeks.map((l) => l.line);
+    expect(line()).toEqual(['Light week ahead: week of Aug 17 (Cabin).']);
+    task(db, 'Report', 6, { due: addDays(AWAY, 3) });
+    expect(line()).toEqual(['Light week ahead: week of Aug 17 (Cabin). Worth doing this week: Report (6h).']);
+    task(db, 'Book', 80, { due: addDays(AWAY, 4) });
+    expect(line()[0]).toMatch(/Won't fit before it is due: Book \(26h\)\.$/);
+  });
+
+  it('does not mention one blocked day, or a week more than four ahead', () => {
+    const db = setup();
+    createAvailabilityOverride(db, { start: `${AWAY}T00:00:00Z`, end: `${addDays(AWAY, 1)}T00:00:00Z`, available: 0 });
+    saveWeekLimit(db, addDays(NOW, 35), 600);
+    expect(checkWeekPlan(db, NOW).light_weeks).toEqual([]);
   });
 
   it('does not fill a neighbouring limited week past its own limit', () => {

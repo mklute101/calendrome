@@ -3077,8 +3077,8 @@ export function buildTools(
     },
     /**
      * How a week's plan looks: against the user's own recent weeks, or
-     * against its limit when it has one, plus limited weeks coming up
-     * that need work done now.
+     * against its limit when it has one, plus light weeks coming up
+     * (limited or blocked off) and what is worth doing before them.
      *
      * Informs, never blocks. Time off is left out of the comparison.
      *
@@ -3091,8 +3091,8 @@ export function buildTools(
       name: 'check_week_plan',
       description:
         "Compare a week's plan with the user's own recent weeks (`ambition.message`), or with its " +
-        'limit (`limit.lines`) when one is set. `coming_up` lists limited weeks in the next four ' +
-        'and what to do this week to make them work. Read-only.',
+        'limit (`limit.lines`) when one is set. `light_weeks` lists limited or blocked-off weeks in ' +
+        'the next four, each with one `line` to show as it is. Read-only.',
       inputSchema: {
         type: 'object',
         properties: {

@@ -256,11 +256,22 @@ mcp__calendrome__check_week_plan { week_start: "<this Monday ISO date>" }
 
 - `limit` set → this week is capped. Show `limit.lines` as they are and
   plan the hours in Step 2.5 to fit.
-- `coming_up` not empty → for each, one line with `do_this_week`:
-  "The week of Nov 2 is capped at 10h, so this week: Guidelines v2
-  (8.5h)." Offer to place it. If `do_this_week` is empty, say nothing
-  unless its `lines` ask a question.
+- `light_weeks` → show each `line` as it is, once: "Light week ahead:
+  week of Nov 2 (10h limit). Worth doing this week: Guidelines v2
+  (8.5h)." If the user wants it, place it. No other questions.
 - Neither → say nothing and move on.
+
+Calendrome only knows the light weeks it was told about, so glance at
+the calendar too: the Step 1 fetch again for the **next four weeks**,
+reading only all-day or multi-day events that say the user is away
+(vacation, travel, out of office, a public holiday). Do not sync this
+fetch. If one covers two or more workdays and is not already in
+`light_weeks`, add one line: "Looks like you're away the week of Nov 2.
+Block it off?" On a yes, `block_time` those days with the event's title
+as `reason`. On a no, drop it.
+
+Do not ask the user to plan those weeks now. This is a mention, not a
+planning step.
 
 **The user names a limit, for any week, at any point in the session** →
 one call, then show the returned `lines` as they are:

@@ -40,9 +40,8 @@ async function scene(title, { tasks = [], meetingHours = 0 }) {
   const plan = await call('set_week_limit', { week_start: AWAY, minutes: 600 });
   console.log(`\n${title}\n${plan.lines.map((l) => `  ${l}`).join('\n')}`);
   // Two weeks earlier, at the ordinary Monday planning session.
-  const { coming_up } = await call('check_week_plan', { week_start: '2026-10-19' });
-  const first = coming_up[0].do_this_week.map((d) => `${d.title} (${d.minutes / 60}h)`).join(', ');
-  console.log(`  [planning the week of Oct 19] do this week: ${first || 'nothing'}`);
+  const { light_weeks } = await call('check_week_plan', { week_start: '2026-10-19' });
+  console.log(`  [planning the week of Oct 19] ${light_weeks[0].line}`);
 }
 
 try {

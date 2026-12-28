@@ -250,6 +250,28 @@ export interface WeekAmbition extends WeekComparison {
 type Totals = Map<string, { confirmed: number; scheduled: number }>;
 
 /**
+ * Tells which weeks have 2+ workdays' worth of a category's window under
+ * `block_time`. Reads the blocks once; the returned test is cheap.
+ */
+export function blockedWeeks(db: DB, category: string): (week: string) => boolean {
+  const main = listCategories(db).find((c) => c.id === category);
+  if (!main) return () => false;
+  const blocks = mergeIntervals(
+    listAvailabilityOverrides(db)
+      .filter((o) => o.available === 0 && (o.category_id === null || o.category_id === category))
+      .map((o) => ({ start: Date.parse(o.start), end: Date.parse(o.end) })),
+  );
+  return (week) => {
+    const { startIso, endIso } = weekRange(week, main.timezone);
+    const inWeek = intersectIntervals(blocks, [{ start: Date.parse(startIso), end: Date.parse(endIso) }]);
+    if (inWeek.length === 0) return false;
+    const window = windowIntervals(week, main.default_window, main.timezone);
+    const total = totalMinutes(window);
+    return total > 0 && totalMinutes(intersectIntervals(window, inWeek)) / total >= MARKED_BLOCKED_SHARE;
+  };
+}
+
+/**
  * Compare the plan for the week of `weekStart` with the user's own past
  * weeks, overall and per active project, goal and habit. Uses only weeks
  * that have finished by the server clock. With `category`, only that
@@ -346,21 +368,7 @@ export function weekAmbition(
   // Time off is judged on the category most of the hours go to, so a
   // blocked weekend does not mark a work week off.
   const mainCategory = [...categoryMinutes].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const main = categories.find((c) => c.id === mainCategory);
-  const blocks = mergeIntervals(
-    listAvailabilityOverrides(db)
-      .filter((o) => o.available === 0 && (o.category_id === null || o.category_id === mainCategory))
-      .map((o) => ({ start: Date.parse(o.start), end: Date.parse(o.end) })),
-  );
-  const isBlocked = (week: string): boolean => {
-    if (!main) return false;
-    const { startIso, endIso } = weekRange(week, main.timezone);
-    const inWeek = intersectIntervals(blocks, [{ start: Date.parse(startIso), end: Date.parse(endIso) }]);
-    if (inWeek.length === 0) return false;
-    const window = windowIntervals(week, main.default_window, main.timezone);
-    const total = totalMinutes(window);
-    return total > 0 && totalMinutes(intersectIntervals(window, inWeek)) / total >= MARKED_BLOCKED_SHARE;
-  };
+  const isBlocked = mainCategory === undefined ? () => false : blockedWeeks(db, mainCategory);
   // A week the user capped on purpose is no guide to a usual one either.
   const limits = getWeekLimits(db);
   const off = timeOffWeeks(
