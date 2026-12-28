@@ -283,6 +283,16 @@ export function generateHabitInstances(
 }
 
 /**
+ * The `notBefore` for materialization nobody asked for by date (a week
+ * read, or filling a week before a placement): no slot that has already
+ * started, and none older than the habit itself (#236).
+ */
+export function materializationFloor(habit: Habit): string {
+  const current = now();
+  return habit.created_at > current ? habit.created_at : current;
+}
+
+/**
  * Which local dates in range get a new generated instance (see
  * `generateHabitInstances`). Both forms respect the weekly target:
  * PLANNED + COMPLETE instances already in a week (placed ones
@@ -428,8 +438,9 @@ function weeklyTarget(habit: Habit): number {
  *
  * Allowed only while the habit's local week is under target — PLANNED
  * + COMPLETE instances below `weeklyTarget` (a skip frees its slot).
- * A fixed-days week is materialized first, because its listed days
- * will be generated regardless and count against the target. A
+ * A fixed-days week is materialized first, because its upcoming
+ * listed days will be generated regardless and count against the
+ * target; days already over are not (#236), so they stay free. A
  * target-form week is not: generation later fills only what the
  * placements leave open, so placing into an unfilled week just works.
  * Any time of day is valid; out-of-window placement is the caller's
@@ -449,7 +460,9 @@ export function placeHabitInstance(
     const tz = habit.timezone || 'UTC';
     const week = mondayOfDay(localDayOf(new Date(startCanon), tz));
     if (habit.times_per_week == null) {
-      generateHabitInstances(db, habitId, week, addDays(week, 6));
+      generateHabitInstances(db, habitId, week, addDays(week, 6), {
+        notBefore: materializationFloor(habit),
+      });
     }
     const { remaining, target } = habitWeekRemaining(db, habit, week);
     if (remaining <= 0) {

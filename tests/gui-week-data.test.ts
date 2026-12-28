@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { freshDb } from './helpers/db.js';
 import { createProject } from '../src/projects.js';
 import { buildTools } from '../src/mcp/tools/index.js';
@@ -275,6 +275,8 @@ describe('buildWeekPayload commitments (M1 — watchable)', () => {
 
   it('habit_scores carries the weekly meter per active habit', () => {
     const { db } = setup();
+    // Read the week before it starts, so every slot materializes (#236).
+    vi.stubEnv('CALENDROME_NOW', `${WEEK}T00:00:00Z`);
     const habit = createHabit(db, {
       project_id: 'acme',
       title: 'Stretch',
@@ -296,6 +298,7 @@ describe('buildWeekPayload commitments (M1 — watchable)', () => {
         remaining: 0,
       },
     ]);
+    vi.unstubAllEnvs();
   });
 
   it('envelope_summary sums assigned/confirmed/scheduled over the envelopes', async () => {

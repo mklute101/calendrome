@@ -16,6 +16,7 @@ import { listTasks } from '../tasks.js';
 import {
   listHabits,
   generateHabitInstances,
+  materializationFloor,
   habitWeekScore,
   habitWeekRemaining,
 } from '../habits.js';
@@ -63,11 +64,14 @@ export function buildWeekPayload(db: DB, start: string) {
   });
 
   // Retired habits generate nothing (#131); their past instances still
-  // render below as history.
+  // render below as history. Reading a week never creates a slot that
+  // has already started, so past weeks stay untouched (#236).
   const habits = listHabits(db, { active: true });
   for (const h of habits) {
     try {
-      generateHabitInstances(db, h.id, start, end);
+      generateHabitInstances(db, h.id, start, end, {
+        notBefore: materializationFloor(h),
+      });
     } catch {
       // already generated
     }
