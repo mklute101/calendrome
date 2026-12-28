@@ -92,6 +92,9 @@ import {
   type CategoryWindow,
 } from '../../categories.js';
 import { computeWeekSupply, notePlacedEntry } from '../../supply.js';
+import { checkWeekPlan } from '../../week-check.js';
+import { planLimitedWeek } from '../../week-limit.js';
+import { saveWeekLimit } from '../../week-limit-store.js';
 import { buildWeekInsights } from '../../insights.js';
 import { buildWrapped, defaultWrappedYear } from '../../wrapped.js';
 import {
@@ -3030,6 +3033,74 @@ export function buildTools(
       },
       async handler(args) {
         return { config: setLayoutConfig(db, args ?? {}) };
+      },
+    },
+    /**
+     * Cap the hours of one whole week: "10 hours max that week".
+     *
+     * Saves the limit and answers at once with what it takes: deadline
+     * work to do in the weeks before, what stays, and what can wait.
+     * Deadlines are hard and never suggested to move. Nothing is moved,
+     * snoozed or blocked; going over is named, never refused. Pass
+     * `minutes: null` to remove the limit.
+     *
+     * @example
+     * set_week_limit({ week_start: '2026-11-02', minutes: 600 })
+     *
+     * @see check_week_plan, snooze_envelope
+     */
+    {
+      name: 'set_week_limit',
+      description:
+        'Set a maximum number of hours for one whole week ("I only want to work 10 hours that ' +
+        'week"). Returns `lines` to show as they are: what to do first, what can wait, and at ' +
+        'most one question. Changes nothing on the calendar. minutes: null removes the limit.',
+      inputSchema: {
+        type: 'object',
+        required: ['week_start', 'minutes'],
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date of the limited week.' },
+          minutes: { type: ['integer', 'null'], description: '10 hours = 600. null removes the limit.' },
+          category: { type: 'string', description: "Whose hours the limit covers. Default 'work'." },
+        },
+      },
+      async handler(args) {
+        const week_start = requireString(args, 'week_start');
+        if (args.minutes !== null && typeof args.minutes !== 'number') {
+          throw new Error('minutes is required: a number of minutes, or null to remove the limit');
+        }
+        const category = typeof args.category === 'string' ? args.category : 'work';
+        saveWeekLimit(db, week_start, args.minutes, category);
+        if (args.minutes === null) return { week_start, limit_minutes: null };
+        return planLimitedWeek(db, week_start, args.minutes, { category });
+      },
+    },
+    /**
+     * How a week's plan looks: against the user's own recent weeks, or
+     * against its limit when it has one, plus light weeks coming up
+     * (limited or blocked off) and what is worth doing before them.
+     *
+     * Informs, never blocks. Time off is left out of the comparison.
+     *
+     * @example
+     * check_week_plan({ week_start: '2026-10-19' })
+     *
+     * @see set_week_limit, get_envelopes
+     */
+    {
+      name: 'check_week_plan',
+      description:
+        "Compare a week's plan with the user's own recent weeks (`ambition.message`), or with its " +
+        'limit (`limit.lines`) when one is set. `light_weeks` lists limited or blocked-off weeks in ' +
+        'the next four, each with one `line` to show as it is. Read-only.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          week_start: { type: 'string', description: 'Monday ISO date. Default: this week.' },
+        },
+      },
+      async handler(args) {
+        return checkWeekPlan(db, args.week_start ?? currentLocalWeekMonday(db));
       },
     },
     /**

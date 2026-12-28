@@ -1,6 +1,6 @@
 ---
 name: week
-description: Weekly planning session for calendrome — pulls Google Calendar, Jira, and calendrome envelopes/tasks into one unified view, then plans hours first: assign hours per envelope, pick the week mode (light / perfect / normal / ambitious), snooze what is off this week, propose a layout, and lock the week's intent. Use when the user runs `/calendrome:week`, says "plan the week", "let's do weekly planning", "what's on this week", or asks for a budget overview. Also handles the end-of-week kept-week summary and timesheet export on Friday sessions.
+description: Weekly planning session for calendrome — pulls Google Calendar, Jira, and calendrome envelopes/tasks into one unified view, then plans hours first: assign hours per envelope, pick the week mode (light / perfect / normal / ambitious), snooze what is off this week, cap a week's hours ("10 hours max that week"), propose a layout, and lock the week's intent. Use when the user runs `/calendrome:week`, says "plan the week", "let's do weekly planning", "what's on this week", or asks for a budget overview. Also handles the end-of-week kept-week summary and timesheet export on Friday sessions.
 argument-hint: "(no args)"
 allowed-tools: Read, Bash
 ---
@@ -244,6 +244,50 @@ Output:
 Render every active goal from `list_goals` using its `progress`
 (`weekly_ask`, `week_scheduled`, `week_confirmed`, `status`). A goal
 with zero scheduled minutes is a gap exactly like an unplanned ticket.
+
+### Step 2.4 — Limits on a week
+
+A limit is a cap on a whole week's work hours ("I'm away that week, 10
+hours max"). Call:
+
+```
+mcp__calendrome__check_week_plan { week_start: "<this Monday ISO date>" }
+```
+
+- `limit` set → this week is capped. Show `limit.lines` as they are and
+  plan the hours in Step 2.5 to fit.
+- `light_weeks` → show each `line` as it is, once: "Light week ahead:
+  week of Nov 2 (10h limit). Worth doing this week: Guidelines v2
+  (8.5h)." If the user wants it, place it. No other questions.
+- Neither → say nothing and move on.
+
+Calendrome only knows the light weeks it was told about, so glance at
+the calendar too: the Step 1 fetch again for the **next four weeks**,
+reading only all-day or multi-day events that say the user is away
+(vacation, travel, out of office, a public holiday). Do not sync this
+fetch. If one covers two or more workdays and is not already in
+`light_weeks`, add one line: "Looks like you're away the week of Nov 2.
+Block it off?" On a yes, `block_time` those days with the event's title
+as `reason`. On a no, drop it.
+
+Do not ask the user to plan those weeks now. This is a mention, not a
+planning step.
+
+**The user names a limit, for any week, at any point in the session** →
+one call, then show the returned `lines` as they are:
+
+```
+mcp__calendrome__set_week_limit { week_start: "<that Monday>", minutes: 600 }
+```
+
+- It saves the number and changes nothing else. Act on the answer only
+  after a yes: `place_task` for what goes first, `snooze_envelope` for
+  goals and habits that can wait, `skip_placement` for blocks that can.
+- The limit covers work. Pass `category` only if the user says
+  otherwise. `minutes: null` removes it.
+- **Keep it light.** The lines hold at most one question; do not add
+  more, and never ask for estimates.
+- **Deadlines are hard.** Never suggest moving one.
 
 ### Step 2.5 — Budget meeting (envelopes)
 
@@ -539,10 +583,12 @@ Given: "block 2 hours for ACME-42 on Tuesday 9am"
 mcp__calendrome__create_task {
   project_id: "<resolved from project_prefixes>",
   title: "ACME-42: Fix login bug",
-  priority: "HIGH",
   duration_minutes: 120
 }
 ```
+   Add `due` or `priority` only when the user gave one. Both are taken
+   as hard: a date or priority nobody meant makes the real ones
+   worthless.
    Capture the returned `task.id`. The server refuses the call when an
    open task in the project already carries the same Jira key (the
    error names that task: place it instead) and returns
@@ -572,6 +618,17 @@ After each placement, recompute the budget and show the updated remaining hours 
 #### Removing a block
 
 `mcp__calendrome__unplace_task { task_id }` — calendrome owns the lifecycle, including removing the synced GCal event. Do not call `mcp__claude_ai_Google_Calendar__delete_event` directly. A task-less block is removed with `mcp__calendrome__skip_placement { time_entry_id }`.
+
+### Step 4.4 — How big is this week?
+
+Once the week is laid out, call `check_week_plan` again and say
+`ambition.message` in one line, plus any `ambition.envelopes` lines.
+With a limit set, `ambition` is null: say `limit.lines[0]` instead.
+
+It is information, not a gate: no advice, no follow-up question beyond
+the one in the message, and never a comment on a light week. If the
+user has already heard "Ready for that?" in this session, do not repeat
+it after small changes.
 
 ### Step 4.5 — Lock the week's intent
 
