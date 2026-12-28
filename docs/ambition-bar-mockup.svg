@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 878" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Ambition bar mockup: usual week, best week, this plan</title>
+<rect width="100%" height="100%" fill="#e9ecf0"/>
+<text x="20" y="32" font-size="15" font-weight="600" fill="#1d2126">Ambition bar, rough mockup</text>
+<text x="740" y="32" font-size="12" text-anchor="end" fill="#6e7681">Shaded band = your usual range. Fictional data.</text>
+<rect x="20" y="48" width="720" height="150" rx="8" fill="#fff" stroke="#dce0e6"/>
+<text x="40" y="70" font-size="11" fill="#6e7681">A usual week</text>
+<text x="40" y="90" font-size="14" fill="#1d2126">In line with your recent weeks: 44h planned.</text>
+<rect x="40" y="136" width="640" height="12" rx="6" fill="#edf0f4"/>
+<rect x="361" y="132" width="113" height="20" rx="3" fill="#d2d7de"/>
+<rect x="40" y="136" width="391" height="12" rx="6" fill="#4c5fd5" fill-opacity=".85"/>
+<path d="M418 130v28" stroke="#1d2126" stroke-width="2"/><text x="413" y="170" font-size="12" text-anchor="end" fill="#1d2126">Usual 42.5h</text>
+<path d="M573 130v28" stroke="#4a515a" stroke-width="2" stroke-dasharray="3 2"/><text x="578" y="170" font-size="12" fill="#4a515a">Best 60h</text>
+<circle cx="431" cy="142" r="9" fill="#fff" stroke="#4c5fd5" stroke-width="3"/><text x="445" y="133" font-size="12" font-weight="600" fill="#4c5fd5">Plan 44h</text>
+<rect x="20" y="212" width="720" height="150" rx="8" fill="#fff" stroke="#dce0e6"/>
+<text x="40" y="234" font-size="11" fill="#6e7681">Well above, but done before</text>
+<text x="40" y="254" font-size="14" fill="#1d2126">About 35% above your usual week: 56h planned, usually about 41.5h.</text>
+<text x="40" y="272" font-size="12" fill="#4a515a">Aurelia rebrand: 50h planned, usually about 36h.</text>
+<rect x="40" y="300" width="640" height="12" rx="6" fill="#edf0f4"/>
+<rect x="354" y="296" width="111" height="20" rx="3" fill="#d2d7de"/>
+<rect x="40" y="300" width="498" height="12" rx="6" fill="#4c5fd5" fill-opacity=".85"/>
+<path d="M409 294v28" stroke="#1d2126" stroke-width="2"/><text x="404" y="334" font-size="12" text-anchor="end" fill="#1d2126">Usual 41.5h</text>
+<path d="M573 294v28" stroke="#4a515a" stroke-width="2" stroke-dasharray="3 2"/><text x="578" y="334" font-size="12" fill="#4a515a">Best 60h</text>
+<circle cx="538" cy="306" r="9" fill="#fff" stroke="#4c5fd5" stroke-width="3"/><text x="552" y="297" font-size="12" font-weight="600" fill="#4c5fd5">Plan 56h</text>
+<rect x="20" y="376" width="720" height="150" rx="8" fill="#fff" stroke="#dce0e6"/>
+<text x="40" y="398" font-size="11" fill="#6e7681">Bigger than any week on record</text>
+<text x="40" y="418" font-size="14" fill="#1d2126">This is more than you've logged in any week so far: 66h planned, your biggest is 45h.</text>
+<text x="40" y="436" font-size="12" fill="#4a515a">Ready for that?</text>
+<rect x="40" y="464" width="640" height="12" rx="6" fill="#edf0f4"/>
+<rect x="323" y="460" width="100" height="20" rx="3" fill="#d2d7de"/>
+<rect x="40" y="464" width="587" height="12" rx="6" fill="#4c5fd5" fill-opacity=".85"/>
+<path d="M373 458v28" stroke="#1d2126" stroke-width="2"/><text x="368" y="498" font-size="12" text-anchor="end" fill="#1d2126">Usual 37.5h</text>
+<path d="M440 458v28" stroke="#4a515a" stroke-width="2" stroke-dasharray="3 2"/><text x="445" y="498" font-size="12" fill="#4a515a">Best 45h</text>
+<circle cx="627" cy="470" r="9" fill="#fff" stroke="#4c5fd5" stroke-width="3"/><text x="641" y="461" font-size="12" font-weight="600" fill="#4c5fd5">Plan 66h</text>
+<rect x="20" y="540" width="720" height="150" rx="8" fill="#fff" stroke="#dce0e6"/>
+<text x="40" y="562" font-size="11" fill="#6e7681">Easy week on purpose</text>
+<text x="40" y="582" font-size="14" fill="#1d2126">Lighter than your usual week: 28h planned, usually about 42h.</text>
+<rect x="40" y="628" width="640" height="12" rx="6" fill="#edf0f4"/>
+<rect x="357" y="624" width="112" height="20" rx="3" fill="#d2d7de"/>
+<rect x="40" y="628" width="249" height="12" rx="6" fill="#4c5fd5" fill-opacity=".85"/>
+<path d="M413 622v28" stroke="#1d2126" stroke-width="2"/><text x="408" y="662" font-size="12" text-anchor="end" fill="#1d2126">Usual 42h</text>
+<path d="M573 622v28" stroke="#4a515a" stroke-width="2" stroke-dasharray="3 2"/><text x="578" y="662" font-size="12" fill="#4a515a">Best 60h</text>
+<circle cx="289" cy="634" r="9" fill="#fff" stroke="#4c5fd5" stroke-width="3"/><text x="303" y="625" font-size="12" font-weight="600" fill="#4c5fd5">Plan 28h</text>
+<rect x="20" y="704" width="720" height="150" rx="8" fill="#fff" stroke="#dce0e6"/>
+<text x="40" y="726" font-size="11" fill="#6e7681">New user, no usual yet</text>
+<text x="40" y="746" font-size="14" fill="#1d2126">26h planned. Still learning your usual week; your biggest so far is 20h.</text>
+<rect x="40" y="792" width="640" height="12" rx="6" fill="#edf0f4"/>
+<rect x="40" y="792" width="231" height="12" rx="6" fill="#4c5fd5" fill-opacity=".85"/>
+<path d="M218 786v28" stroke="#4a515a" stroke-width="2" stroke-dasharray="3 2"/><text x="223" y="826" font-size="12" fill="#4a515a">Best 20h</text>
+<circle cx="271" cy="798" r="9" fill="#fff" stroke="#4c5fd5" stroke-width="3"/><text x="285" y="789" font-size="12" font-weight="600" fill="#4c5fd5">Plan 26h</text>
+</svg>
