@@ -29,6 +29,11 @@ test.beforeAll(async () => {
   const { migrate } = await import('../dist/src/db/migrate.js');
   const { createHabit } = await import('../dist/src/habits.js');
 
+  // Slots already under way are not materialized (#236). Hold the
+  // server's clock at this week's Monday 00:00 so the specs do not
+  // depend on the day they run.
+  process.env.CALENDROME_NOW = new Date(`${getMonday(new Date())}T00:00:00`).toISOString();
+
   const db = openDatabase(dbPath);
   migrate(db);
   db.prepare(`INSERT INTO projects (id, name, prefix, color) VALUES ('acme', 'Acme', 'ACME', '#58a6ff')`).run();
@@ -53,6 +58,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   server.kill();
+  delete process.env.CALENDROME_NOW;
   rmSync(dir, { recursive: true, force: true });
 });
 
