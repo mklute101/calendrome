@@ -22,7 +22,7 @@ import { join } from 'node:path';
 
 const PORT = 3931;
 const BASE = `http://127.0.0.1:${PORT}`;
-// The demo plays out over three weeks ending Sunday 2026-10-18.
+// The demo plays out over fifteen weeks ending Sunday 2026-10-18.
 const NOW = '2026-10-16T12:45:00Z';
 const THIS_WEEK = '2026-10-12';
 const NEXT_WEEK = '2026-10-19';

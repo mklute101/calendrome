@@ -1,7 +1,7 @@
 # Demo database
 
 `calendrome-demo.db` is a fully populated calendrome dataset for demos
-and screen-shares. It was not seeded: `play-demo.mjs` plays three
+and screen-shares. It was not seeded: `play-demo.mjs` plays fifteen
 simulated weeks of real usage through the MCP tool path (the same
 handlers Claude calls), one planning session and one daily wrap at a
 time, moving a simulated clock (`CALENDROME_NOW`) between steps. Every
@@ -49,7 +49,14 @@ Habits: Saturday farmers market (fixed day), Call Aunt Dot (2x/week),
 Morning run (3x/week). The N-per-week habits slide within their week
 to the day they actually happen.
 
-- **Week of Sep 28**: first week on the plan. The Aurelia Luxe client
+- **Jul 6 to Sep 27 (backstory)**: twelve weeks of Aurelia Luxe and
+  agency work, so views that read recent history have some. Steady
+  weeks of about 20 to 25h, a slow climb, a 48.5h launch crunch (Aug
+  10), a week at the lake (Aug 17, `block_time`), Labor Day (Sep 7,
+  `block_time`) and a week mostly lost to being sick (Sep 14, not
+  marked; its tasks carry over). The pitch project and both goals are
+  created on Sunday Sep 27.
+- **Week of Sep 28**: the pitch joins the plan. The Aurelia Luxe client
   escalates on Wednesday (2.5h logged after the fact, outside the work
   window), the workshop runs long, and the rebrand ends 23.5h of 20h:
   overspent, warned, never blocked. The pie evening slides to Thursday

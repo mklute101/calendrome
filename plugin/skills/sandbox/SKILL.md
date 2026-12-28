@@ -121,7 +121,7 @@ Do not auto-rm the file.
 
 ## Demo database contents
 
-The copied database contains the fictional, three-week planning scenario documented in [`demo/README.md`](../../../demo/README.md). It is produced by `demo/play-demo.mjs` through real MCP tool calls, so the sandbox uses the same data path as the application instead of maintaining a second SQL fixture.
+The copied database contains the fictional, fifteen-week planning scenario documented in [`demo/README.md`](../../../demo/README.md). It is produced by `demo/play-demo.mjs` through real MCP tool calls, so the sandbox uses the same data path as the application instead of maintaining a second SQL fixture.
 
 ## Why setup-only (not full lifecycle)
 
